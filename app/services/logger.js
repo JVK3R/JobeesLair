@@ -15,7 +15,7 @@
 //     addresses, and any value registered with addSecret (the TorBox key) are replaced before a line is
 //     kept; a write that fails drops the batch and says so once, it never throws into the app
 
-import { DeviceInfo, FileSystem, Platform } from '@ps5-react/core';
+import { DeviceInfo, FileSystem, Memory, Platform } from '@ps5-react/core';
 import { DATA_DIR } from '../state/data-dir.js';
 import { TITLE_ID } from '../version.js';
 
@@ -24,6 +24,15 @@ import { TITLE_ID } from '../version.js';
   var BATCH_BYTES = 8 * 1024;
   var MAX_LINE = 700;
   var pad = (value, size = 2) => String(value).padStart(size, "0");
+  // QuickJS says "out of memory" both at the script heap's limit and when the system refused an allocation. A line
+  // that says it gets the heap's figures (runtime Memory.stats), so a report tells which, and how full it was.
+  var OUT_OF_MEMORY = /out of memory/i;
+  function memoryNote(stats) {
+    const MiB = 1024 * 1024;
+    if (!stats || ![stats.live, stats.limit, stats.counted, stats.refused].every(Number.isFinite)) return "";
+    const why = stats.refused > 0 ? `the system refused ${stats.refused} bytes` : "no allocation refused: the heap's limit";
+    return ` [memory: script ${(stats.live / MiB).toFixed(1)} of ${(stats.limit / MiB).toFixed(1)} MiB, QuickJS counts ${(stats.counted / MiB).toFixed(1)} MiB; ${why}]`;
+  }
   var UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
   // What a line must not carry. Order matters: a URL's query goes before anything inside it is looked at.
   function redact(text, secrets = []) {
@@ -43,8 +52,9 @@ import { TITLE_ID } from '../version.js';
   /**
    * A logger writing to `<dir>/jobeeslair.log`. `fs` is the runtime's FileSystem (exists, mkdir, appendFile,
    * stat, rename, remove); `now` the clock; `timer`/`clear` setTimeout and clearTimeout (tests pass their own).
+   * `memory()`: the heap's figures for an out-of-memory line (Memory.stats), or null.
    */
-  function createLogger({ fs, dir, now = Date.now, offsetMinutes = () => 0, timer = setTimeout, clear = clearTimeout, maxBytes = MAX_BYTES, sink = null }) {
+  function createLogger({ fs, dir, now = Date.now, offsetMinutes = () => 0, timer = setTimeout, clear = clearTimeout, maxBytes = MAX_BYTES, sink = null, memory = null }) {
     const file = `${dir}/jobeeslair.log`;
     const older = `${dir}/jobeeslair.1.log`;
     const secrets = /* @__PURE__ */ new Set();
@@ -102,7 +112,13 @@ import { TITLE_ID } from '../version.js';
     }
     function add(level, category, message) {
       if (broken) return;
-      const body = redact(message, [...secrets]).slice(0, MAX_LINE).replace(/\r?\n/g, " ↵ ");
+      let body = redact(message, [...secrets]).slice(0, MAX_LINE).replace(/\r?\n/g, " ↵ ");
+      if (memory && OUT_OF_MEMORY.test(body)) {
+        try {
+          body += memoryNote(memory());
+        } catch {
+        }
+      }
       const key = `${level}|${category}|${body}`;
       if (key === last) {
         repeats++;
@@ -156,7 +172,7 @@ import { TITLE_ID } from '../version.js';
     }
   };
   /** The app's logger (created on first use, in the app's data folder). */
-  var logger = () => instance ?? (instance = createLogger({ fs: FileSystem, dir: Platform.OS === "ps5" ? `/data/ps5-react/${TITLE_ID}/logs` : `${DATA_DIR}/logs`, offsetMinutes: offset, sink: (message) => console.warn?.(message) }));
+  var logger = () => instance ?? (instance = createLogger({ fs: FileSystem, dir: Platform.OS === "ps5" ? `/data/ps5-react/${TITLE_ID}/logs` : `${DATA_DIR}/logs`, offsetMinutes: offset, sink: (message) => console.warn?.(message), memory: () => Memory?.stats?.() ?? null }));
   var installed = false;
   /**
    * Starts logging: a header line (what build, what console), then console.log / warn / error are copied into

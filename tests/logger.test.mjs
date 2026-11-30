@@ -90,3 +90,28 @@ test('long lines are cut, line breaks flattened, errors told by their message', 
   assert.match(lines[1], /boom/);
   assert.equal(redact('plain text'), 'plain text');
 });
+
+// "out of memory" from QuickJS is the same words at the heap's limit and when the system refused an allocation:
+// any line that says it carries the heap's figures (the runtime's Memory.stats), whatever part of the app wrote it.
+test('an out-of-memory line carries the heap figures; other lines and a missing or failing source do not', () => {
+  const MiB = 1024 * 1024;
+  const fsOf = (files) => ({ exists: (p) => files.has(p), mkdir() {}, stat: () => null, appendFile: (p, t) => files.set(p, (files.get(p) ?? '') + t), rename() {}, remove() {} });
+  const lines = (memory) => {
+    const files = new Map();
+    const logger = createLogger({ fs: fsOf(files), dir: '/logs', timer: () => 1, clear() {}, memory });
+    logger.log('app', 'feeds: https://example.org/x failed: out of memory');
+    logger.log('app', 'nothing wrong here');
+    logger.error('render', 'InternalError: Out of memory');
+    logger.flush();
+    return files.get('/logs/jobeeslair.log').trim().split('\n');
+  };
+  const atLimit = lines(() => ({ live: 63.2 * MiB, limit: 64 * MiB, counted: 62.9 * MiB, refused: 0 }));
+  assert.match(atLimit[0], /failed: out of memory \[memory: script 63\.2 of 64\.0 MiB, QuickJS counts 62\.9 MiB; no allocation refused: the heap's limit\]$/);
+  assert.doesNotMatch(atLimit[1], /\[memory/);
+  assert.match(atLimit[2], /Out of memory \[memory: /, 'any category, any case');
+  const refused = lines(() => ({ live: 30 * MiB, limit: 64 * MiB, counted: 29.5 * MiB, refused: 2 * MiB + 8 }));
+  assert.match(refused[0], /\[memory: script 30\.0 of 64\.0 MiB, QuickJS counts 29\.5 MiB; the system refused 2097160 bytes\]$/);
+  for (const memory of [null, () => null, () => { throw new Error('no host'); }, () => ({ live: 'x' })]) {
+    assert.match(lines(memory)[0], /failed: out of memory$/, 'no figures, the line as it was');
+  }
+});
