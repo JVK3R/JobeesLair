@@ -10,7 +10,7 @@
 // kept. Nothing here touches the download handlers: a feed only ever supplies catalog records.
 
 import { useEffect, useState } from 'react';
-import { MAX_MIRRORS, feedDocument, parseFeed, parseFeedAsync, stableKey, stableKeyAsync } from './feed-format.js';
+import { MAX_MIRRORS, feedDocumentPieces, parseFeed, parseFeedAsync, stableKey, stableKeyOfPiecesAsync } from './feed-format.js';
 import { isoStamp } from './clock.js';
 import { readJlxAsync } from './jlx.js';
 import { askListsHome, listsAddress, listsGone } from './lists-home.js';
@@ -61,8 +61,9 @@ import { FileSystem, Http } from '@ps5-react/core';
   // needs, kept apart from the games themselves so counting never touches a cache file.
   var indexes = /* @__PURE__ */ new Map();
   var indexVersion = 0;
-  var setIndex = (url, games) => {
-    indexes.set(url, games.map(({ game: game2 }) => [game2.id, game2.direct ? 1 : 0]));
+  var indexOf = (games) => games.map(({ game: game2 }) => [game2.id, game2.direct ? 1 : 0]);
+  var setIndex = (url, index) => {
+    indexes.set(url, index);
     indexVersion++;
   };
   var summary = (cache) => ({ name: cache.name, games: cache.games, fetchedAt: cache.fetchedAt, from: cache.from ?? cache.url, mirrors: Array.isArray(cache.mirrors) ? cache.mirrors : [], hash: cache.hash, etag: typeof cache.etag === "string" ? cache.etag : null });
@@ -78,7 +79,7 @@ import { FileSystem, Http } from '@ps5-react/core';
         const feed = parseFeed(cache.document, url);
         loaded.set(url, cache.hash);
         meta.set(url, summary(cache));
-        setIndex(url, feed.games);
+        setIndex(url, indexOf(feed.games));
         out.push(...feed.games);
         for (const [id, pair] of Object.entries(feed.ratings ?? {})) if (!feedRatings[id]) feedRatings[id] = pair;
       } catch (error2) {
@@ -148,7 +149,7 @@ import { FileSystem, Http } from '@ps5-react/core';
   var strongTag = (tag) => typeof tag === "string" && tag !== "" && !tag.startsWith("W/") ? tag : null;
   async function fetchFrom(source, url) {
     // No custom headers: with them the transport will not follow a redirect (raw file hosts redirect).
-    const response = await Http.request(source, { maxBytes: MAX_BYTES });
+    let response = await Http.request(source, { maxBytes: MAX_BYTES });
     if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
     // 0.5.3: the copy the cache holds already, as the server's ETag says: it is not read, checked, hashed or
     // written again. Reading the live catalog (2 MiB at most) and building its copies held the console for
@@ -159,16 +160,36 @@ import { FileSystem, Http } from '@ps5-react/core';
     if (etag && known?.etag === etag && known.from === source) return { unchanged: true };
     let document2;
     try {
+      // #17: each copy of the feed goes as soon as the next is made. The response holds its body for as long as it
+      // is held; the body goes once decoded, the decoded text once parsed, and each raw game once checked.
+      let text = await response.text();
+      response = null;
       // 0.5.7: a JLX1 feed (state/jlx.js) is decoded first, a few slices a frame; a plain one is read as it is.
-      document2 = JSON.parse(await readJlxAsync(await response.text(), nextFrame));
+      text = await readJlxAsync(text, nextFrame);
+      document2 = JSON.parse(text);
+      text = null;
     } catch {
       throw new Error("Not JSON.");
     }
-    const feed = await parseFeedAsync(document2, url, nextFrame);
-    document2 = null; // the raw document can go before the normalized copy is built
+    const feed = await parseFeedAsync(document2, url, nextFrame, { release: true });
+    document2 = null; // the rest of the raw document (its ratings) can go before the cache's text is made
     if (!feed.games.length) throw new Error("No usable games in this feed.");
     feed.etag = etag;
     return feed;
+  }
+  // A file of `head`, the pieces and `tail`, written a batch of pieces (about WRITE_BATCH characters) at a time.
+  var WRITE_BATCH = 256 * 1024;
+  function writePieces(path, head, pieces, tail) {
+    FileSystem.writeFile(path, head);
+    for (let at = 0; at < pieces.length; ) {
+      const batch = [];
+      for (let size = 0; at < pieces.length && size < WRITE_BATCH; at++) {
+        batch.push(pieces[at]);
+        size += pieces[at].length;
+      }
+      FileSystem.appendFile(path, batch.join(""));
+    }
+    FileSystem.appendFile(path, tail);
   }
   async function fetchFeed(url) {
     setStatus(url, { state: "refreshing" });
@@ -209,21 +230,23 @@ import { FileSystem, Http } from '@ps5-react/core';
         console.log(`feeds: ${url}${from === url ? "" : ` (via ${hostOf(from)})`}: unchanged, ${known.games} games`);
         return;
       }
-      // 0.5.3: the normalized copy is held only while its text is made, not through the hash's many frames: the
-      // interpreter frees it as soon as nothing holds it, and the console's heap is tight while a feed refreshes.
-      const text = JSON.stringify(feedDocument(feed));
+      // The document's text, in pieces a game each (#17): made once, hashed as it is, and written a batch of pieces
+      // at a time, so neither it nor the file's text is ever one string (the two were the refresh's largest copies).
+      // The file is the same, byte for byte, as when it was written whole.
+      // The checked games go as their pieces are made: all that is kept of them is the index and their count.
+      const index = indexOf(feed.games), count = feed.games.length;
+      const pieces = feedDocumentPieces(feed, { release: true });
       await nextFrame();
-      const hash = await stableKeyAsync(text, nextFrame);
+      const hash = await stableKeyOfPiecesAsync(pieces, nextFrame);
       if (!listed(url)) return;
-      const cache = { url, from, hash, etag: feed.etag, fetchedAt: isoStamp(Date.now()), name: feed.name, games: feed.games.length, skipped: feed.skipped, mirrors: feed.mirrors };
+      const cache = { url, from, hash, etag: feed.etag, fetchedAt: isoStamp(Date.now()), name: feed.name, games: count, skipped: feed.skipped, mirrors: feed.mirrors };
       FileSystem.mkdir(DIR, { recursive: true });
-      // The document goes in as the text already made for the hash: one stringify of the feed, not two.
-      FileSystem.writeFile(`${cacheFile(url)}.tmp`, `${JSON.stringify(cache).slice(0, -1)},"document":${text}}`);
+      writePieces(`${cacheFile(url)}.tmp`, `${JSON.stringify(cache).slice(0, -1)},"document":`, pieces, "}");
       FileSystem.rename(`${cacheFile(url)}.tmp`, cacheFile(url));
       meta.set(url, summary(cache));
-      setIndex(url, feed.games);
+      setIndex(url, index);
       setStatus(url, { state: "ok", changed: loaded.get(url) !== hash });
-      console.log(`feeds: ${url}${from === url ? "" : ` (via ${hostOf(from)})`}: ${feed.games.length} games, ${feed.skipped} skipped`);
+      console.log(`feeds: ${url}${from === url ? "" : ` (via ${hostOf(from)})`}: ${count} games, ${feed.skipped} skipped`);
     } catch (error2) {
       console.log(`feeds: ${url} failed: ${error2.message}`);
       if (listed(url)) setStatus(url, { state: "failed", error: error2.message });
