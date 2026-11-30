@@ -6,6 +6,7 @@
 #include "removals.hpp"
 #include "copies.hpp"
 #include "disk_probes.hpp"
+#include "js_heap.hpp"
 #include "text_shaper.hpp"
 
 extern "C" {
@@ -310,6 +311,20 @@ JSValue fs_mounts_async(JSContext* ctx, JSValueConst, int, JSValueConst*) {
   const auto id = disk_probes::start_mounts(error);
   if (!id) return JS_ThrowPlainError(ctx, "fs.mountsAsync: %s", error.c_str());
   return JS_NewUint32(ctx, id);
+}
+
+// ABI v25: memory.stats() -> {live, limit, counted, refused}: the bytes the script heap holds (js_heap), its limit,
+// what QuickJS counts against that limit, and the size of the last allocation the system refused (0: none). For
+// telling an "out of memory" at the limit from one the system refused; counting walks the heap, so ask it then.
+JSValue memory_stats(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+  JSMemoryUsage usage{};
+  JS_ComputeMemoryUsage(JS_GetRuntime(ctx), &usage);
+  JSValue out = JS_NewObject(ctx);
+  JS_SetPropertyStr(ctx, out, "live", JS_NewFloat64(ctx, static_cast<double>(js_heap_live())));
+  JS_SetPropertyStr(ctx, out, "limit", JS_NewFloat64(ctx, static_cast<double>(kJsMemoryLimit)));
+  JS_SetPropertyStr(ctx, out, "counted", JS_NewFloat64(ctx, static_cast<double>(usage.malloc_size)));
+  JS_SetPropertyStr(ctx, out, "refused", JS_NewFloat64(ctx, static_cast<double>(js_heap_last_failure())));
+  return out;
 }
 
 JSValue disk_probes_poll(JSContext* ctx, JSValueConst, int, JSValueConst*) {
@@ -689,6 +704,7 @@ constexpr Function kRemovals[] = {{"poll", removals_poll, 0}};
 constexpr Function kCopies[] = {{"poll", copies_poll, 0}, {"cancel", copies_cancel, 1}};
 constexpr Function kDiskProbes[] = {{"poll", disk_probes_poll, 0}, {"cancel", disk_probes_cancel, 1}};
 constexpr Function kDevice[] = {{"info", device_info, 0}, {"utcOffset", device_utc_offset, 1}};
+constexpr Function kMemory[] = {{"stats", memory_stats, 0}};
 constexpr Function kUsers[] = {{"foreground", users_foreground, 0}, {"loggedIn", users_logged_in, 0}};
 constexpr Function kPad[] = {
   {"setLightBar", pad_set_light_bar, 3}, {"resetLightBar", pad_reset_light_bar, 0},
@@ -715,6 +731,7 @@ void ps5_react_install_host_api(JSContext* ctx) {
   JS_SetPropertyStr(ctx, api, "copies", namespace_object(ctx, "copies", kCopies));
   JS_SetPropertyStr(ctx, api, "diskProbes", namespace_object(ctx, "diskProbes", kDiskProbes));
   JS_SetPropertyStr(ctx, api, "device", namespace_object(ctx, "device", kDevice));
+  JS_SetPropertyStr(ctx, api, "memory", namespace_object(ctx, "memory", kMemory));
   JS_SetPropertyStr(ctx, api, "users", namespace_object(ctx, "users", kUsers));
   JS_SetPropertyStr(ctx, api, "pad", namespace_object(ctx, "pad", kPad));
   JS_SetPropertyStr(ctx, api, "power", namespace_object(ctx, "power", kPower));
