@@ -67,9 +67,14 @@
     return sizes.get(key);
   }
   var nextFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
+  // Native walks at once: the probe worker takes them one after another anyway; a few queued keep it busy
+  // between the runtime's polls, and leave its queue (32) room for the drives' space probes.
+  var NATIVE_AT_ONCE = 8;
   /**
-   * Sizes `folders` ({ path, modified }) that are not known yet, one after another, a slice at a time: after `sliceMs` of reading,
-   * the frame is handed back (`pause`) before the next folder is read. Resolves once all are known.
+   * Sizes `folders` ({ path, modified }) that are not known yet; resolves with their sizes, in order, once all
+   * are known. With the runtime's FileSystem.folderSizeAsync (ABI v25) the walk is on the disk probe worker,
+   * off the render thread. Without it, or when a probe cannot be queued, the JS walk: one folder after another,
+   * a slice at a time, handing the frame back (`pause`) after `sliceMs` of reading.
    */
   function sizeFoldersAsync(fs, folders, { pause = nextFrame, now = Date.now, sliceMs = 8 } = {}) {
     let started = now();
@@ -78,11 +83,18 @@
       await pause();
       started = now();
     };
-    // One folder at a time: walks side by side would each pass the slice check together and read on, back to
-    // back, in the same frame.
+    // One JS walk at a time: walks side by side would each pass the slice check together and read on, back
+    // to back, in the same frame.
+    let turn = Promise.resolve();
+    const jsWalk = (path) => {
+      const run = turn.then(() => folderSizeAsync(fs, path, DEPTH, { left: ENTRIES }, tick));
+      turn = run.catch(() => 0);
+      return run;
+    };
+    const measure = (path) => typeof fs.folderSizeAsync !== "function" ? jsWalk(path) : Promise.resolve().then(() => fs.folderSizeAsync(path, { depth: DEPTH, entries: ENTRIES })).then((size) => typeof size === "number" && Number.isFinite(size) ? size : jsWalk(path), () => jsWalk(path));
     const walk = (key, path) => {
       if (!walking.has(key)) {
-        walking.set(key, folderSizeAsync(fs, path, DEPTH, { left: ENTRIES }, tick).catch(() => 0).then((size) => {
+        walking.set(key, measure(path).catch(() => 0).then((size) => {
           sizes.set(key, size);
           walking.delete(key);
           return size;
@@ -90,14 +102,28 @@
       }
       return walking.get(key);
     };
-    return (async () => {
-      const out = [];
-      for (const { path, modified } of folders) {
+    const out = new Array(folders.length);
+    let next = 0;
+    const lane = async () => {
+      while (next < folders.length) {
+        const at = next++;
+        const { path, modified } = folders[at];
         const key = sizeKey(path, modified);
-        out.push(sizes.has(key) ? sizes.get(key) : await walk(key, path));
+        out[at] = sizes.has(key) ? sizes.get(key) : await walk(key, path);
       }
-      return out;
-    })();
+    };
+    const lanes = typeof fs.folderSizeAsync === "function" ? NATIVE_AT_ONCE : 1;
+    return Promise.all(Array.from({ length: Math.max(1, Math.min(lanes, folders.length)) }, lane)).then(() => out);
+  }
+  /**
+   * Sizes the folders of a listing that read `sizing` (scanDrive with `sizeOf: knownFolderSize`), off the render
+   * thread, and calls `onSized` once all are known. Returns how many it started on (0: `onSized` is not called).
+   */
+  function sizeLater(fs, files, onSized) {
+    const folders = files.filter((file) => file.sizing);
+    if (folders.length) sizeFoldersAsync(fs, folders).then(() => onSized?.(), () => {
+    });
+    return folders.length;
   }
   var clearFolderSizes = () => sizes.clear();
   // `kinds`: the folders to read (all of them by default; the library reads homebrew alone).
@@ -176,4 +202,4 @@
   }
   var deletionTargets = (file) => file.isDirectory ? [file.path] : [file.path, ...[".complete", ".resume", ".part"].map((suffix) => file.path + suffix)];
 
-export { KINDS, cachedFolderSize, clearFolderSizes, deletionTargets, folderSize, folderSizeAsync, isPackage, knownFolderSize, scanDrive, sizeFoldersAsync, totals };
+export { KINDS, cachedFolderSize, clearFolderSizes, deletionTargets, folderSize, folderSizeAsync, isPackage, knownFolderSize, scanDrive, sizeFoldersAsync, sizeLater, totals };

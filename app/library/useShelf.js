@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { shelfEntries } from './shelf.js';
 import { useJobs } from '../downloads/useQueue.js';
-import { KINDS, cachedFolderSize, knownFolderSize, scanDrive, sizeFoldersAsync } from '../files/scan.js';
+import { KINDS, cachedFolderSize, knownFolderSize, scanDrive, sizeLater } from '../files/scan.js';
 import { installedTitles } from '../files/useFiles.js';
 import { getGame } from '../state/catalog.js';
 import { homebrew } from '../state/homebrew-store.js';
@@ -16,22 +16,30 @@ import { FileSystem } from '@ps5-react/core';
   // The homebrew/ entries of every drive (backports included, marked). 0.5.4: shared with the phone's Library
   // (companion/library.js), which reads them outside React. `sizeOf` (files/scan.js scanDrive): by default a folder
   // not sized yet is walked now, and kept for the library.
-  function scanHomebrew(roots, { sizeOf = (path, modified) => cachedFolderSize(FileSystem, path, modified) } = {}) {
+  function scanHomebrew(roots, { fs = FileSystem, sizeOf = (path, modified) => cachedFolderSize(fs, path, modified) } = {}) {
     const installed = installedTitles();
-    return roots.flatMap((root) => scanDrive(FileSystem, root, HOMEBREW, { sizeOf }).map((file) => ({ ...file, root, installed: Boolean(!file.backport && file.titleId && installed.has(file.titleId)) })));
+    return roots.flatMap((root) => scanDrive(fs, root, HOMEBREW, { sizeOf }).map((file) => ({ ...file, root, installed: Boolean(!file.backport && file.titleId && installed.has(file.titleId)) })));
+  }
+  /**
+   * As scanHomebrew, without walking a folder now (#12): the folders whose size is not known yet read `sizing`
+   * (size 0), are sized off the render thread (files/scan.js sizeFoldersAsync), and `onSized` is called once
+   * they are. For the phone's Library, which reads the shelf outside React.
+   */
+  function scanHomebrewSoon(roots, onSized, { fs = FileSystem } = {}) {
+    const files = scanHomebrew(roots, { fs, sizeOf: knownFolderSize });
+    sizeLater(fs, files, onSized);
+    return files;
   }
   // Read when asked and after a change. #12: the screen lists at once with the folder sizes already known; the
-  // others are walked a slice a frame (files/scan.js sizeFoldersAsync), and the list is read again once they are.
+  // others are sized off the render thread (files/scan.js sizeFoldersAsync: the disk probe worker, else a slice a
+  // frame), and the list is read again once they are.
   function useHomebrew(roots, version) {
     const [sized, setSized] = (0, useState)(0);
     const files = (0, useMemo)(() => scanHomebrew(roots, { sizeOf: knownFolderSize }), [roots.join("\n"), version, sized]);
     (0, useEffect)(() => {
-      const folders = files.filter((file) => file.sizing);
-      if (!folders.length) return void 0;
       let live = true;
-      sizeFoldersAsync(FileSystem, folders).then(() => {
+      sizeLater(FileSystem, files, () => {
         if (live) setSized((count) => count + 1);
-      }, () => {
       });
       return () => {
         live = false;
@@ -82,4 +90,4 @@ import { FileSystem } from '@ps5-react/core';
     return { jobs, files, entries, drives };
   }
 
-export { homebrewOf, scanHomebrew, titleLaunch, useHomebrew, useShelf };
+export { homebrewOf, scanHomebrew, scanHomebrewSoon, titleLaunch, useHomebrew, useShelf };

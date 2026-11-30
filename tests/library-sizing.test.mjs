@@ -129,3 +129,75 @@ test('a shelf entry with a folder still sizing says so, and Make Room leaves it 
   assert.ok(keys.includes('PPSA20001'), 'a game whose size is known is offered');
   assert.ok(!keys.includes('PPSA11000'), 'one still sizing is not, its size being partial');
 });
+
+// The runtime's FileSystem.folderSizeAsync (ps5-react disk probe worker, ABI v25): the walk leaves the render
+// thread entirely. A few at once, under the worker's queue bound; the JS walk is kept for a runtime without it.
+test('with the native walk, folders are sized on the worker: no readDir here, a few at a time, same answer', async () => {
+  scan.clearFolderSizes();
+  const tree = library(20);
+  const reference = drive(tree);
+  let inFlight = 0;
+  let most = 0;
+  const asked = [];
+  const fs = {
+    readDir() { throw new Error('the render thread must not walk'); },
+    async folderSizeAsync(p, { depth, entries }) {
+      asked.push([p, depth, entries]);
+      inFlight++;
+      most = Math.max(most, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlight--;
+      return scan.folderSize(reference, p, depth, { left: entries });
+    }
+  };
+  const folders = scan.scanDrive(drive(tree), '/mnt/usb0', HOMEBREW, { sizeOf: () => null }).filter((file) => file.sizing);
+  const sizes = await scan.sizeFoldersAsync(fs, folders);
+  assert.equal(asked.length, folders.length);
+  assert.ok(asked.every(([, depth, entries]) => depth === 4 && entries === 4e3), 'the same depth and budget as the JS walk');
+  assert.ok(most > 1 && most <= 8, `${most} in flight at most`);
+  folders.forEach((file, index) => {
+    const expected = scan.folderSize(drive(tree), file.path, 4, { left: 4e3 });
+    assert.equal(sizes[index], expected);
+    assert.equal(scan.knownFolderSize(file.path, file.modified), expected);
+  });
+});
+
+test('a native walk that cannot be queued falls back to the sliced JS walk, one folder at a time', async () => {
+  scan.clearFolderSizes();
+  const tree = library(4);
+  const local = drive(tree);
+  let walking = 0;
+  let overlap = false;
+  const fs = {
+    readDir(p) {
+      walking++;
+      if (walking > 1) overlap = true;
+      try { return local.readDir(p); } finally { walking--; }
+    },
+    folderSizeAsync: async () => { throw new Error('fs.folderSizeAsync: too many disk probes waiting'); }
+  };
+  const folders = scan.scanDrive(drive(tree), '/mnt/usb0', HOMEBREW, { sizeOf: () => null }).filter((file) => file.sizing);
+  const sizes = await scan.sizeFoldersAsync(fs, folders);
+  folders.forEach((file, index) => assert.equal(sizes[index], scan.folderSize(drive(tree), file.path, 4, { left: 4e3 })));
+  assert.equal(overlap, false);
+});
+
+// The phone's Library (companion/library.js) reads the shelf outside React (library/useShelf.js
+// scanHomebrewSoon): it lists at once too, and hears when the folders are sized, to read the shelf again.
+test('sizeLater sizes a listing\'s folders off the render thread and says so once; nothing to size, nothing said', async () => {
+  scan.clearFolderSizes();
+  const tree = library(6);
+  const local = drive(tree);
+  let sized = 0;
+  const files = scan.scanDrive(local, '/mnt/usb0', HOMEBREW, { sizeOf: scan.knownFolderSize });
+  assert.equal(local.counted.readDir, 2, 'homebrew/ and its backports only, now');
+  assert.equal(scan.sizeLater(local, files, () => sized++), 7);
+  assert.equal(sized, 0, 'not yet: the walk is under way');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(sized, 1);
+  for (const file of files.filter((item) => item.sizing)) assert.equal(scan.knownFolderSize(file.path, file.modified), scan.folderSize(drive(tree), file.path, 4, { left: 4e3 }));
+  const again = scan.scanDrive(drive(tree), '/mnt/usb0', HOMEBREW, { sizeOf: scan.knownFolderSize });
+  assert.equal(scan.sizeLater(drive(tree), again, () => sized++), 0, 'known now: nothing left to size');
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(sized, 1, 'and nothing said');
+});
