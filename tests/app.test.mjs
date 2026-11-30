@@ -2397,12 +2397,15 @@ test('feeds: the paced hash is the same key, a frame after each 6 ms of it', asy
 
 test("feeds: a refresh writes the cache whole, readable as before, without stringifying the document twice", async () => {
   const src = readFileSync(path.join(repo, 'app/state/feeds.js'), 'utf8');
-  assert.match(src, /await parseFeedAsync\(document2, url, nextFrame\)/);
-  assert.match(src, /await stableKeyAsync\(text, nextFrame\)/);
+  assert.match(src, /await parseFeedAsync\(document2, url, nextFrame, \{ release: true \}\)/);
+  // #17: the document's text is made once, in pieces, and hashed as they are (tests/feed-memory.test.mjs checks the file).
+  assert.equal(src.match(/feedDocumentPieces\(feed/g).length, 1);
+  assert.match(src, /await stableKeyOfPiecesAsync\(pieces, nextFrame\)/);
   const cache = { url: 'u', from: 'u', hash: 'h', fetchedAt: 't', name: 'n', games: 1, skipped: 0, mirrors: [] };
-  const text = JSON.stringify({ version: 1, games: [] });
+  const feed = feedFormat.parseFeed(sampleFeed(3), 'https://example.com/feed.json');
+  const text = feedFormat.feedDocumentPieces(feed).join('');
   const written = `${JSON.stringify(cache).slice(0, -1)},"document":${text}}`;
-  assert.deepEqual(JSON.parse(written), { ...cache, document: JSON.parse(text) });
+  assert.deepEqual(JSON.parse(written), { ...cache, document: feedFormat.feedDocument(feed) });
 });
 
 test('feeds: a copy the server tags with the ETag the cache has is not read, checked, hashed or written again', async () => {
@@ -2412,6 +2415,7 @@ test('feeds: a copy the server tags with the ETag the cache has is not read, che
   const files = new Map();
   const caches = () => [...files].filter(([file]) => file.includes('/feeds/'));
   core.FileSystem.writeFile = (file, text) => files.set(file, text);
+  core.FileSystem.appendFile = (file, text) => files.set(file, (files.get(file) ?? '') + text);
   core.FileSystem.rename = (from, to) => { files.set(to, files.get(from)); files.delete(from); };
   core.FileSystem.mkdir = () => {};
   const body = JSON.stringify(sampleFeed(30));
@@ -2438,6 +2442,7 @@ test('feeds: a copy the server tags with the ETag the cache has is not read, che
     assert.equal(reads, 4);
   } finally {
     Object.assign(core.FileSystem, { writeFile: kept.writeFile, rename: kept.rename, mkdir: kept.mkdir });
+    delete core.FileSystem.appendFile;
     core.Http.request = kept.request;
   }
 });
