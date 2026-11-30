@@ -305,6 +305,19 @@ JSValue fs_disk_usage_async(JSContext* ctx, JSValueConst, int, JSValueConst* arg
   return JS_NewUint32(ctx, id);
 }
 
+// ABI v25: fs.folderSizeAsync(path, depth, entries): a folder's size from the disk probe worker (disk_probes.hpp).
+JSValue fs_folder_size_async(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
+  Path path(ctx, argv[0]);
+  if (!path) return path.error("fs.folderSizeAsync");
+  std::int32_t depth = 0;
+  std::uint32_t entries = 0;
+  if (JS_ToInt32(ctx, &depth, argv[1]) || JS_ToUint32(ctx, &entries, argv[2])) return JS_EXCEPTION;
+  std::string error;
+  const auto id = disk_probes::start_folder_size(path.real(), depth, entries, error);
+  if (!id) return JS_ThrowPlainError(ctx, "fs.folderSizeAsync %s: %s", path.app(), error.c_str());
+  return JS_NewUint32(ctx, id);
+}
+
 JSValue fs_mounts_async(JSContext* ctx, JSValueConst, int, JSValueConst*) {
   std::string error;
   const auto id = disk_probes::start_mounts(error);
@@ -684,6 +697,7 @@ constexpr Function kFs[] = {
   {"removeTree", fs_remove_tree, 1}, {"removeAsync", fs_remove_async, 2}, {"copyAsync", fs_copy_async, 3},
   {"rename", fs_rename, 2}, {"chmod", fs_chmod, 2}, {"mounts", fs_mounts, 0}, {"diskUsage", fs_disk_usage, 1},
   {"diskUsageAsync", fs_disk_usage_async, 1}, {"mountsAsync", fs_mounts_async, 0},
+  {"folderSizeAsync", fs_folder_size_async, 3},
 };
 constexpr Function kRemovals[] = {{"poll", removals_poll, 0}};
 constexpr Function kCopies[] = {{"poll", copies_poll, 0}, {"cancel", copies_cancel, 1}};

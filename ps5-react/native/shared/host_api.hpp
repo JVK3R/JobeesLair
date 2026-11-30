@@ -1,7 +1,7 @@
 // Copyright (C) 2026 half144 and PS5 React contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional attribution term: see LICENSE-ATTRIBUTION.
-// Native API contract (ABI v24) between the hosts and `@ps5-react/core`. The input actions hosts
+// Native API contract (ABI v25) between the hosts and `@ps5-react/core`. The input actions hosts
 // pass to `__ps5ReactDispatch` are a separate contract with its own version (runtime/js/input.js).
 //
 // host_api.cpp (shared) installs `globalThis.__ps5ReactNative` through
@@ -40,6 +40,8 @@
 //   fs.diskUsageAsync(path)        ABI v18; task ID; diskUsage on a worker thread (disk_probes.hpp), one
 //                                  at a time: a drive waking up never holds the render thread
 //   fs.mountsAsync()               ABI v18; task ID; mounts on the same worker
+//   fs.folderSizeAsync(path, depth, entries) ABI v25; task ID; a folder's bytes on the same worker, as
+//                                  `total`: subfolders `depth` down, at most `entries` entries counted
 //   diskProbes.poll()              [{id, state, total, free, mounts, error}]; consumes terminal
 //   device.info()                  {model, firmware, cpuTemperature, socTemperature,
 //                                   cpuFrequency, freeMemory, processTime, language}; unknown = null
