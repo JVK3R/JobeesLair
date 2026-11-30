@@ -129,6 +129,17 @@ export const FileSystem = {
   mountsAsync: async () => (await networkTask(host().fs.mountsAsync(), 'fs.mountsAsync', '', 'diskProbes').done).mounts,
 };
 
+/**
+ * ABI v25: the script heap, for telling an "out of memory" at the heap's limit (`refused` 0) from one where the
+ * system refused memory (`refused`: that allocation's bytes). Counting walks the heap: ask when something failed,
+ * not every frame. Null when the host has no such call.
+ * @typedef {{live: number, limit: number, counted: number, refused: number}} MemoryStats
+ */
+export const Memory = {
+  /** @returns {MemoryStats | null} */
+  stats: () => host().memory?.stats?.() ?? null,
+};
+
 export const Notifications = {
   /** @param {string} message @param {string} [subMessage] @returns {boolean} */
   show: (message, subMessage = '') => host().notify(message, subMessage),

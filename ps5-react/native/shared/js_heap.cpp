@@ -64,6 +64,8 @@ std::size_t js_heap_live() { return live; }
 
 std::size_t js_heap_take_failure() { return std::exchange(refused, 0); }
 
+std::size_t js_heap_last_failure() { return refused; }
+
 const JSMallocFunctions* js_heap_functions() {
   inner = er_js_default_malloc_functions();
   return &functions;
