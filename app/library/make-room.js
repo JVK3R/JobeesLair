@@ -35,7 +35,7 @@
     const played = (entry) => playtimes[titleOf(entry)] ?? null;
     const recency = (entry) => played(entry)?.lastPlayed ?? entry.addedAt ?? 0;
     const favourites = new Set([...entries].filter((entry) => (played(entry)?.seconds ?? 0) > 0).sort((a, b) => played(b).seconds - played(a).seconds).slice(0, MOST_PLAYED).map((entry) => entry.key));
-    const here = entries.filter((entry) => rootOf(entry) === target && entry.size > 0 && !entry.removing && !held(entry));
+    const here = entries.filter((entry) => rootOf(entry) === target && entry.size > 0 && !entry.sizing && !entry.removing && !held(entry));
     // Other drives, most room first; internal storage only takes games when it is not the drive freed and
     // none other has room (it is where games play best).
     const room = Object.fromEntries(Object.entries(drives).filter(([root, usage]) => root !== target && usage?.free != null).map(([root, usage]) => [root, usage.free - MARGIN]));

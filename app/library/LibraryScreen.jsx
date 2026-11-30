@@ -103,7 +103,7 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
     if (entry.motion?.kind === "moving") return { text: t2("shelf.moving", { drive: driveName(entry.motion.to), percent: formatPercent2(Math.round((entry.motion.fraction ?? 0) * 100)) }), tone: colors.accentHi };
     if (entry.motion?.kind === "stopped") return { text: [t2("shelf.moveStopped", { drive: driveName(entry.motion.to) }), entry.motion.error].filter(Boolean).join(" \xB7 "), tone: AMBER };
     if (entry.health) return { text: t2(`shelf.health.${entry.health}`), tone: entry.health === "checking" ? colors.muted : RED };
-    const text = [readinessText(entry.ready), entry.size ? formatBytes(entry.size) : "", entry.root ? driveName(entry.root) : ""].filter(Boolean).join(" \xB7 ");
+    const text = [readinessText(entry.ready), entry.size && !entry.sizing ? formatBytes(entry.size) : "", entry.root ? driveName(entry.root) : ""].filter(Boolean).join(" \xB7 ");
     return { text, tone: entry.ready.tone === "bad" ? RED : colors.muted };
   }
   function TileBody({ entry, armed }) {
