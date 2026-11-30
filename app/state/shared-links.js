@@ -13,7 +13,7 @@
 import { Http } from '@ps5-react/core';
 import { ONLINE_URL, online } from './online.js';
 import { savedList } from './saved.js';
-import { readJlxAsync } from './jlx.js';
+import { isJlx, readJlxAsync } from './jlx.js';
 import { log } from '../services/logger.js';
 
   var MAX_LINKS = 5e3;
@@ -36,10 +36,12 @@ import { log } from '../services/logger.js';
   }
   /** Asks the server for the list now; keeps the last one when it can't. */
   async function refreshShared({ http = Http, url = ONLINE_URL, now = Date.now } = {}) {
+    let body = null;
     try {
       const response = await http.request(`${url}/v1/links/dead`, { maxBytes: 2 * 1024 * 1024 });
       if (!response.ok) return log("links", `the shared dead links didn't come: HTTP ${response.status}`);
-      const answer = JSON.parse(await readJlxAsync(await response.text(), nextFrame));
+      body = await response.text();
+      const answer = JSON.parse(await readJlxAsync(body, nextFrame));
       const list = Array.isArray(answer?.dead) ? answer.dead.filter((link) => typeof link === "string").slice(0, MAX_LINKS) : null;
       if (!list) return;
       known();
@@ -48,7 +50,9 @@ import { log } from '../services/logger.js';
       store.set({ at: now(), dead: list });
       if (changed) for (const listener of [...listeners]) listener();
     } catch (error) {
-      log("links", `the shared dead links didn't come: ${error.message}`);
+      // What came, when anything did: its size and whether it was JLX1 tell a cut-off or foreign answer apart.
+      const came = typeof body === "string" ? ` (${url}/v1/links/dead, ${body.length} characters, ${isJlx(body) ? "JLX1" : "plain"})` : "";
+      log("links", `the shared dead links didn't come: ${error.message}${came}`);
     }
   }
   /** Tells the server how a catalog link did: `ok` false when it was gone, true when a download from it finished. */
