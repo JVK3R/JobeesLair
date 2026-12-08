@@ -1904,12 +1904,12 @@ test('a set of images unpacked into one folder moves image by image, and the emp
   assert.deepEqual(state.manual, [`${usb}/Game.exfat`, `${usb}/Game-Update-1.05.exfat`]);
 });
 
-test('versions: 0.2.0 is newer than every 0.1.1 beta and 0.1.1, and the app now reports 0.5.7', async () => {
+test('versions: 0.2.0 is newer than every 0.1.1 beta and 0.1.1, and the app now reports 0.5.8 Pre Release 1', async () => {
   assert.equal(newer('v0.2.0', '0.1.1-beta.4'), true);
   assert.equal(newer('v0.2.0', '0.1.1'), true);
   assert.equal(newer('0.1.1-beta.4', '0.2.0'), false);
   const { VERSION, VERSION_LABEL } = await load('app/version.js');
-  assert.deepEqual([VERSION, VERSION_LABEL], ['0.5.7', '0.5.7']);
+  assert.deepEqual([VERSION, VERSION_LABEL], ['0.5.8-pre.1', '0.5.8 Pre Release 1']);
 });
 
 
@@ -1928,11 +1928,14 @@ const releaseJson = (overrides = {}) => ({
   ...overrides,
 });
 
-test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older than 0.5.1; 0.5.7 is newer than 0.5.6', () => {
-  assert.equal(VERSION, '0.5.7');
+test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older than 0.5.1; 0.5.8 Pre Release 1 is newer than 0.5.7, and 0.5.8 is offered to it', () => {
+  assert.equal(VERSION, '0.5.8-pre.1');
+  assert.equal(newer(VERSION, '0.5.7'), true, 'it is newer than 0.5.7');
+  assert.equal(newer('v0.5.7', VERSION), false, 'so 0.5.7 is not offered to it');
+  assert.equal(newer('v0.5.8', VERSION), true, '0.5.8 is offered to its testers');
+  assert.equal(newer('v0.5.8-pre.1', VERSION), false, 'not to itself');
   assert.equal(newer(VERSION, '0.5.6'), true, 'it is newer than 0.5.6');
   assert.equal(newer('v0.5.6', VERSION), false, 'so 0.5.6 is not offered to it');
-  assert.equal(newer('v0.5.7', VERSION), false, 'not to itself');
   assert.equal(newer(VERSION, '0.5.5'), true, 'it is newer than 0.5.5');
   assert.equal(newer('v0.5.6', '0.5.6-pre.1'), true, '0.5.6 is offered to its testers');
   assert.equal(newer(VERSION, '0.5.4'), true, 'it is newer than 0.5.4');
@@ -1943,7 +1946,7 @@ test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older
   assert.equal(newer('v0.5.3', VERSION), false, 'so 0.5.3 is not offered to it');
   assert.equal(newer('v0.5.3', '0.5.3-pre.1'), true, '0.5.3 was offered to its testers');
   assert.equal(newer('v0.5.4', '0.5.4-pre.1'), true, '0.5.4 was offered to its testers');
-  assert.equal(contentVersionOf(VERSION), '01.005.007', 'the package version leaves the pre-release part out');
+  assert.equal(contentVersionOf(VERSION), '01.005.008', 'the package version leaves the pre-release part out');
   assert.equal(newer('v0.5.2', '0.5.2-pre.1'), true, '0.5.2 was offered to its pre-release testers');
   assert.equal(newer('0.5.2', '0.5.1'), true, 'and to 0.5.1');
   assert.equal(newer(VERSION, '0.5.0'), true, 'it is newer than 0.5.0');
@@ -2397,7 +2400,18 @@ test('feeds: the paced hash is the same key, a frame after each 6 ms of it', asy
 
 test("feeds: a refresh writes the cache whole, readable as before, without stringifying the document twice", async () => {
   const src = readFileSync(path.join(repo, 'app/state/feeds.js'), 'utf8');
-  assert.match(src, /await parseFeedAsync\(document2, url, nextFrame\)/);
+  assert.match(src, /await parseFeedAsync\(document2, url, nextFrame, \{ consume: true \}\)/, '0.5.8: the document emptied as it is read');
+  assert.match(src, /let text = feedDocumentText\(feed\);\s+feed = null;/, 'the cache text made a game at a time, the feed let go before the hash and the write');
+  assert.match(src, /FileSystem\.appendFile\(temporary, text\);/, 'the text written as it is, never joined into a second copy');
+  const format = await load('app/state/feed-format.js');
+  const parsed = format.parseFeed(sampleFeed(40), 'https://example.com/feed.json');
+  assert.equal(format.feedDocumentText(parsed), JSON.stringify(format.feedDocument(parsed)), 'the same text as before, piece by piece');
+  const consumed = sampleFeed(40);
+  assert.deepEqual(format.parseFeed(consumed, 'https://example.com/feed.json', { consume: true }), parsed, 'consuming parses the same');
+  assert.ok(consumed.games.every((game) => game === null), 'and lets every raw game go');
+  const kept = sampleFeed(40);
+  format.parseFeed(kept, 'https://example.com/feed.json');
+  assert.ok(kept.games.every((game) => game !== null), 'without it the document is left as it was');
   assert.match(src, /await stableKeyAsync\(text, nextFrame\)/);
   const cache = { url: 'u', from: 'u', hash: 'h', fetchedAt: 't', name: 'n', games: 1, skipped: 0, mirrors: [] };
   const text = JSON.stringify({ version: 1, games: [] });
@@ -2412,6 +2426,7 @@ test('feeds: a copy the server tags with the ETag the cache has is not read, che
   const files = new Map();
   const caches = () => [...files].filter(([file]) => file.includes('/feeds/'));
   core.FileSystem.writeFile = (file, text) => files.set(file, text);
+  core.FileSystem.appendFile = (file, text) => files.set(file, (files.get(file) ?? '') + text);
   core.FileSystem.rename = (from, to) => { files.set(to, files.get(from)); files.delete(from); };
   core.FileSystem.mkdir = () => {};
   const body = JSON.stringify(sampleFeed(30));
@@ -2422,6 +2437,7 @@ test('feeds: a copy the server tags with the ETag the cache has is not read, che
     assert.equal(reads, 1);
     assert.equal(caches().length, 1);
     assert.equal(JSON.parse(caches()[0][1]).etag, '"v1"', 'the cache keeps the ETag');
+    assert.equal(JSON.parse(caches()[0][1]).document.games.length, 30, '0.5.8: written in pieces, it reads back whole');
     files.clear();
     await feeds.refreshFeeds();
     assert.equal(reads, 1, 'the same copy is not read again');
@@ -2437,7 +2453,7 @@ test('feeds: a copy the server tags with the ETag the cache has is not read, che
     await feeds.refreshFeeds();
     assert.equal(reads, 4);
   } finally {
-    Object.assign(core.FileSystem, { writeFile: kept.writeFile, rename: kept.rename, mkdir: kept.mkdir });
+    Object.assign(core.FileSystem, { writeFile: kept.writeFile, appendFile: kept.appendFile, rename: kept.rename, mkdir: kept.mkdir });
     core.Http.request = kept.request;
   }
 });

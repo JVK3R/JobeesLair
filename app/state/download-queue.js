@@ -69,6 +69,21 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
   // 0.5.5 (GitHub issue #2): a server busy or failing for a moment (HTTP 429 or 5xx, TorBox's DOWNLOAD_SERVER_ERROR)
   // gets two more tries by itself, this far apart, before the download waits on the gamer. Not kept across
   // launches: opening the app again is a try of its own.
+  // 0.5.8 (GitHub #13): TorBox's download servers (a host with a "tb-cdn" label, whatever its ending, or torbox.app)
+  // stop answering a console that opens too many connections at once: TorBox allows 16 an address across all of a
+  // player's downloads and asks download managers for 4. With 64 a node refused the console for over an hour. They get
+  // 4 (about 50-64 MB/s in the report); every other host keeps 64. A Retry asks TorBox for its link again (resume).
+  var TORBOX_CONNECTIONS = 4, CONNECTIONS = 64;
+  function torboxCdn(url) {
+    let host;
+    try {
+      host = webURL(url).host.toLowerCase();
+    } catch {
+      return false;
+    }
+    return host.split(".").some((label, i, all) => label === "tb-cdn" && i < all.length - 1) || host === "torbox.app" || host.endsWith(".torbox.app");
+  }
+  var connectionsFor = (url) => (torboxCdn(url) ? TORBOX_CONNECTIONS : CONNECTIONS);
   var BUSY_SERVER = /HTTP (?:429|5\d\d)\b|TorBox had a server error/;
   var RETRY_AFTER_MS = [3 * 6e4, 10 * 6e4];
   // The passwords the catalog's archives are published with. Some entries name none or the wrong one,
@@ -801,7 +816,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
         fs.mkdir(job2.artifact.directory, { recursive: true });
         fs.mkdir(job2.downloadDestination.slice(0, job2.downloadDestination.lastIndexOf("/")), { recursive: true });
         active2.transferring = true;
-        task = downloads.enqueue({ ...job2.options, rejectHtml: true, mirrors: void 0, connections: 64, adaptive: true, rangeBytes: 16 * 1024 * 1024, destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true });
+        task = downloads.enqueue({ ...job2.options, rejectHtml: true, mirrors: void 0, connections: connectionsFor(job2.options.url), adaptive: true, rangeBytes: 16 * 1024 * 1024, destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true });
         active2.task = task;
         // Most catalog releases do not say their size, so the check above had nothing to go on: once the
         // server does, the rest is checked against the drive once, before it fills (the partial file counts
@@ -1565,7 +1580,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
           const task = downloads.enqueue({
             ...part.options,
             rejectHtml: true,
-            connections: 64,
+            connections: connectionsFor(part.options.url),
             adaptive: true,
             destination: part.destination,
             storageRoot: job2.root,
@@ -2337,6 +2352,13 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
         delete job2.retryAt;
         clearTimeout(retryTimers.get(job2.id));
         retryTimers.delete(job2.id);
+        // 0.5.8: a TorBox link is asked for again on Retry (its node may be refusing the console, or its token gone);
+        // the part on the drive carries on, the file being the same.
+        if (job2.state === "failed") {
+          if (torboxCdn(job2.options?.url)) delete job2.options;
+          const part = job2.parts?.[job2.partIndex];
+          if (part && !part.completed && torboxCdn(part.options?.url)) delete part.options;
+        }
         job2.state = "queued";
         job2.error = "";
         change();
@@ -2751,4 +2773,4 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
     };
   }
 
-export { BUSY, COMPLETE, DELETABLE, createDownloadQueue };
+export { BUSY, COMPLETE, DELETABLE, connectionsFor, createDownloadQueue, torboxCdn };

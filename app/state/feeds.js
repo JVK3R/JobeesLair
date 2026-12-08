@@ -10,7 +10,7 @@
 // kept. Nothing here touches the download handlers: a feed only ever supplies catalog records.
 
 import { useEffect, useState } from 'react';
-import { MAX_MIRRORS, feedDocument, parseFeed, parseFeedAsync, stableKey, stableKeyAsync } from './feed-format.js';
+import { MAX_MIRRORS, feedDocumentText, parseFeed, parseFeedAsync, stableKey, stableKeyAsync } from './feed-format.js';
 import { isoStamp } from './clock.js';
 import { readJlxAsync } from './jlx.js';
 import { askListsHome, listsAddress, listsGone } from './lists-home.js';
@@ -19,9 +19,12 @@ import { webURL } from './download-sources.js';
 import { savedList } from './saved.js';
 import { FileSystem, Http } from '@ps5-react/core';
 
-  // The JS heap is 32 MiB for everything: a few modest feeds, each read whole. MODIFIED (0.5.1): the live
-  // catalog below takes one of the four places, so a player adds up to three of their own.
-  var MAX_FEEDS = 3, MAX_BYTES = 2 * 1024 * 1024;
+  // The JS heap is 64 MiB for everything (ps5-react js_heap.hpp kJsMemoryLimit): a few modest feeds, each read whole.
+  // MODIFIED (0.5.1): the live catalog below takes one of the four places, so a player adds up to three of their own.
+  // 0.5.8: 3 MiB (2 before): the live catalog reached 1.99 MB in December 2026, a cliff past which no console would take
+  // a newer copy; reading it now holds far less at once (feed-format.js `consume` and feedDocumentText, the feed let go
+  // before its cache is written). The catalog's builder keeps it at 1.6 MiB (tools/catalog/live-feed.mjs).
+  var MAX_FEEDS = 3, MAX_BYTES = 3 * 1024 * 1024;
   // MODIFIED (0.5.1): the live catalog, built every few hours from the public Pegasus catalogs
   // (tools/catalog/live-feed.mjs, .github/workflows/catalog-live.yml): games and links newer than this build's
   // bundled catalog. Every console reads it like a feed the player added, without being listed in Settings,
@@ -75,7 +78,8 @@ import { FileSystem, Http } from '@ps5-react/core';
       const cache = readCache(url);
       if (!cache) continue;
       try {
-        const feed = parseFeed(cache.document, url);
+        const feed = parseFeed(cache.document, url, { consume: true });
+        cache.document = null;
         loaded.set(url, cache.hash);
         meta.set(url, summary(cache));
         setIndex(url, feed.games);
@@ -146,25 +150,36 @@ import { FileSystem, Http } from '@ps5-react/core';
   // downloads started from either keep their identity.
   // A strong ETag names exactly one copy of a file; a weak one (W/) does not.
   var strongTag = (tag) => typeof tag === "string" && tag !== "" && !tag.startsWith("W/") ? tag : null;
-  async function fetchFrom(source, url) {
+  // The answer's ETag and text, the response itself let go of before anything is built from the text (0.5.8).
+  async function answerOf(source) {
     // No custom headers: with them the transport will not follow a redirect (raw file hosts redirect).
     const response = await Http.request(source, { maxBytes: MAX_BYTES });
     if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+    return { etag: strongTag(response.headers?.etag), read: () => response.text() };
+  }
+  async function fetchFrom(source, url) {
+    let answer = await answerOf(source);
     // 0.5.3: the copy the cache holds already, as the server's ETag says: it is not read, checked, hashed or
     // written again. Reading the live catalog (2 MiB at most) and building its copies held the console for
     // over a second after every launch, and its heap filled until a collection stopped the screen; the live
     // catalog changes every few hours, so most launches fetch the same copy.
-    const etag = strongTag(response.headers?.etag);
+    const etag = answer.etag;
     const known = meta.get(url);
     if (etag && known?.etag === etag && known.from === source) return { unchanged: true };
     let document2;
     try {
       // 0.5.7: a JLX1 feed (state/jlx.js) is decoded first, a few slices a frame; a plain one is read as it is.
-      document2 = JSON.parse(await readJlxAsync(await response.text(), nextFrame));
-    } catch {
-      throw new Error("Not JSON.");
+      // 0.5.8: the response and its text go as soon as the decoded text is made, before it is parsed.
+      let raw = await answer.read();
+      answer = null;
+      let decoded = await readJlxAsync(raw, nextFrame);
+      raw = null;
+      document2 = JSON.parse(decoded);
+      decoded = null;
+    } catch (error2) {
+      throw new Error(/memory/i.test(error2?.message ?? "") ? error2.message : "Not JSON.");
     }
-    const feed = await parseFeedAsync(document2, url, nextFrame);
+    const feed = await parseFeedAsync(document2, url, nextFrame, { consume: true });
     document2 = null; // the raw document can go before the normalized copy is built
     if (!feed.games.length) throw new Error("No usable games in this feed.");
     feed.etag = etag;
@@ -211,19 +226,31 @@ import { FileSystem, Http } from '@ps5-react/core';
       }
       // 0.5.3: the normalized copy is held only while its text is made, not through the hash's many frames: the
       // interpreter frees it as soon as nothing holds it, and the console's heap is tight while a feed refreshes.
-      const text = JSON.stringify(feedDocument(feed));
+      // 0.5.8: what the cache, the live game count and Settings need is taken from it first, and it goes before the
+      // text is hashed and written (QA 2026-12-03, measured on the engine's QuickJS with the 1.99 MB live catalog: the
+      // write held the feed, its text and the text's copy, 27 MB of the 64 MiB heap).
+      const facts = { etag: feed.etag, name: feed.name, games: feed.games.length, skipped: feed.skipped, mirrors: feed.mirrors };
+      const index = feed.games.map(({ game: game2 }) => [game2.id, game2.direct ? 1 : 0]);
+      let text = feedDocumentText(feed);
+      feed = null;
       await nextFrame();
       const hash = await stableKeyAsync(text, nextFrame);
       if (!listed(url)) return;
-      const cache = { url, from, hash, etag: feed.etag, fetchedAt: isoStamp(Date.now()), name: feed.name, games: feed.games.length, skipped: feed.skipped, mirrors: feed.mirrors };
+      const cache = { url, from, hash, etag: facts.etag, fetchedAt: isoStamp(Date.now()), name: facts.name, games: facts.games, skipped: facts.skipped, mirrors: facts.mirrors };
       FileSystem.mkdir(DIR, { recursive: true });
-      // The document goes in as the text already made for the hash: one stringify of the feed, not two.
-      FileSystem.writeFile(`${cacheFile(url)}.tmp`, `${JSON.stringify(cache).slice(0, -1)},"document":${text}}`);
-      FileSystem.rename(`${cacheFile(url)}.tmp`, cacheFile(url));
+      // The document goes in as the text already made for the hash: one stringify of the feed, not two. 0.5.8: in three
+      // writes (the cache's fields, the text, the end), never joined into a second whole copy of the text.
+      const temporary = `${cacheFile(url)}.tmp`;
+      FileSystem.writeFile(temporary, `${JSON.stringify(cache).slice(0, -1)},"document":`);
+      FileSystem.appendFile(temporary, text);
+      text = null;
+      FileSystem.appendFile(temporary, "}");
+      FileSystem.rename(temporary, cacheFile(url));
       meta.set(url, summary(cache));
-      setIndex(url, feed.games);
+      indexes.set(url, index);
+      indexVersion++;
       setStatus(url, { state: "ok", changed: loaded.get(url) !== hash });
-      console.log(`feeds: ${url}${from === url ? "" : ` (via ${hostOf(from)})`}: ${feed.games.length} games, ${feed.skipped} skipped`);
+      console.log(`feeds: ${url}${from === url ? "" : ` (via ${hostOf(from)})`}: ${facts.games} games, ${facts.skipped} skipped`);
     } catch (error2) {
       console.log(`feeds: ${url} failed: ${error2.message}`);
       if (listed(url)) setStatus(url, { state: "failed", error: error2.message });

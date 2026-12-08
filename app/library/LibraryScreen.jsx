@@ -168,7 +168,7 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
     const t2 = useT();
     const [version2, setVersion] = (0, useState)(0);
     runner();
-    const { jobs, entries: shelf, drives } = useShelf(version2);
+    const { jobs, entries: shelf, drives, ready } = useShelf(version2);
     const mounts = useMounts();
     const playtimes = usePlaytimes();
     const kept = useKeptInternal();
@@ -464,7 +464,7 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
             )
           ) }, row[0].key)
         )
-      ) }) }) : /* @__PURE__ */ (0, jsx)(Empty, { onBack, onManage: manage }),
+      ) }) }) : ready ? /* @__PURE__ */ (0, jsx)(Empty, { onBack, onManage: manage }) : null,
       /* @__PURE__ */ (0, jsx)(ButtonHints, { hints }),
       /* @__PURE__ */ (0, jsx)(AnimatePresence, { children: Sheet ? /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, children: Sheet }, sheet.kind) : null })
     ] }) });

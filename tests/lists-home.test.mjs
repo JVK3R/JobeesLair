@@ -19,6 +19,7 @@ const MOVED = 'https://lists.example.org/jl/';
 
 const memFs = (files = new Map()) => ({
   files, exists: (p) => files.has(p), readFile: (p) => files.get(p), writeFile: (p, text) => files.set(p, String(text)),
+  appendFile: (p, text) => files.set(p, (files.get(p) ?? '') + String(text)),
   rename: (from, to) => { files.set(to, files.get(from)); files.delete(from); }
 });
 // answer(url) -> { status, body } or an Error (no connection).

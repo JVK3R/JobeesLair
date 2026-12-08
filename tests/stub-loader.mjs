@@ -19,6 +19,7 @@ export const FileSystem = {
   exists: (path) => globalThis.__stubFiles?.has(path) ?? false,
   readFile: (path) => globalThis.__stubFiles?.get(path) ?? '',
   writeFile(path, text) { globalThis.__stubFiles?.set(path, String(text)); },
+  appendFile(path, text) { const files = globalThis.__stubFiles; files?.set(path, (files.get(path) ?? '') + String(text)); },
   mkdir() {},
   rename(from, to) { const files = globalThis.__stubFiles; if (files?.has(from)) { files.set(to, files.get(from)); files.delete(from); } },
   stat: () => null,

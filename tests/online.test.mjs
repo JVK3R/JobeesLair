@@ -46,7 +46,7 @@ function world({ saved = {}, answer = { online: 42, announcements: [] }, status 
   return { online, sent, timers, tick, heard, record: () => record, setBusy: (value) => { busy = value; }, setStatus: (value) => { status = value; }, setAnswer: (value) => { answer = value; } };
 }
 
-test('stats on: a ping a moment after launch, a look every minute, and every fifth a ping with the same random ID', async () => {
+test('stats on: a ping a moment after launch, then one every five minutes (0.5.8), with the same random ID', async () => {
   const { online, sent, timers, tick, record } = world();
   online.start();
   assert.equal(sent.length, 0, 'nothing at launch itself');
@@ -56,21 +56,21 @@ test('stats on: a ping a moment after launch, a look every minute, and every fif
   assert.match(sent[0].body.id, /^[0-9a-f]{32}$/);
   assert.deepEqual({ ...sent[0].body, id: undefined }, { ...FACTS, id: undefined }, 'the ID, version, edition, firmware and language: nothing else');
   assert.equal(record().id, sent[0].body.id, 'kept in online.json');
-  assert.equal(timers[0].delay, 6e4, 'a minute later');
+  assert.equal(timers[0].delay, 5 * 6e4, 'five minutes later');
   for (let i = 0; i < 10; i++) await tick();
-  assert.deepEqual(sent.map((s) => s.url.slice(ONLINE_URL.length)), ['/v1/ping', '/v1/status', '/v1/status', '/v1/status', '/v1/status', '/v1/ping', '/v1/status', '/v1/status', '/v1/status', '/v1/status', '/v1/ping']);
+  assert.deepEqual(sent.map((s) => s.url.slice(ONLINE_URL.length)), Array(11).fill('/v1/ping'), 'every look is the ping: 12 an hour, not 60');
   assert.equal(sent[5].body.id, sent[0].body.id);
   assert.ok(sent.filter((s) => s.method === 'GET').every((s) => s.body === null), 'a look sends nothing');
   assert.equal(online.snapshot().online, 42);
 });
 
-test('stats off: only the status is asked for, every minute, with no ID made or sent', async () => {
+test('stats off: only the status is asked for, every five minutes, with no ID made or sent', async () => {
   const { online, sent, timers, tick, record } = world({ saved: { enabled: false } });
   online.start();
   await tick();
   assert.deepEqual(sent, [{ url: `${ONLINE_URL}/v1/status`, method: 'GET', body: null }]);
   assert.equal(record().id, undefined);
-  assert.equal(timers[0].delay, 6e4, 'every minute');
+  assert.equal(timers[0].delay, 5 * 6e4, 'every five minutes');
   for (let i = 0; i < 6; i++) await tick();
   assert.ok(sent.every((s) => s.url === `${ONLINE_URL}/v1/status` && s.body === null));
   assert.equal(online.snapshot().online, 42, 'the count still shows');
@@ -144,7 +144,7 @@ test('the announcements stay up until the server drops them, and are there from 
 
 test('while a download skips the looks, an announcement comes down at its time and an old count stops showing', async () => {
   const up = [
-    { id: 2, text: 'Maintenance tonight', level: 'warning', until: NOW + 15e3 + 3 * 6e4 },
+    { id: 2, text: 'Maintenance tonight', level: 'warning', until: NOW + 15e3 + 12 * 6e4 },
     { id: 1, text: '0.5.2 is out', level: 'info', until: null }
   ];
   const { online, tick, setBusy } = world({ answer: { online: 7, announcements: up } });
@@ -156,10 +156,9 @@ test('while a download skips the looks, an announcement comes down at its time a
   await tick();
   await tick();
   assert.equal(online.snapshot().announcements.length, 2, 'still up before its time');
+  assert.equal(online.snapshot().online, 7, 'a count ten minutes old still shows');
   await tick();
   assert.deepEqual(online.snapshot().announcements.map((note) => note.id), [1], 'down at its time, with no answer');
-  assert.equal(online.snapshot().online, 7, 'a count three minutes old still shows');
-  for (let i = 0; i < 8; i++) await tick();
   assert.equal(online.snapshot().online, null, 'one older than ten minutes does not');
   assert.deepEqual(heard.at(-1), { enabled: true, online: null, announcements: [up[1]] }, 'and the screens are told');
   setBusy(false);
@@ -172,8 +171,8 @@ test('a server that stops answering: the last count shows for ten minutes, then 
   online.start();
   await tick();
   setAnswer(new Error('connect failed'));
-  for (let i = 0; i < 10; i++) await tick();
-  assert.equal(online.snapshot().online, 5);
+  for (let i = 0; i < 2; i++) await tick();
+  assert.equal(online.snapshot().online, 5, 'ten minutes on (two looks of five)');
   await tick();
   assert.equal(online.snapshot().online, null);
 });
@@ -182,7 +181,7 @@ test('a server that is down, answers badly or sends junk changes nothing', async
   const down = world({ answer: new Error('connect failed') });
   down.online.start();
   await down.tick();
-  assert.deepEqual([down.online.snapshot().online, down.timers[0].delay], [null, 6e4], 'and it tries again a minute later');
+  assert.deepEqual([down.online.snapshot().online, down.timers[0].delay], [null, 5 * 6e4], 'and it tries again five minutes later');
   const refused = world({ status: 503 });
   refused.online.start();
   await refused.tick();
@@ -214,8 +213,23 @@ test('the companion part rides on a ping and is taken off only once the ping wen
   assert.equal(sent[1].url, `${ONLINE_URL}/v1/ping`, 'the next look pings again');
   assert.deepEqual(heard, [['sent', sent[1].body]], 'what went through, as sent');
   await tick();
-  assert.equal(sent[2].url, `${ONLINE_URL}/v1/status`);
-  assert.equal(heard.length, 1, 'a look takes nothing off');
+  assert.equal(sent[2].url, `${ONLINE_URL}/v1/ping`, 'every look is a ping (0.5.8)');
+  assert.equal(heard.length, 2, 'each ping that went through takes off what it carried');
+});
+
+// 0.5.8: every look is a ping with stats on, and launches never go beside one: they go on a timer of their own.
+test('launches waiting go on their own, a minute and a half after a ping, never beside it', async () => {
+  const { online, sent, timers, tick } = world();
+  online.launched({ title: 'PPSA01234', outcome: 'played', verdict: 'ran', format: 'exfat' });
+  online.start();
+  await tick();
+  assert.deepEqual(sent.map((s) => s.url.slice(ONLINE_URL.length)), ['/v1/ping'], 'the ping alone');
+  assert.equal(timers[0].delay, 9e4, 'the launches next, 90 s later');
+  await tick();
+  assert.deepEqual(sent.map((s) => s.url.slice(ONLINE_URL.length)), ['/v1/ping', '/v1/launches']);
+  assert.ok(!JSON.stringify(sent[1].body).includes(sent[0].body.id), 'without the console ID');
+  await tick();
+  assert.equal(sent.filter((s) => s.url.endsWith('/v1/launches')).length, 1, 'sent once: none left');
 });
 
 test('with stats off, what the companion counted is dropped at every look and when the switch moves', async () => {

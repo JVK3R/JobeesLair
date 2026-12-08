@@ -4,6 +4,24 @@ What changed in each version of Jobee'sLair. Each release on
 [GitHub](https://github.com/JVK3R/JobeesLair/releases) carries the full notes, the files and their
 SHA-256 checksums.
 
+## 0.5.8 Pre Release 1 (2026-12-03)
+
+- **The catalog takes a third less memory.** On about half of launches the newest games failed to come in ("out of
+  memory"). Bringing in the catalog now needs about 17 MB instead of 27, and reading it at launch 14 MB instead of 21.
+  A catalog over 2 MB no longer stops arriving.
+- **TorBox downloads should no longer get your console blocked.** Downloads through TorBox open 4 connections
+  (TorBox's own limit for download managers) instead of 64, and Retry asks TorBox for a fresh link.
+- **FileKeeper links are set aside.** FileKeeper refuses downloads from Jobee'sLair, so its links now show as
+  unavailable with that reason, after the sources that work, instead of being tried.
+- **Covers.** About 220 games pointed at a picture host that no longer exists. They now show another picture, or the
+  plain tile, without trying the dead host again and again.
+- **My Library shows before your drives are read.** It used to read every drive before drawing anything. Now it draws
+  first, then reads your drives one at a time.
+- **Lighter on the server.** The player count and announcements are checked every five minutes instead of every
+  minute.
+- **Better logs for bug reports.** The log now says how the last session ended (closed in order, or a crash or Close
+  application), and what came back when the shared dead links couldn't be read.
+
 ## 0.5.7 (2026-11-08)
 
 - **The store's catalog comes in a new format.** New games keep reaching the store between releases. 0.5.6 and

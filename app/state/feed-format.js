@@ -10,7 +10,7 @@
 import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
 
   // MAX_TOTAL_RELEASES bounds a whole feed: 1500 games × 64 releases would be ~96 000 records, far
-  // more than the 32 MiB JS heap holds beside the catalog; real feeds list a few per game.
+  // more than the JS heap (64 MiB since ps5-react kJsMemoryLimit; 32 when this was written) holds beside the catalog; real feeds list a few per game.
   var MAX_GAMES = 1500, MAX_RELEASES = 64, MAX_TOTAL_RELEASES = 6e3, MAX_MIRRORS = 4;
   var FORMATS = /* @__PURE__ */ new Set(["pkg", "fpkg", "binary", "ffpfsc", "ffpfs", "ffpkg", "exfat", "rar", "7z", "zip"]);
   var TITLE_ID = /^(?:CUSA|PPSA)\d{5}$/;
@@ -245,7 +245,7 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
   // The feed at `url`, validated: its name, games, and how many entries were dropped. Throws when the
   // document is not a feed at all.
   // As steps, yielding after every `batch` games (parseFeedAsync paces them; parseFeed does not).
-  function* feedSteps(document2, url, batch) {
+  function* feedSteps(document2, url, batch, consume = false) {
     if (document2 && typeof document2 === "object" && !Array.isArray(document2.games) && Array.isArray(document2.packages))
       document2 = fromPackages(document2);
     if (!document2 || typeof document2 !== "object" || document2.version !== 1 || !Array.isArray(document2.games))
@@ -253,11 +253,17 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     const key = stableKey(url);
     const games2 = [];
     const seen = /* @__PURE__ */ new Set();
-    const offered = document2.games.slice(0, MAX_GAMES);
+    // 0.5.8 (GitHub #17): with `consume`, each raw game is let go of as soon as it is read (its place in the document
+    // emptied), so the document and the validated copy are never both whole in the 64 MiB heap: the live catalog (2 MB
+    // of text) failed with "out of memory" on half the launches. Only for a caller that drops the document afterwards.
+    const offered = document2.games;
+    const total = Math.min(offered.length, MAX_GAMES);
     let releases = 0;
     let done = 0;
-    for (const raw of offered) {
+    for (let index = 0; index < total; index++) {
       if (releases >= MAX_TOTAL_RELEASES) break; // the rest count as skipped
+      const raw = offered[index];
+      if (consume) offered[index] = null;
       const item = game(raw, key);
       if (item && !seen.has(item.game.id)) {
         seen.add(item.game.id);
@@ -269,7 +275,7 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     }
     // Addresses the publisher says the same feed is also served from, tried when this one is down.
     const mirrors = [...new Set(list(document2.mirrors, 16, httpURL))].filter((mirror) => mirror !== url).slice(0, MAX_MIRRORS);
-    return { name: text(document2.name, 80) || webURL(url).host, games: games2, skipped: offered.length - games2.length, mirrors, ratings: ratingsOf(document2.ratings) };
+    return { name: text(document2.name, 80) || webURL(url).host, games: games2, skipped: total - games2.length, mirrors, ratings: ratingsOf(document2.ratings) };
   }
   // 0.5.1: a feed's store ratings, { "PPSA21564": [4.77, 76635] }: any title's, listed in the feed or not (the
   // live catalog rates every game the app has). Up to MAX_RATINGS, stars 1-5 and a whole count.
@@ -290,22 +296,36 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     return out;
   }
   var PARSE_BATCH = 4;
-  var parseFeed = (document2, url) => finish(feedSteps(document2, url, Infinity));
+  // `consume` (0.5.8): the document's games are emptied as they are read (the caller drops it after).
+  var parseFeed = (document2, url, { consume = false } = {}) => finish(feedSteps(document2, url, Infinity, consume));
   // The same, with the screen's frames in between: a refresh while the store or Settings is open.
-  var parseFeedAsync = (document2, url, pause) => finishPaced(feedSteps(document2, url, PARSE_BATCH), pause);
+  var parseFeedAsync = (document2, url, pause, { consume = false } = {}) => finishPaced(feedSteps(document2, url, PARSE_BATCH, consume), pause);
   // A parsed feed back in feed form, as the cache stores it: what parseFeed gives for it is the same feed.
+  var gameDocument = ({ game: record, page, releases }) => ({
+    ...record,
+    ...page,
+    releases: releases.map(({ id, source: source2, flow, ...rest }) => rest)
+  });
   function feedDocument({ name, games: games2, mirrors = [], ratings = {} }) {
     return {
       version: 1,
       name,
       mirrors,
       ...Object.keys(ratings).length ? { ratings } : {},
-      games: games2.map(({ game: record, page, releases }) => ({
-        ...record,
-        ...page,
-        releases: releases.map(({ id, source: source2, flow, ...rest }) => rest)
-      }))
+      games: games2.map(gameDocument)
     };
   }
+  // 0.5.8: what JSON.stringify(feedDocument(feed)) says, made a game at a time, so a second whole copy of the feed's
+  // objects is never built (only the text's pieces, then the text). Every character past U+00FF is written as a \u
+  // escape: one such character makes the interpreter keep the whole text at two bytes a character (42 games in the live
+  // catalog have one), and reading the cache back at launch held 21 MB instead of 14 (QA 2026-12-03).
+  var WIDE = /[Ā-￿]/g;
+  var narrow = (json) => json.replace(WIDE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  function feedDocumentText({ name, games: games2, mirrors = [], ratings = {} }) {
+    const head = narrow(JSON.stringify({ version: 1, name, mirrors, ...Object.keys(ratings).length ? { ratings } : {} }));
+    const pieces = new Array(games2.length);
+    for (let index = 0; index < games2.length; index++) pieces[index] = narrow(JSON.stringify(gameDocument(games2[index])));
+    return `${head.slice(0, -1)},"games":[${pieces.join(",")}]}`;
+  }
 
-export { MAX_GAMES, MAX_MIRRORS, feedDocument, parseFeed, parseFeedAsync, stableKey, stableKeyAsync };
+export { MAX_GAMES, MAX_MIRRORS, feedDocument, feedDocumentText, parseFeed, parseFeedAsync, stableKey, stableKeyAsync };

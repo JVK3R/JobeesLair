@@ -30,13 +30,22 @@ import { archivePassword } from './archive-password.js';
     const first = release.parts?.[0]?.sources[0] ?? release;
     return PATCH_FILES.test(`${first.url || ""} ${first.browserUrl || ""} ${release.label || ""}`);
   };
+  // 0.5.8: FileKeeper refuses Jobee'sLair's downloads (its servers answer the app 403 since 2026-12, whatever the
+  // browser did first), and the app doesn't go around that: its links, and a LinkVault vault's FileKeeper mirror, are
+  // listed as unavailable with the reason, never tried.
+  var FILEKEEPER_REFUSES = "FileKeeper refuses downloads from Jobee'sLair. Choose another source.";
+  function onFileKeeper(release) {
+    const page = String(release.browserUrl || release.url || "");
+    if (/^https?:\/\/(?:[^/?#]*\.)?filekeeper\.net(?:[/:?#]|$)/i.test(page)) return true;
+    return /^https?:\/\/(?:[^/?#]*\.)?link-vault\.org[/:?#]/i.test(page) && (/#filek(?:eeper)?$/i.test(page) || /\s-\s*filek(?:eeper)?$/i.test(release.label || ""));
+  }
   function releaseSets(releases) {
     const groups = /* @__PURE__ */ new Map();
     const output = [];
     for (const release of releases) {
       const match = !isPatchOnly(release) && /\bpart\s*(\d+)\b/i.exec(release.label || release.volume || "");
       if (!match) {
-        output.push(release);
+        output.push(onFileKeeper(release) && !release.unavailableReason ? { ...release, unavailableReason: FILEKEEPER_REFUSES } : release);
         continue;
       }
       const number2 = Number(match[1]);
@@ -79,6 +88,7 @@ import { archivePassword } from './archive-password.js';
       } catch (error2) {
         group.unavailableReason = error2.message;
       }
+      if (!group.unavailableReason && group.parts.some((part) => part.sources.every(onFileKeeper))) group.unavailableReason = FILEKEEPER_REFUSES;
       group.label = `${group.label} \xB7 ${group.parts.length} parts`;
     }
     return output;
@@ -144,4 +154,4 @@ import { archivePassword } from './archive-password.js';
   // A download through TorBox (state/debrid.js) is its own, never the same link's plain one.
   var sameRelease = (saved, release) => saved.id === release.id || Boolean(link(saved)) && link(saved) === link(release) && saved.parts?.length === release.parts?.length && Boolean(saved.debrid) === Boolean(release.debrid);
 
-export { isPatchOnly, releaseSets, releaseType, sameRelease, withReleaseTypes };
+export { FILEKEEPER_REFUSES, isPatchOnly, onFileKeeper, releaseSets, releaseType, sameRelease, withReleaseTypes };
