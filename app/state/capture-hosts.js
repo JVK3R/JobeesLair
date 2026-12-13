@@ -33,7 +33,7 @@ import { savedList } from './saved.js';
       }
       const labels = host.split(".");
       const name = labels.length > 1 ? labels[labels.length - 2] : labels[0];
-      return name === "vik1ngfile" ? "vikingfile" : name;
+      return name === "vik1ngfile" || name === "vik1ngf1le" ? "vikingfile" : name;
     } catch {
       return null;
     }
