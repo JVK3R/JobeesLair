@@ -10,7 +10,7 @@ import { webURL } from './download-sources.js';
   var FILE_HOSTS = [
     "akirabox.com", "akirabox.to", "buzzheavier.com", "datanodes.co", "datanodes.to",
     "datavaults.co", "fileditchfiles.st", "filekeeper.net", "mediafire.com", "rootz.so",
-    "vikingfile.com", "vik1ngfile.site", "bhs.io.cloud.ovh.net", "r2.cloudflarestorage.com"
+    "vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online", "bhs.io.cloud.ovh.net", "r2.cloudflarestorage.com"
   ];
   var FILE_EXTENSIONS = /\.(?:7z|rar|zip|pkg|exfat|ffpkg|ffpfsc|ffpfs|bin|iso|img)(?=[?#&/]|$)/i;
   var CATALOG_SLACK = 2 ** 30;
@@ -38,7 +38,7 @@ import { webURL } from './download-sources.js';
     const bare = host.replace(/^www\./, "");
     if (bare === "link-vault.org" || host.endsWith(".link-vault.org") || bare === "mediafire.com") return true;
     if (bare === "akirabox.com" || bare === "akirabox.to") return !path.startsWith("/download/");
-    if (bare === "vikingfile.com" || bare === "vik1ngfile.site") return path.startsWith("/f/");
+    if (bare === "vikingfile.com" || bare === "vik1ngfile.site" || bare === "vik1ngf1le.online") return path.startsWith("/f/");
     if (["datanodes.to", "datanodes.co", "filekeeper.net", "datavaults.co"].includes(bare)) return /^\/[a-z0-9]{12}(?:[/?]|$)/.test(path);
     return false;
   }
@@ -48,7 +48,7 @@ import { webURL } from './download-sources.js';
   // the chosen host's file. A host's own link is kept however old, so a capture restarted on the same
   // host takes the link it hands out again. Shared gateways (dlproxy.uk) and unknown CDNs belong to none.
   var SOURCE_HOSTS = [
-    ["vikingfile.com", "vik1ngfile.site"], ["mediafire.com"], ["archive.org"], ["akirabox.com", "akirabox.to"],
+    ["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"], ["mediafire.com"], ["archive.org"], ["akirabox.com", "akirabox.to"],
     ["datanodes.to", "datanodes.co"], ["datavaults.co"], ["filekeeper.net"], ["buzzheavier.com"], ["1fichier.com"],
     ["fileditchfiles.st", "theditch.st"], ["gofile.io"], ["rootz.so"]
   ];

@@ -7,7 +7,7 @@
 import { t } from '../i18n/core.js';
 import { sourceKind, webURL } from './download-sources.js';
 import { LINK_PREFIX, captureAnchor, linkForLog, otherSourceLink, validateCapturedLink } from './browser-links.js';
-import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetadata, refuseOtherPart, requirePart, validateVikingCapture, vikingLinkPage } from './viking-capture.js';
+import { VIKING_PAGE_PREFIX, describeVikingCapture, linkPageMetadata, refuseOtherPart, requirePart, validateVikingCapture, vikingLinkPage, vikingPrefixFor } from './viking-capture.js';
 
   // A LinkVault page adds its own check and a mirror page before the host's, so a link capture gets
   // the payload's longest window.
@@ -96,7 +96,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
         } else {
           metadata = await describeVikingCapture(http, source2, session.cancel.signal);
           if (!current()) return;
-          session.task = browserCapture.capture({ prefix: VIKING_PREFIX, suffix: `/${metadata.filename}`, timeoutSeconds: 180 });
+          session.task = browserCapture.capture({ prefix: vikingPrefixFor(source2), suffix: `/${metadata.filename}`, timeoutSeconds: 180 });
         }
         await armedCapture(session.task);
         if (!current()) return;
@@ -111,7 +111,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
           requirePart(linkPageMetadata(source2).part, metadata.filename);
           const seconds = Math.floor((deadline - Date.now()) / 1e3);
           if (seconds < 5) throw new Error("The verification ran out of time. Reopen the page and retry.");
-          session.task = browserCapture.capture({ prefix: VIKING_PREFIX, suffix: `/${metadata.filename}`, timeoutSeconds: seconds, resume: true });
+          session.task = browserCapture.capture({ prefix: vikingPrefixFor(page.url), suffix: `/${metadata.filename}`, timeoutSeconds: seconds, resume: true });
         }
         const result = await session.task.done;
         if (!current()) return;
