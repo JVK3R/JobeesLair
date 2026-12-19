@@ -98,5 +98,5 @@ dropped.
 | `record` | Groups volumes when labels alone don't (defaults to one record per game). |
 | `archivePassword`, `volume`, `category` | As in the bundled catalog's release data. |
 
-Sources on retired hosts (Vikingfile, AkiraBox, and link pages that only lead to them) are dropped
-from feeds exactly as from the bundled catalog.
+Vikingfile and AkiraBox sources are kept as browser sources: the app opens the host page in the
+console's browser and captures the file link it leads to (Vikingfile by its file's exact name).

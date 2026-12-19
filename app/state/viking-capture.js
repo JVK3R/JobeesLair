@@ -7,11 +7,21 @@ import { sourceKind, webURL } from './download-sources.js';
   var VIKING_PREFIX = "https://vikingfile.com/d/";
   // The file page a LinkVault vault opens; the capture's page mode returns it.
   var VIKING_PAGE_PREFIX = "https://vikingfile.com/f/";
-  var VIKING_PREFIXES = [VIKING_PREFIX, "https://vik1ngfile.site/d/"];
+  var VIKING_PREFIXES = [VIKING_PREFIX, "https://vik1ngfile.site/d/", "https://vik1ngf1le.online/d/"];
   var vikingPath = (url) => {
     const prefix = VIKING_PREFIXES.find((item) => url.startsWith(item));
     return prefix ? url.slice(prefix.length) : "";
   };
+  // The /d/ prefix on the host a source (or a captured page) actually sits on: vikingfile.com now redirects
+  // its pages to the vik1ngf1le.online mirror, whose file links are on that host.
+  function vikingPrefixFor(sourceOrUrl) {
+    try {
+      const url = typeof sourceOrUrl === "string" ? sourceOrUrl : sourceOrUrl?.browserUrl || sourceOrUrl?.url || "";
+      return VIKING_PREFIXES.find((item) => item.startsWith(`https://${webURL(url).host}/`)) || VIKING_PREFIX;
+    } catch {
+      return VIKING_PREFIX;
+    }
+  }
   function entity(text) {
     return text.replace(/&(?:amp|quot|apos|lt|gt|#39|#(\d+)|#x([a-f0-9]+));/gi, (all, decimal, hex) => {
       if (decimal || hex) {
@@ -61,7 +71,7 @@ import { sourceKind, webURL } from './download-sources.js';
   }
   function transferURL(url) {
     const parsed = webURL(url);
-    if (!url.startsWith("https://") || parsed.origin !== `https://${parsed.host}` || parsed.path.includes("#") || !(["vikingfile.com", "ar.vikingfile.com", "vik1ngfile.site"].includes(parsed.host) || parsed.host.endsWith(".s3.bhs.io.cloud.ovh.net") || parsed.host.endsWith(".r2.cloudflarestorage.com")))
+    if (!url.startsWith("https://") || parsed.origin !== `https://${parsed.host}` || parsed.path.includes("#") || !(["vikingfile.com", "ar.vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"].includes(parsed.host) || parsed.host.endsWith(".s3.bhs.io.cloud.ovh.net") || parsed.host.endsWith(".r2.cloudflarestorage.com")))
       throw new Error("Captured file redirected to an unsupported download host.");
     return url;
   }
@@ -100,9 +110,11 @@ import { sourceKind, webURL } from './download-sources.js';
     return { url, expectedBytes: bytes };
   }
   async function describeVikingCapture(http, release, signal) {
-    const url = release.browserUrl || release.url;
+    // A catalog page link may carry a "#<file name>" fragment (and the page host redirects to its mirror):
+    // neither is part of asking the page, and a fragment is not sent to it either way.
+    const url = (release.browserUrl || release.url || "").split("#")[0];
     const page2 = webURL(url);
-    if (!["vikingfile.com", "vik1ngfile.site"].includes(page2.host) || !/^\/f\/[a-z0-9]{10}$/i.test(page2.path))
+    if (!["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"].includes(page2.host) || !/^\/f\/[a-z0-9]{10}$/i.test(page2.path.split(/[?#]/)[0]))
       throw new Error("Unsupported Vikingfile page. Enter the final file link.");
     const response = await http.request(url, { signal, maxBytes: 1024 * 1024 });
     if (!response.ok) throw new Error(`Vikingfile metadata HTTP ${response.status}. Enter the final file link.`);
@@ -137,4 +149,4 @@ import { sourceKind, webURL } from './download-sources.js';
       throw new Error(`Captured file is part ${named[1]}, not part ${part}. Reopen the page and download that part.`);
   }
 
-export { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetadata, refuseOtherPart, requirePart, validateVikingCapture, vikingLinkPage };
+export { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetadata, refuseOtherPart, requirePart, validateVikingCapture, vikingLinkPage, vikingPrefixFor };

@@ -11,7 +11,7 @@
 // (that repository's own workflow) runs it every few hours and commits the file when it changed, so a game added to a Pegasus catalog reaches
 // every console the next time Jobee'sLair starts, without a new release.
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -67,6 +67,26 @@ const tag = (value) => { let h = 2166136261; for (let i = 0; i < value.length; i
 // "EUR 10.xx Base - 1fichier part 2": one volume of a set; its set is the label without the part.
 const PART = /\s*\bpart\s*(\d{1,3})\s*$/i;
 const httpsURL = (value) => typeof value === 'string' && /^https:\/\/[^\s/]+\/\S*$/.test(value) && value.length <= 600;
+// Vikingfile's page links: vikingfile.com/f/<id> now redirects to its vik1ngf1le.online mirror, and catalogs
+// also give the vik1ngfile.site mirror and a "#<file name>" fragment (Padrino's GTA VI link). The app reads a
+// vikingfile.com page as a browser-capture source, but an .online page with a ".pkg" fragment as a direct file,
+// so a page link on any of those hosts is written in the canonical form, without the fragment.
+export function vikingCanonicalUrl(value) {
+  const match = typeof value === 'string' && /^https:\/\/(?:www\.)?(?:vikingfile\.com|ar\.vikingfile\.com|vik1ngfile\.site|vik1ngf1le\.online)\/f\/([a-z0-9]{10})(?:[?#].*)?$/i.exec(value);
+  return match ? `https://vikingfile.com/f/${match[1]}` : value;
+}
+// The extension a link's "#<file name>" fragment ends with (".pkg"), for naming the download when its host
+// page gives no file name here: without it the feed's name has no extension and the app reads it as binary.
+export function fragmentExtension(value) {
+  const fragment = typeof value === 'string' ? value.split('#')[1] : null;
+  if (!fragment) return '';
+  try {
+    const match = /\.([a-z0-9]{2,6})$/i.exec(decodeURIComponent(fragment));
+    return match ? `.${match[1].toLowerCase()}` : '';
+  } catch {
+    return '';
+  }
+}
 
 // A game's links as download sets: the volumes of one set together, in part order; any other link is a set
 // of its own. A set missing a part (one the bundled catalog already has, or one the catalog skipped) is left
@@ -210,7 +230,7 @@ function byNames(set, names) {
 }
 // A download's file name: the page's, kept to the characters a console path takes, after the game and the link.
 function fileName(game, link, label) {
-  if (!link.file) return `${game.id}-${slug(label).slice(0, 60) || link.build}-${tag(link.url)}`;
+  if (!link.file) return `${game.id}-${slug(label).slice(0, 60) || link.build}-${tag(link.url)}${link.ext && !slug(label).endsWith(link.ext) ? link.ext : ''}`;
   const prefix = `${game.id}-${tag(link.url)}-`;
   // The end of a long name is kept: it holds ".part02.rar" or ".ffpkg".
   return prefix + link.file.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+/g, '_').slice(-(150 - prefix.length));
@@ -269,12 +289,12 @@ async function main() {
       if (!game.cover && httpsURL(cover)) game.cover = cover;
       if (!game.about.length) game.about = plain(item.description).split('\n').map((line) => clip(line, 300)).filter(Boolean).slice(0, 4);
       for (const link of item.downloadLinks) {
-        const url = link?.url;
+        const url = vikingCanonicalUrl(link?.url);
         if (!httpsURL(url) || game.seen.has(url) || bundledUrls.has(url)) continue;
         game.seen.add(url);
         const build = clip(link?.details?.buildKey, 16).toLowerCase() || 'game';
         const host = clip(link?.details?.hostLabel, 40);
-        game.links.push({ url, build, host, label: clip(link?.name, 100) || [build, host].filter(Boolean).join(' - '), version: clip(item.version, 32) });
+        game.links.push({ url, build, host, ext: fragmentExtension(link?.url), label: clip(link?.name, 100) || [build, host].filter(Boolean).join(' - '), version: clip(item.version, 32) });
       }
     }
   }
@@ -355,7 +375,10 @@ async function main() {
   console.log(`wrote ${OUT}: ${out.length} games (${fresh} new to the app), ${links} links, ${(bytes / 1048576).toFixed(2)} MiB; ${candidates.length - out.length} left for a later run`);
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exit(1);
-});
+// Run as a script (the scheduled workflow), not on import: the tests import the helpers above.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}

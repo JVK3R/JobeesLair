@@ -68,7 +68,10 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
   // A host's catalog name, as data/catalog.js lists providers: archive.org whole, others without their TLD.
   function hostName(url) {
     const host2 = webURL(url).host.replace(/^www\./, "");
-    return host2 === "archive.org" || host2.endsWith(".archive.org") ? "archive.org" : host2.replace(/\.[a-z]+$/, "");
+    if (host2 === "archive.org" || host2.endsWith(".archive.org")) return "archive.org";
+    // Vikingfile's mirror hosts are one provider, as the file capture knows them (state/capture-hosts.js).
+    if (host2 === "vik1ngf1le.online" || host2 === "vik1ngfile.site") return "vikingfile";
+    return host2.replace(/\.[a-z]+$/, "");
   }
   // A magnet's display name (its dn parameter), for the file's name; "" when it has none.
   function magnetName(magnet) {

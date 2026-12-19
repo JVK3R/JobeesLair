@@ -183,3 +183,38 @@ test('a part listed twice under two addresses (a re-upload) is one part, not a s
   const { releases } = parseFeed(twice, 'https://pegasus-dl.dev/catalogs/twice.json').games[0];
   assert.deepEqual(releases.map((release) => release.volume), ['part 1', 'part 2']);
 });
+
+// Vikingfile's vikingfile.com/f/<id> pages now redirect to its vik1ngf1le.online mirror, and a catalog gave
+// the mirror address with a "#<file name>" fragment: the app read that as a direct .pkg file (its path ends
+// in the fragment's name), so no browser capture ever ran for it. The builder writes such a page link
+// canonically, and the app knows the mirror host wherever a link is read.
+test('Vikingfile mirror host: a vik1ngf1le.online page link is a browser source, not a direct .pkg', async () => {
+  const { vikingCanonicalUrl, fragmentExtension } = await import('../tools/catalog/live-feed.mjs');
+  assert.equal(vikingCanonicalUrl('https://vik1ngf1le.online/f/AbCdEfGhIj#Some%20Game%20[PPSA00000].pkg'), 'https://vikingfile.com/f/AbCdEfGhIj');
+  assert.equal(vikingCanonicalUrl('https://vik1ngfile.site/f/AbCdEfGhIj'), 'https://vikingfile.com/f/AbCdEfGhIj');
+  assert.equal(vikingCanonicalUrl('https://example.com/f/AbCdEfGhIj'), 'https://example.com/f/AbCdEfGhIj');
+  assert.equal(fragmentExtension('https://vik1ngf1le.online/f/AbCdEfGhIj#Some%20Game.pkg'), '.pkg');
+  assert.equal(fragmentExtension('https://example.com/x'), '');
+
+  const raw = 'https://vik1ngf1le.online/f/AbCdEfGhIj#Some%20Game%20[PPSA00000].pkg';
+  const feed = parseFeed({ version: 1, games: [{ id: 'PPSA00000', title: 'Example Game', releases: [{ url: raw, requiresBrowser: true }] }] }, 'https://example.com/feed.json');
+  const [release] = feed.games[0].releases;
+  assert.equal(release.provider, 'vikingfile');
+  assert.equal(feed.games[0].game.direct, false);
+  assert.equal(sourceKind(release), 'vikingfile');
+  assert.equal(hostStanding(release), 'works');
+
+  const { describeVikingCapture, vikingPrefixFor } = await import('../app/state/viking-capture.js');
+  assert.equal(vikingPrefixFor({ url: raw }), 'https://vik1ngf1le.online/d/');
+  assert.equal(vikingPrefixFor({ url: 'https://vikingfile.com/f/AbCdEfGhIj' }), 'https://vikingfile.com/d/');
+  const asked = [];
+  const http = {
+    async request(url) {
+      asked.push(url);
+      return { ok: true, status: 200, url, headers: {}, async text() { return '<h2 id="filename">Some Game [PPSA00000].pkg</h2><p id="size">1.00 GB</p>'; } };
+    },
+  };
+  const metadata = await describeVikingCapture(http, { url: raw }, null);
+  assert.equal(metadata.filename, 'Some Game [PPSA00000].pkg');
+  assert.deepEqual(asked, ['https://vik1ngf1le.online/f/AbCdEfGhIj'], 'the fragment is not asked for');
+});
