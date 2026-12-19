@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://github.com/JVK3R/JobeesLair/releases/latest"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Download the newest release"></a>
   <a href="https://github.com/JVK3R/JobeesLair/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Total downloads"></a>
-  <a href="https://ko-fi.com/jvk3r"><img src="https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Support Jobee'sLair on Ko-fi"></a>
+  <a href="https://jobees.org/#support"><img src="https://img.shields.io/badge/Support-Crypto-FF1E27?style=for-the-badge" alt="Support Jobee'sLair with crypto"></a>
   <a href="https://discord.gg/w5dtAMBVgZ"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
 </p>
 
@@ -46,8 +46,8 @@
 </p>
 
 > [!TIP]
-> **Jobee'sLair is free and made by one person.** If it's useful to you, [support it on Ko-fi](https://ko-fi.com/jvk3r)
-> or [with crypto](#support-jobeeslair). Donations keep the servers running and the updates coming.
+> **Jobee'sLair is free and made by one developer.** No ads, nothing locked, and it'll stay that way. If it's saved
+> you time, [a donation](#support-jobeeslair) keeps the work going.
 
 Jobee'sLair is a catalog browser and download manager that runs on a jailbroken PS5 with
 [ShadowMount+](https://github.com/drakmor/ShadowMountPlus). It is open source so it can't be locked away
@@ -94,29 +94,23 @@ or disappear: anyone can read, build, fix and fork it.
 
 ## Support Jobee'sLair
 
-Jobee'sLair is free and open source, and it's made by one person. Donations pay for what keeps it running: the
-servers behind the live catalog, the update checks and the bug reports, and the time each release takes. Nothing in
-the app is locked or held back, and nothing ever will be. A donation is a thank-you, never a requirement.
+Jobee'sLair is free and made by one developer. No ads, nothing locked, and it'll stay that way. If it's saved you
+time, a donation keeps the work going. Donations back all of JVK3R's projects: Jobee'sLair, JoPlay, JoUI and the
+homebrew tools.
 
-<p align="center">
-  <a href="https://ko-fi.com/jvk3r"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support Jobee'sLair on Ko-fi" height="40"></a>
-</p>
+| Send | Network | Address |
+| --- | --- | --- |
+| **USDT or USDC** | Solana only | `6iWHFuvmBgZtUsyF3GmrF2Ng4tAPnBaEJkD8tr7Hm3cX` |
+| **Bitcoin** | Bitcoin only | `3PeEqA8UTvCuLwR1K5NKP8k11dFAh14rqM` |
 
-| How | Where |
-| --- | --- |
-| **Ko-fi** | [ko-fi.com/jvk3r](https://ko-fi.com/jvk3r): card, Apple Pay or Google Pay, once or monthly |
-| **Bitcoin** | `3PeEqA8UTvCuLwR1K5NKP8k11dFAh14rqM` |
-| **USDC on Solana** | `6iWHFuvmBgZtUsyF3GmrF2Ng4tAPnBaEJkD8tr7Hm3cX` |
+**How to send:** from Binance, Bybit, OKX or any exchange, withdraw USDT and pick the **Solana (SOL)** network. In
+Brazil, buy USDT with Pix first. In Europe most apps only offer USDC now, so send USDC the same way.
 
-Supporters are thanked by name on [jobees.org/#support](https://jobees.org/#support) (a private gift stays private)
-and get the Supporter role on [Discord](https://discord.gg/w5dtAMBVgZ). Gave in crypto? Open a ticket there with the
-transaction link.
+> [!WARNING]
+> **Send only on the network named.** Coins sent on any other network can't be recovered.
 
-From 0.5.6 the same Ko-fi code is in the app, under **Settings → About & credits → Support development**:
-
-<p align="center">
-  <img src=".github/readme/ps5-support.webp" alt="Support development in the app: a QR code for ko-fi.com/jvk3r" width="80%">
-</p>
+Copy buttons and QR codes are on [jobees.org/#support](https://jobees.org/#support). For the Supporter role, open a
+**Supporter Role (crypto)** ticket on [Discord](https://discord.gg/w5dtAMBVgZ) with the transaction link.
 
 ## Install
 
