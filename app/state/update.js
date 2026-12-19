@@ -19,6 +19,7 @@ import { loadList, saveList, savedList } from './saved.js';
 import { shadowRequest } from './shadowmount.js';
 import { shouldShowWhatsNew } from './whats-new.js';
 import { REPO, TITLE_ID, VERSION } from '../version.js';
+import { closingSession } from '../services/session.js';
 import { Archives, BackHandler, Downloads, FileSystem, Http, Notifications, Platform, SelfUpdate } from '@ps5-react/core';
 
   var store = savedList("update-check.json", "update check");
@@ -216,6 +217,7 @@ import { Archives, BackHandler, Downloads, FileSystem, Http, Notifications, Plat
     if (!installer) return t("update.install.consoleOnly");
     const { ok, reason } = installer.applyNow();
     if (!ok) return reason;
+    closingSession("restarting to apply the update");
     setTimeout(() => BackHandler.exitApp(), 400);
     return "";
   }

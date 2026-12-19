@@ -24,6 +24,11 @@ import { TITLE_ID } from '../version.js';
   var BATCH_BYTES = 8 * 1024;
   var MAX_LINE = 700;
   var pad = (value, size = 2) => String(value).padStart(size, "0");
+  /** HH:MM:SS.mmm local time of the epoch milliseconds `ms`, `offsetMinutes` east of UTC. */
+  function timeOfDay(ms, offsetMinutes = 0) {
+    const inDay = ((ms + offsetMinutes * 6e4) % 864e5 + 864e5) % 864e5;
+    return `${pad(Math.floor(inDay / 36e5))}:${pad(Math.floor(inDay % 36e5 / 6e4))}:${pad(Math.floor(inDay % 6e4 / 1e3))}.${pad(inDay % 1e3, 3)}`;
+  }
   var UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
   // What a line must not carry. Order matters: a URL's query goes before anything inside it is looked at.
   function redact(text, secrets = []) {
@@ -43,8 +48,9 @@ import { TITLE_ID } from '../version.js';
   /**
    * A logger writing to `<dir>/jobeeslair.log`. `fs` is the runtime's FileSystem (exists, mkdir, appendFile,
    * stat, rename, remove); `now` the clock; `timer`/`clear` setTimeout and clearTimeout (tests pass their own).
+   * `onError(category, body)` hears each ERROR line as it is written, redacted (services/session.js).
    */
-  function createLogger({ fs, dir, now = Date.now, offsetMinutes = () => 0, timer = setTimeout, clear = clearTimeout, maxBytes = MAX_BYTES, sink = null }) {
+  function createLogger({ fs, dir, now = Date.now, offsetMinutes = () => 0, timer = setTimeout, clear = clearTimeout, maxBytes = MAX_BYTES, sink = null, onError = null }) {
     const file = `${dir}/jobeeslair.log`;
     const older = `${dir}/jobeeslair.1.log`;
     const secrets = /* @__PURE__ */ new Set();
@@ -57,10 +63,7 @@ import { TITLE_ID } from '../version.js';
     let broken = false;
     // HH:MM:SS.mmm local time, from the epoch milliseconds. No Date objects: the console's JS engine has only
     // Date.now() (state/clock.js), and building one throws.
-    const stamp = () => {
-      const inDay = ((now() + offsetMinutes() * 6e4) % 864e5 + 864e5) % 864e5;
-      return `${pad(Math.floor(inDay / 36e5))}:${pad(Math.floor(inDay % 36e5 / 6e4))}:${pad(Math.floor(inDay % 6e4 / 1e3))}.${pad(inDay % 1e3, 3)}`;
-    };
+    const stamp = () => timeOfDay(now(), offsetMinutes());
     function write(lines) {
       if (broken || !lines.length) return;
       try {
@@ -110,6 +113,12 @@ import { TITLE_ID } from '../version.js';
       }
       closeRepeat();
       last = key;
+      if (level === "ERROR" && onError) {
+        try {
+          onError(category, body);
+        } catch {
+        }
+      }
       const line = `[${stamp()}] ${level.padEnd(5)} ${category} ${body}\n`;
       batch.push(line);
       batchBytes += line.length;
@@ -156,7 +165,12 @@ import { TITLE_ID } from '../version.js';
     }
   };
   /** The app's logger (created on first use, in the app's data folder). */
-  var logger = () => instance ?? (instance = createLogger({ fs: FileSystem, dir: Platform.OS === "ps5" ? `/data/ps5-react/${TITLE_ID}/logs` : `${DATA_DIR}/logs`, offsetMinutes: offset, sink: (message) => console.warn?.(message) }));
+  var logger = () => instance ?? (instance = createLogger({ fs: FileSystem, dir: Platform.OS === "ps5" ? `/data/ps5-react/${TITLE_ID}/logs` : `${DATA_DIR}/logs`, offsetMinutes: offset, sink: (message) => console.warn?.(message), onError: (category, body) => errorHook?.(category, body) }));
+  // Who hears the app's ERROR lines (services/session.js keeps the last one, for the next launch to tell).
+  var errorHook = null;
+  var onLoggedError = (listener) => {
+    errorHook = listener;
+  };
   var installed = false;
   /**
    * Starts logging: a header line (what build, what console), then console.log / warn / error are copied into
@@ -185,4 +199,4 @@ import { TITLE_ID } from '../version.js';
   }
   var log = (category, message, level) => logger().log(category, message, level);
 
-export { createLogger, installLogger, log, logger, redact };
+export { createLogger, installLogger, log, logger, onLoggedError, redact, timeOfDay, offset as utcOffset };

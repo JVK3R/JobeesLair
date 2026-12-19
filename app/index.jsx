@@ -42,6 +42,7 @@ import { startOnline, watchInstalls } from './state/online.js';
 import { startSharedLinks } from './state/links.js';
 import { applySpeedLimit } from './state/speed-limit.js';
 import { installLogger } from './services/logger.js';
+import { openSession } from './services/session.js';
 import { VERSION } from './version.js';
 import { HOMEBREW_ONLY } from './edition.js';
 import { deviceFacts } from './state/device.js';
@@ -195,6 +196,8 @@ import './state/picture-route.js';
       } catch {
       }
       installLogger(facts);
+      // How the last session ended, and this one's note (services/session.js, #19).
+      openSession(facts);
       // What the title-ID migration did as the app loaded, now that the debug log is open.
       for (const line of migrationLog) console.log(line);
     }, []);
