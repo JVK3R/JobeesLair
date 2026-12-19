@@ -90,3 +90,11 @@ test('long lines are cut, line breaks flattened, errors told by their message', 
   assert.match(lines[1], /boom/);
   assert.equal(redact('plain text'), 'plain text');
 });
+
+// QuickJS-ng's JSON.parse says `unexpected token: '<token>'`; that token is what a reader needs, not a secret.
+test('a parse error keeps its token; a token given as a value is still hidden', () => {
+  assert.equal(redact("unexpected token: '<html>'"), "unexpected token: '<html>'");
+  assert.equal(redact("Unexpected token: 'abcd'"), "Unexpected token: 'abcd'");
+  assert.equal(redact("token: 'abcd1234'"), "token: '…'");
+  assert.equal(redact('token=abcd1234'), 'token=…');
+});

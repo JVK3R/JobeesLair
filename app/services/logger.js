@@ -26,10 +26,11 @@ import { TITLE_ID } from '../version.js';
   var pad = (value, size = 2) => String(value).padStart(size, "0");
   var UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
   // What a line must not carry. Order matters: a URL's query goes before anything inside it is looked at.
+  // "unexpected token: '…'" is QuickJS's JSON.parse error naming what it read, not a secret, so it stays.
   function redact(text, secrets = []) {
     let out = String(text);
     for (const secret of secrets) if (secret && secret.length >= 8) out = out.split(secret).join("…key…");
-    return out.replace(/(https?:\/\/[^\s"'<>?#]+)\?[^\s"'<>#]*/gi, "$1?…").replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 …").replace(/\b(token|api[_-]?key|apikey|key|password|passwd|secret|signature|sig|auth)(["']?\s*[:=]\s*["']?)[^\s"',;&]{4,}/gi, "$1$2…").replace(UUID, "…uuid…").replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "…@…");
+    return out.replace(/(https?:\/\/[^\s"'<>?#]+)\?[^\s"'<>#]*/gi, "$1?…").replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 …").replace(/(?<!unexpected )\b(token|api[_-]?key|apikey|key|password|passwd|secret|signature|sig|auth)(["']?\s*[:=]\s*["']?)[^\s"',;&]{4,}/gi, "$1$2…").replace(UUID, "…uuid…").replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "…@…");
   }
   var text = (value) => {
     if (typeof value === "string") return value;
