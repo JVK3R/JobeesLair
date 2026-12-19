@@ -81,6 +81,8 @@ test('the live catalog: GitHub answers 404, api.jobees.org names the new home, a
   const feeds = await load('app/state/feeds.js');
   const keptFiles = globalThis.__stubFiles, keptRequest = core.Http.request;
   globalThis.__stubFiles = new Map();
+  // The cache is written a batch at a time (#17): appended to, as the runtime's FileSystem does.
+  core.FileSystem.appendFile = (file, text) => globalThis.__stubFiles.set(file, (globalThis.__stubFiles.get(file) ?? '') + String(text));
   home.forgetListsHome();
   const feed = encodeJlx(JSON.stringify({ version: 1, name: 'Live', games: [
     { id: 'PPSA10000', title: 'Sample Game', releases: [{ name: 'Sample Game v1.00', url: 'https://example.com/files/0/game.exfat' }] }] }));
@@ -112,6 +114,7 @@ test('the live catalog: GitHub answers 404, api.jobees.org names the new home, a
     assert.equal(feeds.feedsSnapshot([feeds.LIVE_FEED])[0].state, 'failed');
   } finally {
     globalThis.__stubFiles = keptFiles;
+    delete core.FileSystem.appendFile;
     core.Http.request = keptRequest;
     home.forgetListsHome();
   }

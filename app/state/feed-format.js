@@ -17,17 +17,25 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
   var DATE = /^\d{4}-\d{2}-\d{2}$/;
   // The hash, as steps: it yields after every `slice` characters and returns the key. A refreshed feed's
   // text is up to 2 MiB, which the console's interpreter takes about a second to walk: stableKeyAsync
-  // gives the screen its frames in between.
-  function* hashSteps(value, slice) {
-    let first = 2166136261, second = 5381;
-    for (let start = 0; start < value.length; start += slice) {
-      const end = Math.min(start + slice, value.length);
-      for (let index = start; index < end; index++) {
-        const code = value.charCodeAt(index);
-        first = Math.imul(first ^ code, 16777619);
-        second = Math.imul(second, 33) ^ code;
+  // gives the screen its frames in between. The text may come in pieces (#17: a feed's cache text is made
+  // game by game, never whole): the key is the one their joined text has.
+  function* hashSteps(pieces, slice) {
+    let first = 2166136261, second = 5381, walked = 0;
+    for (const value of pieces) {
+      for (let start = 0; start < value.length; ) {
+        const end = Math.min(value.length, start + slice - walked);
+        for (let index = start; index < end; index++) {
+          const code = value.charCodeAt(index);
+          first = Math.imul(first ^ code, 16777619);
+          second = Math.imul(second, 33) ^ code;
+        }
+        walked += end - start;
+        start = end;
+        if (walked >= slice) {
+          walked = 0;
+          yield;
+        }
       }
-      if (end < value.length) yield;
     }
     return `${(first >>> 0).toString(16)}${(second >>> 0).toString(16)}`;
   }
@@ -53,8 +61,10 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     }
   }
   var HASH_SLICE = 4 * 1024;
-  var stableKey = (value) => finish(hashSteps(value, Infinity));
-  var stableKeyAsync = (value, pause) => finishPaced(hashSteps(value, HASH_SLICE), pause);
+  var stableKey = (value) => finish(hashSteps([value], Infinity));
+  var stableKeyAsync = (value, pause) => finishPaced(hashSteps([value], HASH_SLICE), pause);
+  // stableKey(pieces.join("")), paced, without joining them.
+  var stableKeyOfPiecesAsync = (pieces, pause) => finishPaced(hashSteps(pieces, HASH_SLICE), pause);
   var text = (value, max = 200) => typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max) : "";
   var count = (value, max) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= max ? value : null;
   function httpURL(value) {
@@ -245,7 +255,10 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
   // The feed at `url`, validated: its name, games, and how many entries were dropped. Throws when the
   // document is not a feed at all.
   // As steps, yielding after every `batch` games (parseFeedAsync paces them; parseFeed does not).
-  function* feedSteps(document2, url, batch) {
+  // With `release`, each game is taken out of the document's games list (set to undefined) as it is checked: the
+  // caller gives up the document, and its games are freed while their checked copies are made instead of after
+  // (#17: the raw document and the checked feed were held whole together, the refresh's largest step).
+  function* feedSteps(document2, url, batch, release = false) {
     if (document2 && typeof document2 === "object" && !Array.isArray(document2.games) && Array.isArray(document2.packages))
       document2 = fromPackages(document2);
     if (!document2 || typeof document2 !== "object" || document2.version !== 1 || !Array.isArray(document2.games))
@@ -253,11 +266,14 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     const key = stableKey(url);
     const games2 = [];
     const seen = /* @__PURE__ */ new Set();
-    const offered = document2.games.slice(0, MAX_GAMES);
+    const all = document2.games;
+    const offered = Math.min(all.length, MAX_GAMES);
     let releases = 0;
     let done = 0;
-    for (const raw of offered) {
+    for (let at = 0; at < offered; at++) {
       if (releases >= MAX_TOTAL_RELEASES) break; // the rest count as skipped
+      const raw = all[at];
+      if (release) all[at] = undefined;
       const item = game(raw, key);
       if (item && !seen.has(item.game.id)) {
         seen.add(item.game.id);
@@ -269,7 +285,7 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     }
     // Addresses the publisher says the same feed is also served from, tried when this one is down.
     const mirrors = [...new Set(list(document2.mirrors, 16, httpURL))].filter((mirror) => mirror !== url).slice(0, MAX_MIRRORS);
-    return { name: text(document2.name, 80) || webURL(url).host, games: games2, skipped: offered.length - games2.length, mirrors, ratings: ratingsOf(document2.ratings) };
+    return { name: text(document2.name, 80) || webURL(url).host, games: games2, skipped: offered - games2.length, mirrors, ratings: ratingsOf(document2.ratings) };
   }
   // 0.5.1: a feed's store ratings, { "PPSA21564": [4.77, 76635] }: any title's, listed in the feed or not (the
   // live catalog rates every game the app has). Up to MAX_RATINGS, stars 1-5 and a whole count.
@@ -290,22 +306,41 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     return out;
   }
   var PARSE_BATCH = 4;
-  var parseFeed = (document2, url) => finish(feedSteps(document2, url, Infinity));
+  // `{ release: true }`: the caller is done with the document, which is emptied of its games as they are checked.
+  var parseFeed = (document2, url, { release = false } = {}) => finish(feedSteps(document2, url, Infinity, release));
   // The same, with the screen's frames in between: a refresh while the store or Settings is open.
-  var parseFeedAsync = (document2, url, pause) => finishPaced(feedSteps(document2, url, PARSE_BATCH), pause);
+  var parseFeedAsync = (document2, url, pause, { release = false } = {}) => finishPaced(feedSteps(document2, url, PARSE_BATCH, release), pause);
   // A parsed feed back in feed form, as the cache stores it: what parseFeed gives for it is the same feed.
+  var gameDocument = ({ game: record, page, releases }) => ({
+    ...record,
+    ...page,
+    releases: releases.map(({ id, source: source2, flow, ...rest }) => rest)
+  });
   function feedDocument({ name, games: games2, mirrors = [], ratings = {} }) {
     return {
       version: 1,
       name,
       mirrors,
       ...Object.keys(ratings).length ? { ratings } : {},
-      games: games2.map(({ game: record, page, releases }) => ({
-        ...record,
-        ...page,
-        releases: releases.map(({ id, source: source2, flow, ...rest }) => rest)
-      }))
+      games: games2.map(gameDocument)
     };
   }
+  // JSON.stringify(feedDocument(feed)) in pieces, game by game: joined, they are exactly that text. #17: made whole,
+  // the text (2.4 million characters for the live catalog, all held two bytes a character once one is beyond
+  // Latin-1) and the cache file's text built around it were two big copies at once; in pieces, only the few games
+  // with such a character take two bytes a character, and the file is written a batch of pieces at a time.
+  // `{ release: true }`: the caller is done with the feed's games, each set to undefined once its piece is made.
+  function feedDocumentPieces(feed, { release = false } = {}) {
+    // The document without its games ends `"games":[]}`: the games go between the brackets.
+    const shell = JSON.stringify(feedDocument({ ...feed, games: [] }));
+    const pieces = [shell.slice(0, -2)];
+    const games2 = feed.games;
+    for (let index = 0; index < games2.length; index++) {
+      pieces.push(`${index ? "," : ""}${JSON.stringify(gameDocument(games2[index]))}`);
+      if (release) games2[index] = undefined;
+    }
+    pieces.push("]}");
+    return pieces;
+  }
 
-export { MAX_GAMES, MAX_MIRRORS, feedDocument, parseFeed, parseFeedAsync, stableKey, stableKeyAsync };
+export { MAX_GAMES, MAX_MIRRORS, feedDocument, feedDocumentPieces, parseFeed, parseFeedAsync, stableKey, stableKeyAsync, stableKeyOfPiecesAsync };
