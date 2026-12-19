@@ -184,7 +184,25 @@ std::string dev_path(const char* name) {
 
 constexpr std::int64_t duration_us = static_cast<std::int64_t>(PS5_REACT_TIMEOUT) * 1000000;
 
-void react_log(const char* line) { async_log::write("[REACT] %s", line); }
+// Set when a script line says "out of memory": the frame loop then logs what held the memory (as the PS4 host does),
+// since QuickJS says the same for its own limit and for an allocation the system refused.
+bool memory_report = false;
+
+void react_log(const char* line) {
+  async_log::write("[REACT] %s", line);
+  if (std::strstr(line, "out of memory")) memory_report = true;
+}
+
+void report_memory() {
+  JSMemoryUsage usage{};
+  JS_ComputeMemoryUsage(JS_GetRuntime(er_runtime_context()), &usage);
+  std::size_t heap_live = 0, heap_peak = 0, heap_blocks = 0, heap_failures = 0;
+  hui_heap_stats(&heap_live, &heap_peak, &heap_blocks, &heap_failures);
+  async_log::write("[PS5-REACT] memory: script %.1f MiB (QuickJS %.1f of %.1f MiB), refused %zu bytes; title heap %.1f MiB"
+                   " (peak %.1f MiB, %zu blocks, %zu failures)",
+                   js_heap_live() / 1048576.0, usage.malloc_size / 1048576.0, usage.malloc_limit / 1048576.0,
+                   js_heap_take_failure(), heap_live / 1048576.0, heap_peak / 1048576.0, heap_blocks, heap_failures);
+}
 
 // The smallest layout at least as tall as the console's output, else the largest. An unreadable
 // output picks the smallest.
@@ -648,6 +666,7 @@ bool run_proof() {
       if (const char* line = gc_scheduler.frame(JS_GetRuntime(er_runtime_context()), hui::sys::monotonic_us(),
                                                 repainted, static_cast<std::size_t>(width) * height))
         async_log::write("[PS5-REACT] %s", line);
+      if (std::exchange(memory_report, false)) report_memory();
       if (!first_present) {
         first_present = hui::sys::monotonic_us();
         hui::sys::hide_splash_screen();

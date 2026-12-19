@@ -18,7 +18,7 @@ export {Video} from './video.js';
 export {useKeptState} from './keep-state.js';
 export {DownloadFormats} from './download-formats.js';
 export {Platform, DeviceInfo, FileSystem, Notifications, Users, Controller, useGamepad, useControllerEvents, Linking, Power, Display, AudioOutput, Fonts, BackHandler,
-  Http, Downloads, Archives, Packages, SelfUpdate, Payloads, BrowserCapture, LocalNetwork, LocalServer, Sound, Keyboard} from './native.js';
+  Http, Downloads, Archives, Packages, SelfUpdate, Payloads, BrowserCapture, LocalNetwork, LocalServer, Sound, Keyboard, Memory} from './native.js';
 
 // Input protocol v1 compatibility: each direction is followed by its legacy action.
 const legacyActions = {up: 'previous', left: 'previous', down: 'next', right: 'next'};

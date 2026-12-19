@@ -3,7 +3,7 @@
 // Additional attribution term: see LICENSE-ATTRIBUTION.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {acquireImage, Archives, BrowserCapture, Controller, Downloads, FileSystem, Http, LocalNetwork, Power, SelfUpdate, Sound} from './native.js';
+import {acquireImage, Archives, BrowserCapture, Controller, Downloads, FileSystem, Http, LocalNetwork, Memory, Power, SelfUpdate, Sound} from './native.js';
 import {setFrameBatcher} from './frame.js';
 
 test('native network tasks deliver progress, release listeners and stop polling', async () => {
@@ -479,6 +479,17 @@ test('a LAN broadcast resolves with its replies, and an abort cancels it', async
     assert.equal(listeners.size, 0);
   } finally {
     globalThis.setInterval = originalInterval; globalThis.clearInterval = originalClear;
+    delete globalThis.__ps5ReactNative;
+  }
+});
+
+test('Memory.stats gives the host\'s heap figures, and null on a host without them', () => {
+  globalThis.__ps5ReactNative = {memory: {stats: () => ({live: 10, limit: 64, counted: 9, refused: 0})}};
+  try {
+    assert.deepEqual(Memory.stats(), {live: 10, limit: 64, counted: 9, refused: 0});
+    globalThis.__ps5ReactNative = {};
+    assert.equal(Memory.stats(), null);
+  } finally {
     delete globalThis.__ps5ReactNative;
   }
 });

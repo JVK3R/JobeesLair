@@ -17,6 +17,8 @@ const JSMallocFunctions* js_heap_functions();
 // none): QuickJS says only "out of memory" for that and for its own limit alike.
 std::size_t js_heap_live();
 std::size_t js_heap_take_failure();
+// The same failure without clearing it (the JS Memory.stats(), which the host's own report must still see).
+std::size_t js_heap_last_failure();
 
 // ErRuntimeConfig.memory_limit on both hosts. 64 MiB of the title's 256 MiB heap: a store's catalog and
 // a long download's state stay under 25 MiB live, and the rest leaves a collection room to run.
