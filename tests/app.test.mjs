@@ -2,7 +2,7 @@
 // a fake archive extractor and a fake ShadowMount+ API. Run: node --test queue.test.mjs <repo>
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
