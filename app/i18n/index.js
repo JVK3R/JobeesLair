@@ -14,7 +14,7 @@ import { FileSystem, Fonts } from '@ps5-react/core';
   // Read once (state/device.js): Settings' language card names it on every draw.
   var systemLanguage = () => deviceFacts().language;
   var systemLocale = () => matchLocale(systemLanguage()) ?? SOURCE_LOCALE;
-  var choice = loadList(SETTINGS, "settings").language ?? null;
+  // TEaG3: Arabic is the first-run default; users may still select another language in Settings.\n  var choice = loadList(SETTINGS, "settings").language ?? "ar";
   function applyLocale() {
     setLocale(choice ?? systemLocale());
     Fonts.setLanguage(choice ?? systemLanguage() ?? getLocale());
