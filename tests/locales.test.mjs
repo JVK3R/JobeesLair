@@ -29,7 +29,12 @@ test('no message uses a symbol none of the app\'s fonts can draw (dingbats like 
   assert.deepEqual(found, []);
 });
 
-\ntest('TEaG3 starts in Arabic and marks it right-to-left', () => {\n  assert.equal(SOURCE_LOCALE, 'ar');\n  assert.equal(isRTL('ar'), true);\n});\n
+
+test('TEaG3 starts in Arabic and marks it right-to-left', () => {
+  assert.equal(SOURCE_LOCALE, 'ar');
+  assert.equal(isRTL('ar'), true);
+});
+
 for (const file of others) {
   test(`${file}: every English key is translated, none is left over`, () => {
     const messages = read(file);
