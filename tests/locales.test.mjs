@@ -11,6 +11,7 @@ const dir = path.join(repo, 'app/i18n/locales');
 const read = (file) => JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
 const { compile } = await import(pathToFileURL(path.join(repo, 'app/i18n/icu.js')).href);
 const english = read('en.json');
+const { SOURCE_LOCALE, isRTL } = await import(pathToFileURL(path.join(repo, 'app/i18n/locales.js')).href);
 // A plural case's one-word body ({one {Archive}}) is text, not a placeholder.
 const names = (text) => [...new Set([...text.matchAll(/(?<!(?:\b(?:zero|one|two|few|many|other)|=\d+)\s*)\{(\w+)\s*[,}]/g)].map((match) => match[1]))].sort().join(',');
 const others = readdirSync(dir).filter((file) => file.endsWith('.json') && file !== 'en.json');
@@ -28,6 +29,7 @@ test('no message uses a symbol none of the app\'s fonts can draw (dingbats like 
   assert.deepEqual(found, []);
 });
 
+\ntest('TEaG3 starts in Arabic and marks it right-to-left', () => {\n  assert.equal(SOURCE_LOCALE, 'ar');\n  assert.equal(isRTL('ar'), true);\n});\n
 for (const file of others) {
   test(`${file}: every English key is translated, none is left over`, () => {
     const messages = read(file);
