@@ -137,8 +137,7 @@ const settingsHome = await screen('Settings', { type: SettingsScreen, props: { o
 assert.ok(settingsHome.includes('Settings') && settingsHome.includes('Downloads') && settingsHome.includes('About & credits'), settingsHome.join('|'));
 const settings = await screen('Settings (About)', { type: SettingsScreen, props: { onBack() {}, start: 'about' } });
 await screen('Settings (Downloads)', { type: SettingsScreen, props: { onBack() {}, start: 'downloads' } });
-assert.ok(settings.includes('Support development') && settings.includes('Optional. Every feature stays free either way.'), settings.join('|'));
-assert.ok(!settings.some((text) => /buymeacoffee/.test(text)), 'the QR code and address show only once the row is opened');
+assert.ok(!settings.some((text) => /Support development|donation|ko-fi|buymeacoffee/i.test(text)), 'TEaG3 Settings has no donation panel or payment destination');
 assert.ok(settings.includes("From Jobee'sLair: Fix it is in 0.5.2"), 'every announcement up, whole, in About');
 const { AnnouncementBar } = await load('app/ui/AnnouncementBar.jsx');
 const bar = await screen('Announcements (0.5.2)', { type: AnnouncementBar, props: {} });
