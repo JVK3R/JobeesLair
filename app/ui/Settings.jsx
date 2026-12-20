@@ -13,7 +13,6 @@
 
 import '../assets/Exo2.ttf';
 import '../assets/JetBrainsMono-Regular.ttf';
-import supportQr from '../assets/support-qr.png';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useState } from 'react';
 import { CREATOR, choosePin, setCompanion, setCompanionAway, useCompanion } from '../companion/service.js';
@@ -49,7 +48,7 @@ import { setNavigationHaptics, useNavigationHaptics } from './haptics.js';
 import { onStatusLight, setStatusLight, statusLightOn } from './lightBar.js';
 import { logical } from './scale.js';
 import { PRESETS, presetOf, useActiveTheme } from './themes.js';
-import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, useIsFocused } from '@ps5-react/core';
+import { FocusScope, Keyboard, Linking, ScrollView, Text, View, motion, useIsFocused } from '@ps5-react/core';
 
   var CARD = { gap: 16, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 34 };
   var THUMB = { type: "tween", duration: 0.18, ease: "easeOut" };
@@ -423,28 +422,6 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
       ...open ? steps.map(([title, detail], index) => /* @__PURE__ */ (0, jsx)(View, { focusKey: `settings:guide:${index}`, focusable: true, style: STEP, children: /* @__PURE__ */ (0, jsx)(StepFace, { index, title, detail }) }, index)) : []
     ] });
   }
-  // The optional donation link: a QR code for the phone and a short note, shown only when the row is
-  // opened. Nothing in the app depends on it, asks for it or reminds anyone of it.
-  // 0.5.6: Ko-fi in place of Buy Me a Coffee, its page itself, one step fewer than jobees.org's Support screen
-  // (which keeps the crypto addresses and the supporters' names).
-  var SUPPORT_URL = "https://ko-fi.com/jvk3r";
-  // The panel takes focus when it opens, so the page scrolls until the whole code shows and stays there for a
-  // phone to scan (only the rows around it could take focus before, and either one scrolled half the code
-  // away). Cross on it folds it again.
-  function SupportPanel({ onClose }) {
-    const t2 = useT();
-    return /* @__PURE__ */ (0, jsxs)(View, { focusKey: "settings:support:qr", onPress: onClose, style: { position: "relative", flexDirection: "row", alignItems: "center", gap: 28, borderRadius: radius.md, backgroundColor: colors.surface2, padding: 22 }, children: [
-      /* @__PURE__ */ (0, jsx)(FocusRing, { round: "md" }),
-      // Drawn at the image's own size (packaging/support-qr.py: 37 modules x 6 px), so no module edge blurs.
-      /* @__PURE__ */ (0, jsx)(View, { style: { borderRadius: radius.md, backgroundColor: "#ffffff", padding: 6 }, children: /* @__PURE__ */ (0, jsx)(Image, { source: supportQr, resizeMode: "contain", style: { width: 222, height: 222 } }) }),
-      /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, gap: 12 }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: text(21, colors.fg), children: t2("settings.support.note") }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: text(20, colors.muted), children: t2("settings.support.free") }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: text(19, colors.subtle), children: t2("settings.support.scan") }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 20, lineHeight: 28, color: colors.glow }, children: SUPPORT_URL.replace("https://", "") })
-      ] })
-    ] });
-  }
   // 0.5.1: "Report a bug": press once to arm, again to send the logs to the Jobee'sLair Discord (state/bug-report.js).
   // Only in a build that has the relay's address. 0.5.5: the console's report code under it (a player's post is
   // matched to their logs by it), and the switch for sending the logs by themselves when something fails.
@@ -497,7 +474,6 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const update = useUpdate();
     const install = useInstall();
     const automatic = useAutoInstall();
-    const [support, setSupport] = (0, useState)(false);
     const { focusLater } = useNavActions();
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: CARD, children: [
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "star", title: t2("settings.card.about") }),
@@ -518,14 +494,6 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
         } catch {
         }
       } }),
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:support", name: t2("settings.support.row"), hint: t2("settings.support.detail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: support ? "chevronUp" : "chevronDown", color: colors.muted }), onPress: () => {
-        setSupport(!support);
-        if (!support) focusLater("settings:support:qr");
-      } }),
-      support ? /* @__PURE__ */ (0, jsx)(SupportPanel, { onClose: () => {
-        setSupport(false);
-        focusLater("settings:support");
-      } }) : null,
       jsx(ReportRow, {}),
       jsx(OnlineRows, {}),
       /* @__PURE__ */ (0, jsx)(Folded, { focusKey: "settings:credits", name: t2("settings.about.creditsRow"), paragraphs: [tWhole("settings.about.origin"), tWhole("settings.about.credits")] })
