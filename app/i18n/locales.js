@@ -6,7 +6,8 @@
   // French groups thousands with a no-break space (U+00A0), not its narrow one (U+202F): neither face has the narrow
   // one baked in (assets.config.js), so "5 000" drew as "5?000".
   var NBSP = "\xA0";
-  // TEaG3: Arabic is the fallback locale and the first-run language.\n  var SOURCE_LOCALE = "ar";
+  // TEaG3: Arabic is the fallback locale and the first-run language.
+  var SOURCE_LOCALE = "ar";
   var LOCALES = [
     {
       code: "en",
