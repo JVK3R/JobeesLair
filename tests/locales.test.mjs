@@ -14,7 +14,7 @@ const english = read('en.json');
 const { SOURCE_LOCALE, isRTL } = await import(pathToFileURL(path.join(repo, 'app/i18n/locales.js')).href);
 const localeEntry = readFileSync(path.join(repo, 'app/i18n/index.js'), 'utf8');
 // A plural case's one-word body ({one {Archive}}) is text, not a placeholder.
-const names = (text) => [...new Set([...text.matchAll(/(?<!(?:\b(?:zero|one|two|few|many|other)|=\d+)\s*)\\{(\w+)\s*[,}]/g)].map((match) => match[1]))].sort().join(',');
+const names = (text) => [...new Set([...text.matchAll(/(?<!(?:\b(?:zero|one|two|few|many|other)|=\d+)\s*)\{(\w+)\s*[,}]/g)].map((match) => match[1]))].sort().join(',');
 const others = readdirSync(dir).filter((file) => file.endsWith('.json') && file !== 'en.json');
 
 test('there are 13 translations next to the English file', () => {
