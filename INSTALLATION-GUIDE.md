@@ -40,15 +40,12 @@ The PS4 build is distributed as `TEa.G3-PS4.pkg` from the TEa.G3 CI artifact or 
 
 ## Updating
 
-- **From 0.4.1 on,** the app updates itself: a badge with the new version appears in the top bar. Select
-  it, then **Download and install** (or turn on **Settings → About → Install updates automatically**).
-  Each file is checked against GitHub's SHA-256 before it is used, and if the new version doesn't start,
-  the old one is put back.
-- **From 0.4.0 or earlier,** install by hand once: copy the new `TEa.G3-PS5.exfat` over the old one in
-  `homebrew`, then open it. (Those versions used another title ID, so an in-app update can't cross over.)
-  Your **download list and play time carry over**; **settings, favorites, feeds and your TorBox API key
-  start fresh**, so set them up again. The old home-screen icon can be deleted.
-- **By hand at any time:** close TEa.G3 and copy the new `TEa.G3-PS5.exfat` over the old one.
+- **First install after the TEa.G3 identity change:** install `TEa.G3-PS5.exfat` manually once. Its new PS5 Title ID is `PPSA99473`, so the previous app cannot update across the title-ID change.
+- On first launch, TEa.G3 attempts to carry over the download queue, launch history and play time from the previous PS5 IDs `PPSA99471` and `PPSA99058`. It also attempts to copy settings, favorites, feeds and other private JSON state if the previous sandbox is visible. If that sandbox is not accessible, those settings may need to be configured again. The old app data is not deleted.
+- **After TEa.G3 is installed:** PS5 releases use the `ps5-vX.Y.Z` feed. The app verifies GitHub SHA-256 digests before using the image and update archive; if the new version does not start, it restores the previous image.
+- **PS4 updates:** download the matching `TEa.G3-PS4.pkg` from a `ps4-vX.Y.Z` release and install it manually. The PS4 app does not use the PS5 in-app image installer.
+- **By hand at any time:** close TEa.G3 before replacing its PS5 image or installing a PS4 package.
+
 
 **Removing:** delete `TEa.G3-PS5.exfat` from `homebrew` first, then the home-screen icon (the other way
 round, ShadowMount+ puts the icon back).
