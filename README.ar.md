@@ -46,7 +46,7 @@
 
 ## الروابط
 
-- [الموقع العربي](https://teag3.github.io/TeaG3.ps4/)
+- [مصدر الموقع العربي](https://github.com/TEaG3/TeaG3.ps4/tree/main/web)
 - [الإصدارات](https://github.com/TEaG3/TeaG3.ps4/releases)
 - [المشكلات والدعم](https://github.com/TEaG3/TeaG3.ps4/issues)
 - [المناقشات](https://github.com/TEaG3/TeaG3.ps4/discussions)
