@@ -53,7 +53,9 @@ import { cardPick, readinessOf } from '../state/readiness.js';
       const ready = pick?.ready ?? untracked(entry.files[0], titleLaunch);
       const removing = entry.jobs.some((job2) => job2.state === "removing");
       const size = entry.jobs.reduce((sum, job2) => sum + (job2.total || job2.written || 0), 0) + entry.files.reduce((sum, file) => sum + (file.size || 0), 0);
-      return { ...entry, job: pick?.job ?? null, ready, removing, size, catalog: Boolean(gameOf(entry.game.id)), action: actionOf(pick?.job ?? null, ready, Boolean(gameOf(entry.game.id))) };
+      // A folder still being sized (files/scan.js, #12): the size is partial until it is known.
+      const sizing = entry.files.some((file) => file.sizing === true);
+      return { ...entry, job: pick?.job ?? null, ready, removing, size, sizing, catalog: Boolean(gameOf(entry.game.id)), action: actionOf(pick?.job ?? null, ready, Boolean(gameOf(entry.game.id))) };
     }).sort((a, b) => Number(b.ready.tone === "bad") - Number(a.ready.tone === "bad") || b.order - a.order || a.game.title.localeCompare(b.game.title));
   }
   // ✕ on a tile: "Fix it" for a game that won't start (0.5.2; See why is in its Options), the install step it

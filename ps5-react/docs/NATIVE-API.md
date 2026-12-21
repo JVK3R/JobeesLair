@@ -107,6 +107,7 @@ inside it can be read by path. Paths containing `..` components are rejected.
 | `chmod(path, mode)` | — | Permission bits, such as `0o777`; a file or directory the console's own services must read (a title's files) needs them open to every user |
 | `mounts()` | `{device, path, type}[]` | Up to 64 mounted filesystems visible to this process, as host paths; see [Hardware status](#hardware-status) |
 | `diskUsage(path)` | `{total, free}` | Bytes for the filesystem holding `path`; `free` is available to the app, clamped to `0..total` |
+| `folderSizeAsync(path, {depth, entries})` | `Promise<number>` | ABI v25. The bytes of the files under a folder, walked on the disk probe worker (with `diskUsageAsync`), so the stat of every entry never holds the render thread. Subfolders `depth` levels down (default 4); stops after `entries` entries (default 4000), stat'ing only those. A folder that cannot be listed is `0`; rejects when the probe cannot be queued |
 
 `FileStat` is `{name, isDirectory, isFile, size, modified, device, inode}`, where
 `size` is in bytes and `modified` is milliseconds since the Unix epoch.

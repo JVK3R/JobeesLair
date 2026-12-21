@@ -163,6 +163,7 @@ test('diskUsageAsync and mountsAsync come from the probe worker and settle on it
     fs: {
       diskUsageAsync: path => { if (path.includes('..')) throw new Error(`fs.diskUsageAsync ${path}: Path is not allowed`); return asked.push(path); },
       mountsAsync: () => asked.push('mounts'),
+      folderSizeAsync: (path, depth, entries) => asked.push(`size ${path} ${depth} ${entries}`),
       diskUsage: () => { throw new Error('the synchronous call must not be used'); },
     },
     diskProbes: {poll: () => snapshots, cancel: () => {}},
@@ -171,18 +172,24 @@ test('diskUsageAsync and mountsAsync come from the probe worker and settle on it
     const space = FileSystem.diskUsageAsync('/mnt/usb0');
     const drives = FileSystem.mountsAsync();
     const gone = FileSystem.diskUsageAsync('/mnt/usb9');
-    assert.deepEqual(asked, ['/mnt/usb0', 'mounts', '/mnt/usb9']);
+    const game = FileSystem.folderSizeAsync('/mnt/usb0/homebrew/PPSA10000-app');
+    const capped = FileSystem.folderSizeAsync('/mnt/usb0/homebrew/x', {depth: 1, entries: 10});
+    assert.deepEqual(asked, ['/mnt/usb0', 'mounts', '/mnt/usb9', 'size /mnt/usb0/homebrew/PPSA10000-app 4 4000', 'size /mnt/usb0/homebrew/x 1 10']);
     snapshots = [{id: 1, state: 'probing', total: 0, free: 0, mounts: [], error: ''}, {id: 2, state: 'queued', total: 0, free: 0, mounts: [], error: ''}];
     tick();
     snapshots = [
       {id: 1, state: 'completed', total: 1000, free: 400, mounts: [], error: ''},
       {id: 2, state: 'completed', total: 0, free: 0, mounts: [{device: 'd', path: '/mnt/usb0', type: 'exfatfs'}], error: ''},
       {id: 3, state: 'failed', total: 0, free: 0, mounts: [], error: 'No such file or directory'},
+      {id: 4, state: 'completed', total: 36408, free: 0, mounts: [], error: ''},
+      {id: 5, state: 'failed', total: 0, free: 0, mounts: [], error: 'the host is closing'},
     ];
     tick();
     assert.deepEqual(await space, {total: 1000, free: 400});
     assert.deepEqual(await drives, [{device: 'd', path: '/mnt/usb0', type: 'exfatfs'}]);
     await assert.rejects(gone, {message: 'fs.diskUsageAsync /mnt/usb9: No such file or directory'});
+    assert.equal(await game, 36408);
+    await assert.rejects(capped, {message: 'fs.folderSizeAsync /mnt/usb0/homebrew/x: the host is closing'});
     await assert.rejects(FileSystem.diskUsageAsync('/download0/../x'), /Path is not allowed/);
   } finally {
     globalThis.setInterval = originalInterval;

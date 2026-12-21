@@ -7,7 +7,7 @@ import { fixNeeded, fixStateText, fixText } from '../game/fix-text.js';
 import { t } from '../i18n/core.js';
 import { titleOf } from '../library/make-room.js';
 import { shelfEntries } from '../library/shelf.js';
-import { homebrewOf, scanHomebrew, titleLaunch } from '../library/useShelf.js';
+import { homebrewOf, scanHomebrewSoon, titleLaunch } from '../library/useShelf.js';
 import { getGame } from '../state/catalog.js';
 import { downloadQueue, driveName } from '../state/downloads.js';
 import { driveSnapshot } from '../state/drives.js';
@@ -19,7 +19,10 @@ import { readinessText } from '../state/readiness.js';
   function entries() {
     if (cache && Date.now() - cache.at < KEEP_MS) return cache.entries;
     const jobs = downloadQueue().snapshot();
-    const files = scanHomebrew(driveSnapshot().roots);
+    // #12: game folders not sized yet are sized off the render thread; the list is read again once they are.
+    const files = scanHomebrewSoon(driveSnapshot().roots, () => {
+      cache = null;
+    });
     const list = shelfEntries({ jobs, files, gameOf: getGame, homebrewOf, titleLaunch }).map((entry) => ({ ...entry, root: entry.jobs[0]?.root ?? entry.files[0]?.root ?? null }));
     cache = { at: Date.now(), entries: list };
     return list;
@@ -49,7 +52,8 @@ import { readinessText } from '../state/readiness.js';
       title: entry.game.title,
       cover: https(entry.game.art?.cover) ?? (app && !app.self ? https(app.icon) : null),
       homebrew: Boolean(app),
-      size: entry.size || 0,
+      // A folder still being sized: no size yet (the page shows none for 0) rather than a part of it.
+      size: entry.sizing ? 0 : entry.size || 0,
       drive: entry.root ? driveName(entry.root) : "",
       state: readinessText(entry.ready),
       tone: entry.ready?.tone ?? "accent",

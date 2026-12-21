@@ -127,6 +127,13 @@ export const FileSystem = {
   /** As mounts, on a worker thread (listing them asks up to 96 paths, any of which may be a sleeping drive).
    * @returns {Promise<Mount[]>} */
   mountsAsync: async () => (await networkTask(host().fs.mountsAsync(), 'fs.mountsAsync', '', 'diskProbes').done).mounts,
+  /** ABI v25: the bytes of the files under a folder, walked on the disk probe worker: every entry of a folder is a
+   * stat, and an extracted game is tens of thousands of them, seconds on a cold drive. Folders `depth` levels
+   * down at most; the walk stops after `entries` entries. A folder that cannot be listed is 0. Rejects when
+   * the probe cannot be queued (the host closing, too many probes waiting).
+   * @param {string} path @param {{depth?: number, entries?: number}} [options] @returns {Promise<number>} */
+  folderSizeAsync: async (path, {depth = 4, entries = 4000} = {}) =>
+    (await networkTask(host().fs.folderSizeAsync(path, depth, entries), 'fs.folderSizeAsync', path, 'diskProbes').done).total,
 };
 
 export const Notifications = {
