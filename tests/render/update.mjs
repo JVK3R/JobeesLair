@@ -15,19 +15,19 @@ const { VERSION } = await load('app/version.js');
 // The fake release is 0.5.8, past this build's 0.5.7 (and its pre-releases), so it counts as an update.
 
 const staging = '/mnt/usb0/JobeesLair/update_staging/0.5.8';
-const asset = (name, size) => ({ url: `https://github.com/JVK3R/JobeesLair/releases/download/v0.5.8/${name}`, size, sha256: 'a'.repeat(64) });
-const latest = { version: '0.5.8', url: 'https://github.com/JVK3R/JobeesLair/releases/tag/v0.5.8', notes: 'Fixes.', published: '', assets: which === 'none' ? null : { image: asset('JobeesLair.exfat', 466616320), zip: asset('update.zip', 21421243) } };
+const asset = (name, size) => ({ url: `https://github.com/TEaG3/TeaG3.ps4/releases/download/v0.5.8/${name}`, size, sha256: 'a'.repeat(64) });
+const latest = { version: '0.5.8', url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/v0.5.8', notes: 'Fixes.', published: '', assets: which === 'none' ? null : { image: asset('TEa.G3-PS5.exfat', 466616320), zip: asset('update.zip', 21421243) } };
 const saved = {
-  ready: { phase: 'ready', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
-  paused: { phase: 'downloading', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
-  failed: { phase: 'armed', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
+  ready: { phase: 'ready', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
+  paused: { phase: 'downloading', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
+  failed: { phase: 'armed', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
 }[which] ?? {};
 const files = new Map([
   ['/download0/JobeesLair/update-check.json', JSON.stringify({ checkedAt: Date.now(), latest })],
   ['/download0/JobeesLair/auto-update.json', JSON.stringify(saved)],
   ['/data/JobeesLair/update/result.txt', which === 'failed' ? 'outcome=rolledback\nversion=0.5.8\nreason=the new version closed before it finished starting\n' : null],
 ]);
-const sizes = new Map([[`${staging}/JobeesLair.exfat.staged`, 466616320]]);
+const sizes = new Map([[`${staging}/TEa.G3-PS5.exfat.staged`, 466616320]]);
 const writes = [];
 const fs = {
   exists: (p) => files.get(p) != null || sizes.has(p),
@@ -73,7 +73,7 @@ if (which === 'ready') {
   assert.ok(has(/the new version takes this one's place/));
   assert.ok(writes.some(([p, text]) => p === '/data/JobeesLair/update/booted.txt.tmp' && text === `${VERSION}\n`), 'this build said it started');
 } else if (which === 'paused') {
-  assert.ok(has(/^Download and install$/) && has(/download stopped when Jobee'sLair closed/));
+  assert.ok(has(/^Download and install$/) && has(/download stopped when TEa.G3 closed/));
 } else if (which === 'failed') {
   assert.ok(has(/^Try again$/) && has(/did not start, so the previous version was put back: the new version closed before it finished starting/));
 } else if (which === 'none') {
