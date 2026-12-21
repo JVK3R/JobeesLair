@@ -101,6 +101,29 @@ jobs:
         working-directory: ps5-react
         run: python3 tools/build_ps5.py --app-dir "$GITHUB_WORKSPACE/app" --llvm /usr/bin
 
+      - name: Verify PS5 title, content and executable metadata
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          config = json.loads(Path("app/app.json").read_text(encoding="utf-8"))
+          title_id, content_id, name = config["titleId"], config["contentId"], config["name"]
+          dist = Path("ps5-react/dist")
+          app = dist / title_id
+          receipt = json.loads((dist / f"{title_id}.receipt.json").read_text(encoding="utf-8"))
+          param = json.loads((app / "sce_sys/param.json").read_text(encoding="utf-8"))
+          assert receipt["title"] == title_id, (receipt.get("title"), title_id)
+          assert receipt["config"]["contentId"] == content_id, receipt["config"].get("contentId")
+          assert receipt["config"]["name"] == name, receipt["config"].get("name")
+          assert param["titleId"] == title_id, param.get("titleId")
+          assert param["contentId"] == content_id, param.get("contentId")
+          assert (app / "eboot.bin").is_file() and (app / "eboot.bin").stat().st_size > 0
+          assert (app / "sce_module/libc.prx").is_file()
+          print(f"Verified PS5 identity: {title_id} | {content_id} | {name}")
+          print(f"Hardware tested: {receipt['hardware_tested']}")
+          PY
+
       - name: Package
         run: |
           # The image is made from a copy of the verified build with the documentation added as /docs.
