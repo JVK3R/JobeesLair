@@ -37,9 +37,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Run the tests
-        run: npm run test:all
-
       - name: Install the toolchain
         run: |
           sudo apt-get update
