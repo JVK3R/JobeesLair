@@ -1,5 +1,5 @@
-// Jobee'sLair update checker. It asks GitHub for the latest release of the official repository
-// (JVK3R/JobeesLair), compares its tag with the running version, and reports whether a newer build exists.
+// TEa.G3 update checker. It asks GitHub for the latest release of the official repository
+// (TEaG3/TeaG3.ps4), compares its tag with the running version, and reports whether a newer build exists.
 // It downloads nothing itself: state/auto-update.js does, from the assets described here. What it reads is
 // validated: the tag must look like a version, the page it links must be on the repository's own
 // github.com path, and an asset is offered only at that release's own download path, with its exact size
@@ -96,7 +96,7 @@ import { IMAGE_NAME } from '../version.js';
     async function check({ minAge = 0 } = {}) {
       const saved = store.get();
       if (minAge && saved.checkedAt && now() - saved.checkedAt < minAge) return { update: known(), checkedAt: saved.checkedAt, asked: false };
-      const response = await http.request(feed, { headers: { Accept: "application/vnd.github+json", "User-Agent": "JobeesLair" }, maxBytes: 256 * 1024 });
+      const response = await http.request(feed, { headers: { Accept: "application/vnd.github+json", "User-Agent": "TEa.G3" }, maxBytes: 256 * 1024 });
       let latest = null;
       // No release published yet is an answer, not a failure.
       if (response.status !== 404) {
