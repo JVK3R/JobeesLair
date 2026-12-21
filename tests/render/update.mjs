@@ -1,4 +1,4 @@
-// Renders the update dialog and the header badge as the PS5 shows them for one install state
+// Renders the update dialog for PS5 states and the PS4 manual-package state
 // (UPDATE_STATE: ready | paused | failed | none | desktop), with auto-update.json and update-check.json as a
 // console would have them. Run: npm run test:render
 import assert from 'node:assert/strict';
@@ -8,6 +8,7 @@ import path from 'node:path';
 globalThis.screen = { width: 1920, height: 1080 };
 const repo = process.env.JL_REPO || fileURLToPath(new URL('../..', import.meta.url));
 const which = process.env.UPDATE_STATE ?? 'ready';
+globalThis.__fake = { os: which === 'desktop' ? 'desktop' : which === 'ps4' ? 'ps4' : 'ps5' };
 const load = (rel) => import(pathToFileURL(path.join(repo, rel)).href);
 const en = (await load('app/i18n/locales/en.json')).default;
 (await load('app/i18n/core.js')).configure(() => en, en);
@@ -15,7 +16,7 @@ const { VERSION } = await load('app/version.js');
 // The fake release is 0.5.8, past this build's 0.5.7 (and its pre-releases), so it counts as an update.
 
 const staging = '/mnt/usb0/JobeesLair/update_staging/0.5.8';
-const asset = (name, size) => ({ url: `https://github.com/TEaG3/TeaG3.ps4/releases/download/ps5-v0.5.8/${name}`, size, sha256: 'a'.repeat(64) });
+const asset = (name, size) => ({ url: `https://github.com/TEaG3/TeaG3.ps4/releases/download/${which === 'ps4' ? 'ps4' : 'ps5'}-v0.5.8/${name}`, size, sha256: 'a'.repeat(64) });
 const latest = { version: '0.5.8', platform: which === 'ps4' ? 'ps4' : 'ps5', url: `https://github.com/TEaG3/TeaG3.ps4/releases/tag/${which === 'ps4' ? 'ps4' : 'ps5'}-v0.5.8`, notes: 'Fixes.', published: '', assets: which === 'none' ? null : which === 'ps4' ? { pkg: asset('TEa.G3-PS4.pkg', 34799616) } : { image: asset('TEa.G3-PS5.exfat', 466616320), zip: asset('update.zip', 21421243) } };
 const saved = {
   ready: { phase: 'ready', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
