@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { useT } from '../i18n/index.js';
 import { formatBytes } from '../state/size.js';
 import { canInstall, cancelUpdate, closeUpdateDialog, downloadUpdate, restartToApply, useInstall, useUpdate, useUpdateDialog } from '../state/update.js';
-import { VERSION_LABEL } from '../version.js';
+import { PLATFORM, VERSION_LABEL } from '../version.js';
 import { Button2 } from './Button.jsx';
 import { ProgressBar } from './ProgressBar.jsx';
 import { colors, radius } from './colors.js';
@@ -99,7 +99,7 @@ import { FocusScope, Linking, Text, View, motion } from '@ps5-react/core';
           update.notes ? /* @__PURE__ */ (0, jsx)(Text, { style: sans(22, colors.fg, { numberOfLines: busy || ready ? 4 : 7, ellipsizeMode: "tail", lineHeight: 33 }), children: update.notes }) : null,
           busy ? /* @__PURE__ */ (0, jsx)(ProgressBar, { fraction: fractionOf(install), width: BAR, active: phase === "downloading" }) : null,
           said ? /* @__PURE__ */ (0, jsx)(Text, { style: sans(21, said[1]), children: said[0] }) : null,
-          /* @__PURE__ */ (0, jsx)(Text, { style: sans(21, colors.subtle), children: t2(installable ? "update.howTo" : "update.howToManual") }),
+          /* @__PURE__ */ (0, jsx)(Text, { style: sans(21, colors.subtle), children: t2(installable ? "update.howTo" : PLATFORM === "ps4" ? "update.howToManual.ps4" : "update.howToManual") }),
           note ? /* @__PURE__ */ (0, jsx)(Text, { style: sans(20, "#fbbf24"), children: note }) : null,
           /* @__PURE__ */ (0, jsx)(View, { style: { flexDirection: "row", flexWrap: "wrap", gap: 16 }, children: actions })
         ]
