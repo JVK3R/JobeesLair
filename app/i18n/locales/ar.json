@@ -1016,8 +1016,7 @@
   "update.badgeReady": "أعد التشغيل للتحديث",
   "update.close": "إغلاق",
   "update.howTo": "أو انسخ TEa.G3-PS5.exfat الجديد فوق القديم في مجلد homebrew ثم افتح TEa.G3 مجددًا.",
-  "update.howToManual": "انسخ TEa.G3-PS5.exfat الجديد فوق القديم في مجلد homebrew ثم افتح TEa.G3 مجددًا.",
-  "update.howToManual.ps4": "حمّل TEa.G3-PS4.pkg من صفحة الإصدار وثبّته على PS4 باستخدام أداة تثبيت الحزم."
+  "update.howToManual": "افتح صفحة الإصدار وثبّت حزمة منصتك يدويًا.",
   "update.install.applied": "حُدّث إلى الإصدار {version}.",
   "update.install.armed": "يُثبَّت في المرة القادمة التي يُغلق فيها TEa.G3.",
   "update.install.cancel": "إلغاء التحميل",
