@@ -146,8 +146,8 @@ jobs:
 
       - name: Draft release
         # Only people with write access see a draft, and the in-app update check
-        # (releases/latest) never returns one, so a test build reaches nobody else.
-        # The draft is named after app/version.js; building again replaces its files
+        # (PS5 update feed) never returns one, so a test build reaches nobody else.
+        # The PS5 draft uses the ps5-v tag namespace; building again replaces its files
         # and moves it to this commit. A version already published is left alone.
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -155,7 +155,7 @@ jobs:
         run: |
           version=$(sed -n 's/.*var VERSION = "\([^"]*\)".*/\1/p' app/version.js)
           test -n "$version" || { echo "no VERSION in app/version.js" >&2; exit 1; }
-          tag="v$version"
+          tag="ps5-v$version"
           # Both files: an installed copy installs a release only when it can check both.
           assets="TEa.G3-PS5.exfat update.zip"
           draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
