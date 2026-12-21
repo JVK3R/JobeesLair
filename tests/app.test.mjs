@@ -3417,14 +3417,14 @@ test('past 160 jobs one is let go, one whose files are gone first; one refused f
 });
 
 // ---- Homebrew apps in the library (0.5.0 Pre Release 4): their name and picture, not a file name ----
-test('library: a homebrew app shows as itself (name, art), and Jobee\'sLair\'s own image is not listed', () => {
+test('library: a homebrew app shows as itself (name, art), and TEa.G3\'s own image is not listed', () => {
   const hb = { id: 'swordpdf/ps5sx2', name: 'PS5SX2', category: 'emulators', icon: 'https://example.com/i.png', files: [] };
   const files = [
     { kind: 'images', path: '/data/homebrew/PPSA99203', name: 'PPSA99203', titleId: 'PPSA99203', isDirectory: true, size: 40e6, root: '/data', installed: true },
     { kind: 'images', path: '/data/homebrew/TEa.G3-PS5.exfat', name: 'TEa.G3-PS5.exfat', titleId: null, size: 470e6, root: '/data' },
     { kind: 'images', path: '/data/homebrew/Other.exfat', name: 'Other.exfat', titleId: null, size: 1e6, root: '/data' },
   ];
-  const homebrewOf = (file) => file.name === 'TEa.G3-PS5.exfat' ? { id: 'jobeeslair', name: 'Jobee\'sLair', self: true } : file.name === 'PPSA99203' ? hb : null;
+  const homebrewOf = (file) => file.name === 'TEa.G3-PS5.exfat' ? { id: 'jobeeslair', name: 'TEa.G3', self: true } : file.name === 'PPSA99203' ? hb : null;
   const entries = shelfEntries({ jobs: [], files, gameOf: () => undefined, homebrewOf });
   assert.deepEqual(entries.map((e) => e.game.title).sort(), ['Other.exfat', 'PS5SX2']);
   assert.equal(entries.find((e) => e.game.title === 'PS5SX2').game.homebrewApp, hb);
