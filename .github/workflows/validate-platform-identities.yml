@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "release/platform-identities.json"
+      - "app/app.json"
       - ".github/workflows/validate-platform-identities.yml"
   push:
     branches:
@@ -44,7 +45,14 @@ jobs:
           assert ps4["package_asset"].endswith(".pkg")
           assert ps5["package_asset"].endswith(".exfat")
           assert ps4["package_asset"] != ps5["package_asset"]
-          assert ps4["update_asset"] != ps5["update_asset"]
+          assert ps4["update_asset"] is None, "PS4 currently ships one installable PKG, not a separate update archive"
+assert ps5["update_asset"] == "update.zip"
+app = json.loads(Path("app/app.json").read_text(encoding="utf-8"))
+assert app["name"] == data["application_name"]
+assert app["ps4"]["titleId"] == ps4["title_id"]
+assert app["ps4"]["contentId"] == ps4["content_id"]
+assert app["titleId"] == ps5["title_id"]
+assert app["contentId"] == ps5["content_id"]
           print("TEa.G3 identity contract is syntactically valid.")
           print("NOTICE: IDs remain provisional; platform toolchain acceptance is not proven.")
           PY
