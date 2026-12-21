@@ -2,7 +2,7 @@
 // a fake archive extractor and a fake ShadowMount+ API. Run: node --test queue.test.mjs <repo>
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
@@ -2472,23 +2472,13 @@ test('the one thank-you (0.5.6): after the fifth finished download, once, with t
   assert.match(toast, /nav\.focusLater\("settings:support"\)/, 'R2 opens Settings on Support development');
 });
 
-test('settings: the support panel is opt-in, says nothing is locked, and its QR code reads as the page', () => {
+test('settings: TEaG3 has no donation panel or payment destination', () => {
   const settings = readFileSync(path.join(repo, 'app/ui/Settings.jsx'), 'utf8');
-  assert.match(settings, /support \? \/\* @__PURE__ \*\/ \(0, jsx\)\(SupportPanel, \{ onClose:/, 'shown only once its row is opened');
-  // Opening it gives it focus, so the whole code scrolls into view and stays there to be scanned.
-  assert.match(settings, /if \(!support\) focusLater\("settings:support:qr"\)/);
-  assert.match(settings, /focusKey: "settings:support:qr"/);
-  // 0.5.6: the Ko-fi page itself, not Buy Me a Coffee.
-  assert.match(settings, /var SUPPORT_URL = "https:\/\/ko-fi\.com\/jvk3r"/);
-  assert.match(en['settings.support.free'], /Nothing in Jobee'sLair is locked/);
-  assert.match(en['settings.support.detail'], /Optional/);
-  const png = readFileSync(path.join(repo, 'app/assets/support-qr.png'));
-  assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [222, 222], 'exactly its on-screen size: 37 modules of 6 px, no scaling');
-  assert.match(settings, /style: \{ width: 222, height: 222 \}/);
-  const funding = readFileSync(path.join(repo, '.github/FUNDING.yml'), 'utf8');
-  assert.match(funding, /^ko_fi: jvk3r$/m);
-  assert.doesNotMatch(funding, /buy_me_a_coffee/);
+  assert.doesNotMatch(settings, /SupportPanel|supportQr|settings:support|ko-fi|donat/i);
+  assert.doesNotMatch(settings, /import .*Image.* from '@ps5-react\/core'/);
+  const fundingPath = path.join(repo, '.github/FUNDING.yml');
+  assert.equal(existsSync(fundingPath), false, 'GitHub Sponsor metadata is removed');
+  assert.equal(existsSync(path.join(repo, 'app/assets/support-qr.png')), false, 'donation QR asset is removed');
 });
 
 // ---- link health: a download's own 404 (download-queue.js reportLink → state/link-health.js) ----

@@ -14,7 +14,8 @@ import { FileSystem, Fonts } from '@ps5-react/core';
   // Read once (state/device.js): Settings' language card names it on every draw.
   var systemLanguage = () => deviceFacts().language;
   var systemLocale = () => matchLocale(systemLanguage()) ?? SOURCE_LOCALE;
-  var choice = loadList(SETTINGS, "settings").language ?? null;
+  // TEaG3: the configured source locale is the first-run default; users may still choose another language.
+  var choice = loadList(SETTINGS, "settings").language ?? SOURCE_LOCALE;
   function applyLocale() {
     setLocale(choice ?? systemLocale());
     Fonts.setLanguage(choice ?? systemLanguage() ?? getLocale());
@@ -42,7 +43,7 @@ import { FileSystem, Fonts } from '@ps5-react/core';
     return { locale: locale2, rtl: isRTL(locale2) };
   }
   var LATIN_IN_RTL = { writingDirection: "ltr", textAlign: "right" };
-  var latin = (rtl, text) => rtl && text ? `${text}\u200E` : text;
+  var latin = (rtl, text) => rtl && text ? `${text}\\u200E` : text;
   var focusEnd = (rtl, key) => ({ [rtl ? "nextFocusLeft" : "nextFocusRight"]: key });
   var focusStart = (rtl, key) => ({ [rtl ? "nextFocusRight" : "nextFocusLeft"]: key });
 
