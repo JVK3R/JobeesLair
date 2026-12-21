@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/logo-dark.svg">
-    <img src=".github/readme/logo-light.svg" alt="Jobee'sLair" width="440">
+    <img src=".github/readme/logo-light.svg" alt="TEa.G3" width="440">
   </picture>
 </p>
 
@@ -11,15 +11,15 @@
 </p>
 
 <p align="center">
-  <b>An open-source homebrew download manager for the PS5.</b><br>
-  Title ID <code>PPSA99471</code> · created by JVK3R<br>
-  <i>Proudly created alongside AI by JVK3R</i>
+  <b>Arabic-first homebrew and game-library manager for PS4 and PS5.</b><br>
+  PS5 Title ID <code>PPSA99473</code> · PS4 Title ID <code>TEAG30001</code><br>
+  Maintained by TEaG3; based on the open-source Jobee'sLair project by JVK3R.
 </p>
 
 <p align="center">
-  <a href="https://github.com/JVK3R/JobeesLair/releases/latest"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Download the newest release"></a>
-  <a href="https://github.com/JVK3R/JobeesLair/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Total downloads"></a>
-  <a href="https://discord.gg/jobees"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
+  <a href="https://github.com/TEaG3/TeaG3.ps4/releases"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Download the newest release"></a>
+  <a href="https://github.com/TEaG3/TeaG3.ps4/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Total downloads"></a>
+  <a href="https://github.com/TEaG3/TeaG3.ps4/issues"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
 </p>
 
 <p align="center">
@@ -31,22 +31,23 @@
 </p>
 
 > [!IMPORTANT]
-> **All official communications are here on Discord or Twitter:**
-> [Discord](https://discord.gg/jobees) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
+> **TEa.G3 support and issue tracking:**
+> [Discord](https://discord.gg/jobees) · [Twitter / X (@jvk3r_)](https://github.com/TEaG3/TeaG3.ps4/discussions)
 
 > [!WARNING]
 > **You are responsible for what you download.** Only download content you legally own or have
-> permission to access: your own backups, homebrew, freeware. Jobee'sLair hosts and distributes
+> permission to access: your own backups, homebrew, freeware. TEa.G3 hosts and distributes
 > nothing; see the [Content Neutrality & DMCA Notice](#content-neutrality--dmca-notice).
 
 <p align="center">
-  <img src=".github/readme/ps5-discover.webp" alt="The Jobee'sLair home screen: the navigation bar, a featured game and the Featured row" width="100%">
+  <img src=".github/readme/ps5-discover.webp" alt="The TEa.G3 home screen: the navigation bar, a featured game and the Featured row" width="100%">
 </p>
 
 > [!TIP]
-> **TEaG3 is free to use.** No donations, paid features or payment requests are part of this project.
+> **TEa.G3 is free to use.** No donations, paid features or payment requests are part of this project.
+> The original Jobee'sLair developers retain credit for the upstream code; see the About screen for attribution.
 
-Jobee'sLair is a catalog browser and download manager that runs on a jailbroken PS5 with
+TEa.G3 is the TEaG3-maintained Arabic edition of the open-source Jobee'sLair catalog browser and download manager. It runs on a jailbroken PS5 with
 [ShadowMount+](https://github.com/drakmor/ShadowMountPlus). It is open source so it can't be locked away
 or disappear: anyone can read, build, fix and fork it.
 
@@ -73,7 +74,7 @@ or disappear: anyone can read, build, fix and fork it.
 - **Phone companion:** a live dashboard, the queue, games and homebrew (install, update, run, remove), your
   library with Fix it, and a remote, from your phone, in the console's language. Downloads and installs move on
   the phone as they happen. Off until you turn it on, and you choose its 6-digit PIN. Experimental: it can stay
-  reachable while Jobee'sLair is closed, to open the app or run a payload.
+  reachable while TEa.G3 is closed, to open the app or run a payload.
 - **Types on the PS5's own keyboard** for searches, links and keys, in your language (or the store's own keys,
   with results as you type, if you prefer them).
 - **Updates from the app**, a **download speed limit**, six accent colors, DualSense light-bar status,
@@ -94,8 +95,8 @@ or disappear: anyone can read, build, fix and fork it.
 Full steps are in the **[installation guide](INSTALLATION-GUIDE.md)**. In short:
 
 1. Have a **jailbroken PS5** running **ShadowMount+**.
-2. Copy `JobeesLair.exfat` into a folder named `homebrew` on an exFAT USB drive (or `/data/homebrew`).
-3. Plug it in. ShadowMount+ installs it. Open **Jobee'sLair** from the home screen.
+2. Copy `TEa.G3-PS5.exfat` into a folder named `homebrew` on an exFAT USB drive (or `/data/homebrew`).
+3. Plug it in. ShadowMount+ installs it. Open **TEa.G3** from the home screen.
 
 > [!IMPORTANT]
 > The phone companion asks you to choose a PIN before it turns on. Pick one you don't use elsewhere, and
