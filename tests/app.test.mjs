@@ -324,7 +324,7 @@ test('a drive back under a new device number is the same one when its id or the 
   fs.file('/mnt/ext1/downloads/images/Mine.exfat.part', 400);
   // Its drive had another id: this drive is not that one.
   fs.file('/mnt/ext1/downloads/.jobeeslair-drive', 0, 'otherdrive1');
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [
     saved('Mine.exfat', { rootIdentity: '1:999' }),
     saved('Theirs.exfat', { rootIdentity: '1:998', driveMark: 'firstdrive1' }),
   ] }));
@@ -364,7 +364,7 @@ test('images an earlier build left one folder down move up when the queue loads,
     root: '/data', state, written: 1, total: 1, error: '', output: dir, publishTo: dir,
     artifact: { format: 'zip', directory: '/data/downloads/archives', destination: `${dir}/${names[0]}`, nextAction: 'shadowmount', images: names.map((item) => `${dir}/${item}`) },
     payload: names.map((item) => ({ path: `${dir}/${item}`, size: fs.stat(`${dir}/${item}`).size })) });
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [job('Game', 'downloaded', old, ['Game.exfat', 'Game-Update.exfat']), job('Other', 'installed', installedOld, ['Other.exfat'])] }));
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [job('Game', 'downloaded', old, ['Game.exfat', 'Game-Update.exfat']), job('Other', 'installed', installedOld, ['Other.exfat'])] }));
   const queue = queueWith({ fs, downloads: engine(fs) });
   const [moved, kept] = queue.snapshot();
   assert.deepEqual(moved.artifact.images, ['/data/homebrew/Game.exfat', '/data/homebrew/Game-Update.exfat']);
@@ -374,7 +374,7 @@ test('images an earlier build left one folder down move up when the queue loads,
   assert.ok(fs.exists('/data/downloads/extracted/Game.zip-extras/readme.txt'), 'its notes are kept outside the scan');
   assert.equal(moved.extras, '/data/downloads/extracted/Game.zip-extras');
   assert.equal(kept.artifact.images[0], `${installedOld}/Other.exfat`, 'one ShadowMount installed from there stays');
-  const saved = JSON.parse(fs.readFile('/data/app/TEa.G3/downloads.json'));
+  const saved = JSON.parse(fs.readFile('/data/app/JobeesLair/downloads.json'));
   assert.deepEqual(saved.jobs[0].artifact.images, moved.artifact.images, 'saved at once');
 });
 
@@ -387,7 +387,7 @@ test('an app closed while images moved into homebrew/ puts them back, checks the
   fs.file('/data/homebrew/Game.exfat', 900);
   const info = fs.stat('/data');
   const artifact = DownloadFormats.artifact(image('Game.zip', 500), '/data');
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
     id: 'PPSA01234/Game.zip', gameId: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', release: image('Game.zip', 500),
     root: '/data', rootIdentity: `${info.device}:${info.inode}`, artifact, downloadDestination: '/data/downloads/archives/Game.zip',
     output: out, placing: [{ from: `${out}/Game.exfat`, to: '/data/homebrew/Game.exfat' }, { from: `${out}/Game-Update.exfat`, to: '/data/homebrew/Game-Update.exfat' }],
@@ -628,7 +628,7 @@ test('a queue saved with the earlier "unmounted" state is checked again', async 
   const fs = memoryFs();
   const artifact = DownloadFormats.artifact(image('Game.exfat'), '/data');
   fs.file('/data/homebrew/Game.exfat', 1000);
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
     id: 'PPSA01234/Game.exfat', gameId: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', release: image('Game.exfat'), root: '/data',
     artifact, state: 'unmounted', error: 'PPSA01234 is installed but not mounted', message: 'x', written: 1000, total: 1000 }] }));
   const state = { images: [], games: { PPSA01234: atRest('/data/homebrew/Game.exfat') } };
@@ -664,7 +664,7 @@ test('loading the queue opens installed folder games once and survives installed
     id, gameId: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', release, root: '/data', state: 'installed', error: '', message: '', written: 1000, total: 1000,
     artifact: { ...DownloadFormats.artifact(release, '/data'), destination, nextAction: 'shadowmount' }, ...extra,
   });
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [
     job('PPSA01234/Game.ffpfsc', image('Game.ffpfsc'), '/data/homebrew/Game.ffpfsc'),
     job('PPSA01234/Dump', image('Dump.rar'), '/data/homebrew/Dump-app'),
     job('PPSA01234/Done', image('Done.rar'), '/data/homebrew/Done-app', { opened: true }),
@@ -736,7 +736,7 @@ test('an image published before the queue was saved is picked up in place, not d
   fs.file('/data/homebrew/Game.exfat', 1000);
   fs.file('/data/homebrew/Game.exfat.complete', 0, 'receipt');
   const info = fs.stat('/data');
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
     id: 'PPSA01234/Game.exfat', gameId: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', release: image('Game.exfat'),
     root: '/data', rootIdentity: `${info.device}:${info.inode}`, artifact, downloadDestination: '/data/downloads/images/Game.exfat',
     state: 'queued', written: 1000, total: 1000, error: '' }] }));
@@ -848,7 +848,7 @@ function fixWorld({ folder = true, requires = '0x1300000000000000', backport = f
   if (backport) fs.file('/data/homebrew/backports/PPSA01234/eboot.bin', 10);
   const release = image(folder ? 'Game.rar' : 'Game.exfat');
   const job = { id: 'PPSA01234/r', gameId: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', release, root: '/data', state: 'installed', error: '', message: '', written: 1000, total: 1000, opened: true, artifact: { ...DownloadFormats.artifact(release, '/data'), destination, nextAction: 'shadowmount' } };
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [job] }));
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [job] }));
   const state = { images: [], games: { PPSA01234: { title_id: 'PPSA01234', path: destination, fakelib_mode: 'full', fakelib_mode_override: 'default', can_toggle_fakelib: true } }, debugLog };
   const queue = queueWith({ fs, downloads: engine(fs), http: shadowMount(state), firmware: () => '13.60', onLaunch });
   return { fs, opened, state, queue, id: job.id };
@@ -994,7 +994,7 @@ test("the queue learns launches from ShadowMount's log, shows them on installed 
   state.debugLog = '';
   assert.equal(await queue.refreshLaunches(), false);
   assert.equal(queue.snapshot()[0].launch.outcome, 'wontStart');
-  assert.equal(JSON.parse(fs.readFile('/data/app/TEa.G3/launches.json')).titles.PPSA01234.verdict, 'notStarted');
+  assert.equal(JSON.parse(fs.readFile('/data/app/JobeesLair/launches.json')).titles.PPSA01234.verdict, 'notStarted');
   // A later launch that started turns it to Played.
   state.debugLog = fixture('started').replaceAll('PPSA99058', 'PPSA01234');
   await queue.refreshLaunches();
@@ -1208,7 +1208,7 @@ test("deleting a game clears its launch history; the log's old launch is not lea
   await queue.syncInstalls(again.id);
   await queue.refreshLaunches();
   assert.equal(readinessText(readinessOf(queue.snapshot()[0])), 'Installed · Not played yet');
-  assert.ok('forgotten' in JSON.parse(fs.readFile('/data/app/TEa.G3/launches.json')).titles.PPSA01234);
+  assert.ok('forgotten' in JSON.parse(fs.readFile('/data/app/JobeesLair/launches.json')).titles.PPSA01234);
   // A launch after that counts.
   state.debugLog += `\n${fixture('started').replaceAll('PPSA99058', 'PPSA01234')}`;
   await queue.refreshLaunches();
@@ -1412,7 +1412,7 @@ test("the console's queue as beta 2 left it (a delete cut off in 'removing', its
   const saved = JSON.parse(readFileSync(new URL('./fixtures/fixture-console-queue.json', import.meta.url), 'utf8'));
   const stuck = saved.jobs.find((job) => job.state === 'removing');
   const fs = memoryFs();
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ ...saved, jobs: [{ ...stuck, rootIdentity: '1:2' }] }));
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ ...saved, jobs: [{ ...stuck, rootIdentity: '1:2' }] }));
   const state = { images: [], games: { PPSA24588: atRest('/data/homebrew/set-177a7e1bba8addf-app', 'PPSA24588', { source_type: 'folder' }) }, uninstallBusy: true };
   const queue = queueWith({ fs, downloads: engine(fs), http: shadowMount(state) });
   const job = queue.snapshot()[0];
@@ -1669,7 +1669,7 @@ test("a folder game with more files than the move counts first is checked again 
   for (let n = 0; n < 20000; n++) fs.file(`${folder}/data/${String(n).padStart(5, '0')}.bin`, 1);
   for (let n = 0; n < 5; n++) fs.file(`${folder}/data/z${n}.bin`, 2e6);
   const job = { id: 'PPSA01234/big', gameId: 'PPSA01234', titleId: 'PPSA01234', title: 'Big Game', role: 'game', release: { id: 'big', provider: 'host', url: 'https://example.com/Big.zip', filename: 'Big.zip' }, requestedId: 'big', fallbacks: [], root: '/data', artifact: { nextAction: 'shadowmount', directory: '/data/homebrew', destination: folder }, output: folder, publishTo: folder, state: 'installed', written: 0, total: 1000, error: '', opened: true };
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [job] }));
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [job] }));
   const queue = queueWith({ fs, downloads: engine(fs) });
   await assert.rejects(queue.relocate(job.id, '/mnt/usb0'), /There isn't room there: it needs/);
   const after = queue.snapshot()[0];
@@ -1709,9 +1709,9 @@ test('a queue saved in the middle of a move reads it back as stopped, the game w
   const { fs, queue, id } = await installedOnData();
   fs.copies.failAt = 100;
   await queue.relocate(id, '/mnt/usb0').catch(() => {});
-  const saved = JSON.parse(fs.readFile('/data/app/TEa.G3/downloads.json'));
+  const saved = JSON.parse(fs.readFile('/data/app/JobeesLair/downloads.json'));
   saved.jobs[0].moving = { to: '/mnt/usb0', total: 5000, written: 2500, at: 1 };
-  fs.writeFile('/data/app/TEa.G3/downloads.json', JSON.stringify(saved));
+  fs.writeFile('/data/app/JobeesLair/downloads.json', JSON.stringify(saved));
   const again = queueWith({ fs, downloads: engine(fs) });
   const job = again.snapshot().find((item) => item.id === id);
   assert.deepEqual([job.root, job.moving.interrupted, job.moving.written], ['/data', true, 0]);
@@ -2091,7 +2091,7 @@ function installWorld({ param: paramFields = {}, eboot = 2000, lendable = () => 
     arm: (dir) => { world.arms.push(dir); return armed(); },
     freeBytes: async () => free,
     store: { get: () => saved.value, set: (next) => { saved.value = next; } },
-    controlDir: '/data/TEa.G3/update', version, titleId: TITLE_ID,
+    controlDir: '/data/JobeesLair/update', version, titleId: TITLE_ID,
     // A wait that lets the rest of the test run (an already-resolved promise would spin the loop forever).
     automatic: () => automatic, notify: (v) => world.notified.push(v), wait: () => new Promise((resolve) => setImmediate(resolve)), log: (line) => world.logs.push(line),
   });
@@ -2235,15 +2235,15 @@ test('install: Restart to apply writes apply.txt for the updater and arms it; a 
   world.updater.download(world.release);
   await world.until((s) => s.phase === 'ready');
   assert.deepEqual(world.updater.applyNow(), { ok: true });
-  assert.deepEqual(world.arms, ['/data/TEa.G3/update']);
-  assert.equal(world.fs.readFile('/data/TEa.G3/update/apply.txt'),
+  assert.deepEqual(world.arms, ['/data/JobeesLair/update']);
+  assert.equal(world.fs.readFile('/data/JobeesLair/update/apply.txt'),
     `UPD1\nversion=0.5.1\ntarget=/mnt/usb0/homebrew/TEa.G3-PS5.exfat\nstaged=${STAGED}/${IMAGE_NAME}\nsize=5000\nrelaunch=1\n`);
   assert.equal(world.updater.state().phase, 'armed');
   const failing = installWorld({ armed: () => 'payload loader: connection refused' });
   failing.updater.download(failing.release);
   await failing.until((s) => s.phase === 'ready');
   assert.deepEqual(failing.updater.applyNow(), { ok: false, reason: 'payload loader: connection refused' });
-  assert.ok(!failing.fs.exists('/data/TEa.G3/update/apply.txt'));
+  assert.ok(!failing.fs.exists('/data/JobeesLair/update/apply.txt'));
   assert.equal(failing.updater.state().phase, 'ready');
   assert.equal(failing.updater.state().error, 'payload loader: connection refused');
 });
@@ -2253,10 +2253,10 @@ test('install: with automatic installs on, a found release downloads by itself a
   world.updater.offer(world.release);
   const state = await world.until((s) => s.phase === 'armed');
   assert.equal(state.phase, 'armed');
-  assert.match(world.fs.readFile('/data/TEa.G3/update/apply.txt'), /relaunch=0\n$/);
+  assert.match(world.fs.readFile('/data/JobeesLair/update/apply.txt'), /relaunch=0\n$/);
   world.updater.disarm();
   assert.equal(world.updater.state().phase, 'ready');
-  assert.ok(!world.fs.exists('/data/TEa.G3/update/apply.txt'), 'turned off: the request is withdrawn');
+  assert.ok(!world.fs.exists('/data/JobeesLair/update/apply.txt'), 'turned off: the request is withdrawn');
 });
 
 test('install: without automatic installs a found release only shows; cancel removes what was staged', async () => {
@@ -2277,11 +2277,11 @@ test('install: the new build at launch says it started, cleans up its staging an
   const world = installWorld({ version: '0.5.1' });
   world.saved.value = { phase: 'armed', version: '0.5.1', staging: STAGED, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: { size: 5000 } };
   world.fs.file(`${STAGED}/leftover`, 1);
-  world.fs.file('/data/TEa.G3/update/result.txt', 0, 'outcome=swapped\nversion=0.5.1\nreason=\n');
+  world.fs.file('/data/JobeesLair/update/result.txt', 0, 'outcome=swapped\nversion=0.5.1\nreason=\n');
   world.updater.start();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(world.fs.readFile('/data/TEa.G3/update/booted.txt'), '0.5.1\n', 'the updater waits for this');
-  assert.ok(world.fs.exists('/data/TEa.G3/update/result.txt'), 'the updater still watches: its result stays');
+  assert.equal(world.fs.readFile('/data/JobeesLair/update/booted.txt'), '0.5.1\n', 'the updater waits for this');
+  assert.ok(world.fs.exists('/data/JobeesLair/update/result.txt'), 'the updater still watches: its result stays');
   assert.ok(!world.fs.exists(STAGED));
   assert.deepEqual(world.saved.value, {});
   assert.equal(world.updater.state().outcome.outcome, 'applied');
@@ -2290,20 +2290,20 @@ test('install: the new build at launch says it started, cleans up its staging an
 test('install: after a rollback the old build reports why; after a refusal the update stays ready (and is armed again when automatic)', async () => {
   const rolled = installWorld();
   rolled.saved.value = { phase: 'armed', version: '0.5.1', staging: STAGED, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: { size: 5000 } };
-  rolled.fs.file('/data/TEa.G3/update/result.txt', 0, 'outcome=rolledback\nversion=0.5.1\nreason=the new version closed before it finished starting\n');
+  rolled.fs.file('/data/JobeesLair/update/result.txt', 0, 'outcome=rolledback\nversion=0.5.1\nreason=the new version closed before it finished starting\n');
   rolled.updater.start();
   assert.equal(rolled.updater.state().phase, 'failed');
   assert.equal(rolled.updater.state().outcome.reason, 'the new version closed before it finished starting');
-  assert.ok(!rolled.fs.exists('/data/TEa.G3/update/result.txt'), 'read once');
-  assert.equal(rolled.fs.readFile('/data/TEa.G3/update/booted.txt'), '0.5.0\n', 'the running build says it started');
+  assert.ok(!rolled.fs.exists('/data/JobeesLair/update/result.txt'), 'read once');
+  assert.equal(rolled.fs.readFile('/data/JobeesLair/update/booted.txt'), '0.5.0\n', 'the running build says it started');
 
   const refused = installWorld({ automatic: true });
   refused.saved.value = { phase: 'armed', version: '0.5.1', staging: STAGED, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: { size: 5000 } };
   refused.fs.file(`${STAGED}/${IMAGE_NAME}`, 5000);
-  refused.fs.file('/data/TEa.G3/update/result.txt', 0, 'outcome=refused\nversion=0.5.1\nreason=ShadowMount+ keeps the image mounted (persistent image mounts?)\n');
+  refused.fs.file('/data/JobeesLair/update/result.txt', 0, 'outcome=refused\nversion=0.5.1\nreason=ShadowMount+ keeps the image mounted (persistent image mounts?)\n');
   refused.updater.start();
   assert.equal(refused.updater.state().phase, 'armed', 'automatic: armed again for the next close');
-  assert.deepEqual(refused.arms, ['/data/TEa.G3/update']);
+  assert.deepEqual(refused.arms, ['/data/JobeesLair/update']);
 
   const rebooted = installWorld();
   rebooted.saved.value = { phase: 'armed', version: '0.5.1', staging: STAGED, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: { size: 5000 } };
@@ -2333,11 +2333,11 @@ test('install: a newer release drops the files of the one before', async () => {
   const world = installWorld();
   world.saved.value = { phase: 'ready', version: '0.2.1-beta.1x', staging: `/mnt/usb0/${STAGING}/old`, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: { size: 1 } };
   world.fs.file(`/mnt/usb0/${STAGING}/old/${IMAGE_NAME}`, 1);
-  world.fs.file('/data/TEa.G3/update/apply.txt', 0, 'old');
+  world.fs.file('/data/JobeesLair/update/apply.txt', 0, 'old');
   world.updater.download(world.release);
   await world.until((s) => s.phase === 'ready');
   assert.ok(!world.fs.exists(`/mnt/usb0/${STAGING}/old`));
-  assert.ok(!world.fs.exists('/data/TEa.G3/update/apply.txt'));
+  assert.ok(!world.fs.exists('/data/JobeesLair/update/apply.txt'));
 });
 
 
@@ -2457,7 +2457,7 @@ test('settings: nothing in a render asks the console for its device info or user
 });
 
 test('the one thank-you (0.5.6): after the fifth finished download, once, with the count kept in settings.json', async () => {
-  const SETTINGS = '/download0/TEa.G3/settings.json';
+  const SETTINGS = '/download0/JobeesLair/settings.json';
   globalThis.__stubFiles = new Map([[SETTINGS, JSON.stringify({ language: 'de' })]]);
   try {
     const { countFinished } = await load('app/state/thanks.js');
@@ -2578,14 +2578,14 @@ test('install: a swapped-in release that starts as another version fails once wi
   for (const outcome of ['swapped', 'applied']) {
     const world = installWorld({ automatic: true });
     world.saved.value = { phase: 'armed', version: '0.5.1', staging: STAGED, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: { size: 5000 } };
-    world.fs.file('/data/TEa.G3/update/result.txt', 0, `outcome=${outcome}\nversion=0.5.1\nreason=\n`);
-    world.fs.file('/data/TEa.G3/update/apply.txt', 0, 'UPD1\n');
+    world.fs.file('/data/JobeesLair/update/result.txt', 0, `outcome=${outcome}\nversion=0.5.1\nreason=\n`);
+    world.fs.file('/data/JobeesLair/update/apply.txt', 0, 'UPD1\n');
     world.updater.start();
     const state = world.updater.state();
     assert.equal(state.phase, 'failed', outcome);
     assert.match(state.error, /^The 0\.5\.1 update started as version 0\.5\.0: the release's files are not the version it says/);
     assert.equal(world.saved.value.mismatched, '0.5.1');
-    assert.ok(!world.fs.exists('/data/TEa.G3/update/apply.txt'), 'nothing left armed');
+    assert.ok(!world.fs.exists('/data/JobeesLair/update/apply.txt'), 'nothing left armed');
     assert.deepEqual(world.arms, [], 'not armed again');
     // The daily check finds the same release: with automatic installs on, it is shown, not downloaded.
     world.updater.offer(world.release);
@@ -2723,7 +2723,7 @@ test('launch: a finished ".binary" an earlier build left is routed once its name
   const release = binary('https://example.com/files/Game.exfat');
   const artifact = DownloadFormats.artifact(release, '/data');
   fs.file(artifact.destination, 5e9);
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs: [{
     id: 'PPSA01234/bin', gameId: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', release, root: '/data', artifact,
     downloadDestination: artifact.destination, state: 'file-downloaded', error: '', message: '', written: 5e9, total: 5e9 }] }));
   const queue = queueWith({ fs, downloads: engine(fs), archives: unknownHeaders() });
@@ -3346,7 +3346,7 @@ const libraryJob = (n, extra = {}) => {
 };
 function savedQueue(fs, jobs, { gone = [] } = {}) {
   for (const job of jobs) if (!gone.includes(job.id)) fs.file(job.artifact.destination, 1000);
-  fs.file('/data/app/TEa.G3/downloads.json', 0, JSON.stringify({ version: 1, jobs }));
+  fs.file('/data/app/JobeesLair/downloads.json', 0, JSON.stringify({ version: 1, jobs }));
 }
 
 test('a 33rd download takes the finished ones out of Downloads, and the library keeps every one of them', async () => {
@@ -3361,7 +3361,7 @@ test('a 33rd download takes the finished ones out of Downloads, and the library 
   assert.ok(jobs.filter((job) => job.id !== id).every((job) => job.cleared), 'the finished ones left Downloads');
   assert.ok(!jobs.find((job) => job.id === id).cleared);
   assert.equal(shelfEntries({ jobs, files: [], gameOf: () => undefined }).length, 33, 'every game keeps its tile');
-  assert.equal(JSON.parse(fs.readFile('/data/app/TEa.G3/downloads.json')).jobs.length, 33, 'and the queue keeps them saved');
+  assert.equal(JSON.parse(fs.readFile('/data/app/JobeesLair/downloads.json')).jobs.length, 33, 'and the queue keeps them saved');
 });
 
 test('Downloads still holds 32 at most: unfinished ones, and finished ones still waiting on the gamer, stay', async () => {
