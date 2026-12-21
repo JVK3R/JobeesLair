@@ -78,8 +78,8 @@ if (which === 'ready') {
   assert.ok(has(/^Try again$/) && has(/did not start, so the previous version was put back: the new version closed before it finished starting/));
 } else if (which === 'none') {
   assert.ok(!has(/^Download and install$/), 'a release without checkable files installs by hand only');
-  assert.ok(has(/^Copy the new JobeesLair\.exfat over the old one/));
+  assert.ok(has(/^Open the release page and install the package for your platform manually/));
 } else {
-  assert.ok(!has(/^Download and install$/) && has(/^Copy the new JobeesLair\.exfat over the old one/), 'not on a PS5: by hand');
+  assert.ok(!has(/^Download and install$/) && has(/^Open the release page and install the package for your platform manually/), 'not on a PS5: by hand');
 }
 console.log(`\nOK: ${rendered} components rendered (${which})`);
