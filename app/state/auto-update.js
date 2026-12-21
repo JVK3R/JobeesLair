@@ -1,12 +1,12 @@
 // Installing a newer TEa.G3 from its GitHub release (the checker is state/updater.js, the schedule
-// state/update.js). The app runs from its own disk image (homebrew/TEaG3.exfat, mounted by ShadowMount+
+// state/update.js). The app runs from its own disk image (homebrew/TEa.G3-PS5.exfat, mounted by ShadowMount+
 // while it is open), so it can download and check a new one but cannot put it in place: updater.elf does
 // that once the app has closed (SelfUpdate.arm, ps5-react native/ps5/payloads/updater.c).
 //
 //   1. Where: ShadowMount+'s record of this title (games/info) names the installed image. Everything is
 //      staged on that image's drive, in <drive>/TEaG3/update_staging/<version>/ (on internal storage,
 //      /data/TEaG3/update_staging/), so the final swap is a rename, never a 0.5 GB copy.
-//   2. Download: update.zip, then the image as TEaG3.exfat.staged (ShadowMount+ takes only names ending
+//   2. Download: update.zip, then the image as TEa.G3-PS5.exfat.staged (ShadowMount+ takes only names ending
 //      in .exfat, so a staged image is never installed as a second copy of the title). Each is checked
 //      against the size and SHA-256 GitHub gives for it before it is published under its name; the
 //      runtime's one network task is borrowed only while the download queue has nothing to do, and given
