@@ -7,6 +7,7 @@ on:
       - ".github/workflows/validate-web.yml"
   push:
     branches:
+      - main
       - feature/teag3-integrated-arabic-portal
     paths:
       - "web/**"
