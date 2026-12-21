@@ -1,0 +1,45 @@
+name: Validate TEa.G3 Arabic website
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/validate-web.yml"
+  push:
+    branches:
+      - feature/teag3-integrated-arabic-portal
+    paths:
+      - "web/**"
+      - ".github/workflows/validate-web.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Arabic entry and release-gated downloads
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("web/index.html").read_text(encoding="utf-8")
+          assert '<html lang="ar" dir="rtl">' in html
+          assert 'TEa.G3' in html
+          assert 'id="ps5-download" aria-disabled="true"' in html
+          assert 'id="ps4-download" aria-disabled="true"' in html
+          assert "ps5-v" in html and "ps4-v" in html
+          assert "TEa.G3-PS5.exfat" in html and "TEa.G3-PS4.pkg" in html
+          assert "!item.draft&&!item.prerelease" in html
+          assert "تعذر التحقق من الإصدارات المنشورة" in html
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+          assert scripts, "No inline website script found"
+          Path("/tmp/teag3-web.js").write_text("\n".join(scripts), encoding="utf-8")
+          print("Arabic RTL page and release-gated platform links validated.")
+          PY
+          node --check /tmp/teag3-web.js
