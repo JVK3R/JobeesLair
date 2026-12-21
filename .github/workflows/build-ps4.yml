@@ -1,0 +1,164 @@
+name: build-ps4
+
+on:
+  push:
+    branches: [feature/teag3-identity-arabic-migration]
+    paths:
+      - 'app/**'
+      - 'ps5-react/**'
+      - 'packaging/**'
+      - '.github/workflows/build.yml'
+      - '.github/workflows/build-ps4.yml'
+  pull_request:
+    branches: [feature/teag3-platform-release-foundation]
+    paths:
+      - 'app/**'
+      - 'ps5-react/**'
+      - 'packaging/**'
+      - '.github/workflows/build-ps4.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ps4:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 llvm-18-dev cmake ninja-build \
+            build-essential pkg-config python3-venv unzip zip curl zstd git libicu-dev
+
+      - name: Install the pinned OpenOrbis PS4 toolchain
+        env:
+          TOOLCHAIN_SHA256: 3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526
+        run: |
+          archive="$RUNNER_TEMP/toolchain-llvm-18.tar.gz"
+          curl -fL --retry 3 \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o "$archive"
+          echo "$TOOLCHAIN_SHA256  $archive" | sha256sum --check -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          toolchain="$RUNNER_TEMP/OpenOrbis/PS4Toolchain"
+          test -x "$toolchain/bin/linux/create-fself"
+          test -x "$toolchain/bin/linux/PkgTool.Core"
+          test -f "$toolchain/samples/hello_world/sce_module/libc.prx"
+          echo "OO_PS4_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          echo "OO_PS4_TOOLCHAIN=$toolchain"
+
+      - name: Install legacy runtime required by OpenOrbis PkgTool
+        run: |
+          mkdir -p "$RUNNER_TEMP/libssl11"
+          echo "deb [arch=amd64] http://archive.ubuntu.com/ubuntu focal-updates main" | sudo tee /etc/apt/sources.list.d/focal-compat.list
+          sudo apt-get update -o Dir::Etc::sourcelist="sources.list.d/focal-compat.list" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
+          (cd "$RUNNER_TEMP" && apt-get download libssl1.1=1.1.1f-1ubuntu2.24)
+          package="$RUNNER_TEMP/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb"
+          test "$(dpkg-deb -f "$package" Version)" = "1.1.1f-1ubuntu2.24"
+          dpkg-deb -x "$package" "$RUNNER_TEMP/libssl11"
+          curl -fL --retry 3 https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+          bash "$RUNNER_TEMP/dotnet-install.sh" --runtime dotnet --version 3.1.32 --install-dir "$RUNNER_TEMP/dotnet"
+          echo "$RUNNER_TEMP/dotnet" >> "$GITHUB_PATH"
+          echo "OPENSSL11_DIR=$RUNNER_TEMP/libssl11/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/libssl11/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          echo "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/dotnet/dotnet" --list-runtimes
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check -r ps5-react/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Generate TEa.G3 brand assets
+        run: python3 packaging/brand/make_brand_art.py
+
+      - name: Cache pinned PS5 React dependencies
+        uses: actions/cache@v4
+        with:
+          path: ps5-react/.deps
+          key: ps4-deps-${{ hashFiles('ps5-react/dependencies.lock.json') }}
+
+      - name: Build TEa.G3 for PS4
+        run: |
+          python3 ps5-react/tools/build_ps4.py \
+            --app-dir "$GITHUB_WORKSPACE/app" \
+            --toolchain "$OO_PS4_TOOLCHAIN" \
+            --llvm /usr/lib/llvm-18/bin \
+            --network sce
+
+      - name: Verify PS4 package identity and executable
+        run: |
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+
+          app = json.loads(Path("app/app.json").read_text(encoding="utf-8"))
+          expected_title = app["ps4"]["titleId"]
+          expected_content = app["ps4"]["contentId"]
+          expected_name = app["name"]
+          stage = Path("ps5-react/.build/app/ps4/pkg")
+          sfo = stage / "sce_sys/param.sfo"
+          eboot = stage / "eboot.bin"
+          assert sfo.is_file() and sfo.stat().st_size > 20, "sce_sys/param.sfo missing or empty"
+          assert eboot.is_file() and eboot.stat().st_size > 0, "eboot.bin missing or empty"
+
+          raw = sfo.read_bytes()
+          assert raw[:4] == b"\x00PSF", "param.sfo has an invalid PSF signature"
+          _, key_offset, data_offset, count = struct.unpack_from("<IIII", raw, 4)
+          values = {}
+          for i in range(count):
+              key_rel, fmt, length, max_length, data_rel = struct.unpack_from("<HHIII", raw, 20 + i * 16)
+              key_start = key_offset + key_rel
+              key = raw[key_start:raw.index(b"\x00", key_start)].decode("utf-8")
+              value_start = data_offset + data_rel
+              value = raw[value_start:value_start + length].split(b"\x00", 1)[0].decode("utf-8", "replace")
+              values[key] = value
+
+          assert values.get("TITLE_ID") == expected_title, (values.get("TITLE_ID"), expected_title)
+          assert values.get("CONTENT_ID") == expected_content, (values.get("CONTENT_ID"), expected_content)
+          assert values.get("TITLE") == expected_name, (values.get("TITLE"), expected_name)
+          assert values.get("VERSION") == "01.05", values.get("VERSION")
+          pkg = Path("ps5-react/dist/ps4") / f"{expected_content}.pkg"
+          assert pkg.is_file() and pkg.stat().st_size > 0, f"PKG not produced: {pkg}"
+          Path("TEa.G3-PS4.pkg").write_bytes(pkg.read_bytes())
+          print(f"Verified SFO: {expected_title} | {expected_content} | {expected_name} | {values['VERSION']}")
+          print(f"Package: TEa.G3-PS4.pkg ({pkg.stat().st_size} bytes)")
+          PY
+
+      - name: Upload PS4 build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TEa.G3-PS4
+          path: TEa.G3-PS4.pkg
+          if-no-files-found: error
+
+      - name: Draft PS4 release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*var VERSION = "\([^"]*\)".*/\1/p' app/version.js)
+          test -n "$version" || { echo "no VERSION in app/version.js" >&2; exit 1; }
+          tag="ps4-v$version"
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+          if [ -z "$draft" ]; then
+            gh release create "$tag" TEa.G3-PS4.pkg --draft --target "$GITHUB_SHA" \
+              --title "TEa.G3 PS4 $tag" --notes "PS4 build of $GITHUB_SHA."
+          elif [ "$draft" = "true" ]; then
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes "PS4 build of $GITHUB_SHA."
+            gh release upload "$tag" TEa.G3-PS4.pkg --clobber
+          else
+            echo "$tag is already published; raise the version in app/version.js" >&2
+            exit 1
+          fi
+          gh release view "$tag" --json isDraft,tagName,assets \
+            --jq '"\(.tagName) draft=\(.isDraft) " + ([.assets[] | "\(.name) \(.size)"] | join(", "))'

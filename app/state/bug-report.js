@@ -1,5 +1,5 @@
-// "Report a bug" (0.5.1): one press in Settings sends this console's logs to the Jobee'sLair Discord:
-// Jobee'sLair's own log (the logger has already blanked keys, tokens, e-mail addresses and link queries out of
+// "Report a bug" (0.5.1): one press in Settings sends this console's logs to the TEa.G3 GitHub Issues:
+// TEa.G3's own log (the logger has already blanked keys, tokens, e-mail addresses and link queries out of
 // every line) and the tail of ShadowMount's, with the app's version and the firmware.
 //
 // They go to the relay (tools/report-relay, a Cloudflare Worker), which holds the Discord webhook as its secret
@@ -24,7 +24,7 @@ import { VERSION_LABEL } from '../version.js';
   var DISCORD = /^https:\/\/(?:[a-z]+\.)?discord(?:app)?\.com\//i;
   var RELAY = /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~\/-]*)?$/;
   var REPORT_GAP_MS = 10 * 6e4, AUTO_GAP_MS = 5 * 6e4;
-  // Together under the relay's 1 MiB: Jobee'sLair's log, ShadowMount's, the engine's, and after a crash the
+  // Together under the relay's 1 MiB: TEa.G3's log, ShadowMount's, the engine's, and after a crash the
   // engine's log of the run that crashed (app.prev.log, which the engine keeps from the launch before).
   var APP_LOG_BYTES = 448 * 1024, SHADOW_LOG_BYTES = 128 * 1024;
   var ENGINE_LOG = { name: "host.log", file: "app.log", bytes: 192 * 1024 };
@@ -86,7 +86,7 @@ import { VERSION_LABEL } from '../version.js';
    * otherwise.
    */
   async function sendReport({ queue, http = Http, relay = reportRelay(), appLog = () => logger().tail(APP_LOG_BYTES), now = Date.now(), reason = "", previous = false, auto = false, read = (path) => FileSystem.readFile(path), redact = (text) => logger().redact(text), console: consoleCode = reportCode() } = {}) {
-    if (!relay) throw new Error("Bug reports aren't set up in this build. Post in the Jobee'sLair Discord instead.");
+    if (!relay) throw new Error("Bug reports aren't configured in this build. Open an issue at https://github.com/TEaG3/TeaG3.ps4/issues.");
     const wait = auto ? 0 : reportWait(now);
     if (wait) throw new Error(`A report was sent a moment ago. You can send another in ${Math.ceil(wait / 6e4)} min.`);
     let shadow = null;
@@ -107,7 +107,7 @@ import { VERSION_LABEL } from '../version.js';
       ...[ENGINE_LOG, ...previous ? [PREVIOUS] : []].flatMap(engine)
     ];
     const fields = { version: VERSION_LABEL, firmware, console: consoleCode, ...reason ? { reason: redact(reason).slice(0, 200) } : {} };
-    const boundary = `----JobeesLairReport${now.toString(16)}`;
+    const boundary = `----TEaG3Report${now.toString(16)}`;
     const response = await http.request(relay, {
       method: "POST",
       headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
@@ -116,7 +116,7 @@ import { VERSION_LABEL } from '../version.js';
     });
     if (!response.ok) {
       log("report", `relay answered HTTP ${response.status}`);
-      throw new Error(response.status === 429 ? "Too many reports for now. Try again in a minute." : `The report didn't go through (HTTP ${response.status}). Post in the Jobee'sLair Discord instead.`);
+      throw new Error(response.status === 429 ? "Too many reports for now. Try again in a minute." : `The report didn't go through (HTTP ${response.status}). Open an issue at https://github.com/TEaG3/TeaG3.ps4/issues.`);
     }
     if (!auto) lastSent = now;
     log("report", `sent${reason ? ` by itself (${reason})` : ""}: ${files.map((file) => `${file.name} ${file.text.length} chars`).join(", ")}`);
@@ -221,7 +221,7 @@ import { VERSION_LABEL } from '../version.js';
       first = false;
     });
     const crashCheck = timer(() => {
-      if (CRASH.test(readTail(read, engineLog(PREVIOUS.file), 8 * 1024 * 1024))) report("Jobee'sLair closed unexpectedly last time (a crash)", true);
+      if (CRASH.test(readTail(read, engineLog(PREVIOUS.file), 8 * 1024 * 1024))) report("TEa.G3 closed unexpectedly last time (a crash)", true);
     }, delay);
     return () => {
       stopped = true;

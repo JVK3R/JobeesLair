@@ -1,3 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 96 64" role="img" aria-label="Jobee'sLair JL monogram">
-  <path d="M20 4L40 4L40 46L30 60L6 60L6 40L18 40L18 48L28 48L28 16L14 16L14 10Z" fill="#FF1E27"/><path d="M52 4L64 4L64 48L92 48L84 60L52 60Z" fill="#800000"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 96 64" role="img" aria-label="TEa.G3 T3 monogram">
+  <path d="M4 4L47 4L47 18L33 18L33 60L18 60L18 18L4 18Z" fill="#76FF03"/>
+  <path d="M53 4L92 4L92 18L68 18L68 25L85 25L85 39L68 39L68 46L92 46L92 60L53 60L53 46L76 46L76 39L60 39L60 25L76 25L76 18L53 18Z" fill="#00D2FF"/>
 </svg>

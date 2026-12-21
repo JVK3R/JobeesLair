@@ -9,7 +9,7 @@
   var EDITION = "store";
   var HOMEBREW_ONLY = EDITION === "homebrew";
   var EDITIONS = {
-    store: { titleId: "PPSA99471", repo: "JVK3R/JobeesLair", image: "JobeesLair.exfat", name: "Jobee'sLair" },
+    store: { titleId: "PPSA99473", ps4TitleId: "TEAG30001", repo: "TEaG3/TeaG3.ps4", image: "TEa.G3-PS5.exfat", ps4Image: "TEa.G3-PS4.pkg", name: "TEa.G3" },
     homebrew: { titleId: "PPSA99472", repo: "JVK3R/JobeesLair-Homebrew", image: "JobeesLair-Homebrew.exfat", name: "Jobee'sLair Homebrew" }
   };
 

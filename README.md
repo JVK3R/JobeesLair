@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/logo-dark.svg">
-    <img src=".github/readme/logo-light.svg" alt="Jobee'sLair" width="440">
+    <img src=".github/readme/logo-light.svg" alt="TEa.G3" width="440">
   </picture>
 </p>
 
@@ -11,15 +11,15 @@
 </p>
 
 <p align="center">
-  <b>An open-source homebrew download manager for the PS5.</b><br>
-  Title ID <code>PPSA99471</code> · created by JVK3R<br>
-  <i>Proudly created alongside AI by JVK3R</i>
+  <b>Arabic-first homebrew and game-library manager for PS4 and PS5.</b><br>
+  PS5 Title ID <code>PPSA99473</code> · PS4 Title ID <code>TEAG30001</code><br>
+  Maintained by TEaG3; based on the open-source Jobee'sLair project by JVK3R.
 </p>
 
 <p align="center">
-  <a href="https://github.com/JVK3R/JobeesLair/releases/latest"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Download the newest release"></a>
-  <a href="https://github.com/JVK3R/JobeesLair/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Total downloads"></a>
-  <a href="https://discord.gg/jobees"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
+  <a href="https://github.com/TEaG3/TeaG3.ps4/releases"><img src="https://img.shields.io/github/v/release/TEaG3/TeaG3.ps4?style=for-the-badge&label=Download&color=e5322d" alt="Download the newest release"></a>
+  <a href="https://github.com/TEaG3/TeaG3.ps4/releases"><img src="https://img.shields.io/github/downloads/TEaG3/TeaG3.ps4/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Total downloads"></a>
+  <a href="https://github.com/TEaG3/TeaG3.ps4/issues"><img src="https://img.shields.io/badge/Support-Issues-2b3240?style=for-the-badge&logo=github&logoColor=white" alt="TEa.G3 support and issues"></a>
 </p>
 
 <p align="center">
@@ -27,27 +27,28 @@
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="FEEDS.md">Catalog feeds</a> ·
   <a href="https://jobees.org">jobees.org</a> ·
-  <a href="https://github.com/JVK3R/JobeesLair-PS4">The PS4 app</a>
+  <a href="https://github.com/JVK3R/JobeesLair-PS4">Upstream PS4 source</a>
 </p>
 
 > [!IMPORTANT]
-> **All official communications are here on Discord or Twitter:**
-> [Discord](https://discord.gg/jobees) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
+> **TEa.G3 support and issue tracking:**
+> [Issues](https://github.com/TEaG3/TeaG3.ps4/issues) · [Discussions](https://github.com/TEaG3/TeaG3.ps4/discussions)
 
 > [!WARNING]
 > **You are responsible for what you download.** Only download content you legally own or have
-> permission to access: your own backups, homebrew, freeware. Jobee'sLair hosts and distributes
+> permission to access: your own backups, homebrew, freeware. TEa.G3 hosts and distributes
 > nothing; see the [Content Neutrality & DMCA Notice](#content-neutrality--dmca-notice).
 
 <p align="center">
-  <img src=".github/readme/ps5-discover.webp" alt="The Jobee'sLair home screen: the navigation bar, a featured game and the Featured row" width="100%">
+  <img src=".github/readme/ps5-discover.webp" alt="The TEa.G3 home screen: the navigation bar, a featured game and the Featured row" width="100%">
 </p>
 
 > [!TIP]
-> **TEaG3 is free to use.** No donations, paid features or payment requests are part of this project.
+> **TEa.G3 is free to use.** No donations, paid features or payment requests are part of this project.
+> The original Jobee'sLair developers retain credit for the upstream code; see the About screen for attribution.
 
-Jobee'sLair is a catalog browser and download manager that runs on a jailbroken PS5 with
-[ShadowMount+](https://github.com/drakmor/ShadowMountPlus). It is open source so it can't be locked away
+TEa.G3 is the TEaG3-maintained Arabic edition of the open-source Jobee'sLair catalog browser and download manager, with separate PS4 and PS5 builds. The PS5 edition runs on a jailbroken PS5 with
+[ShadowMount+](https://github.com/drakmor/ShadowMountPlus). The PS4 edition is built separately as an OpenOrbis PKG; its CI package has passed automated metadata checks but has not yet been tested on a real console. It is open source so it can't be locked away
 or disappear: anyone can read, build, fix and fork it.
 
 ## What it does
@@ -73,7 +74,7 @@ or disappear: anyone can read, build, fix and fork it.
 - **Phone companion:** a live dashboard, the queue, games and homebrew (install, update, run, remove), your
   library with Fix it, and a remote, from your phone, in the console's language. Downloads and installs move on
   the phone as they happen. Off until you turn it on, and you choose its 6-digit PIN. Experimental: it can stay
-  reachable while Jobee'sLair is closed, to open the app or run a payload.
+  reachable while TEa.G3 is closed, to open the app or run a payload.
 - **Types on the PS5's own keyboard** for searches, links and keys, in your language (or the store's own keys,
   with results as you type, if you prefer them).
 - **Updates from the app**, a **download speed limit**, six accent colors, DualSense light-bar status,
@@ -94,8 +95,10 @@ or disappear: anyone can read, build, fix and fork it.
 Full steps are in the **[installation guide](INSTALLATION-GUIDE.md)**. In short:
 
 1. Have a **jailbroken PS5** running **ShadowMount+**.
-2. Copy `JobeesLair.exfat` into a folder named `homebrew` on an exFAT USB drive (or `/data/homebrew`).
-3. Plug it in. ShadowMount+ installs it. Open **Jobee'sLair** from the home screen.
+2. Copy `TEa.G3-PS5.exfat` into a folder named `homebrew` on an exFAT USB drive (or `/data/homebrew`).
+3. Plug it in. ShadowMount+ installs it. Open **TEa.G3** from the home screen.
+
+For PS4, a CI-built `TEa.G3-PS4.pkg` is available as a test artifact. It has passed automated package-metadata checks, but it is not yet a published release or verified on a real console.
 
 > [!IMPORTANT]
 > The phone companion asks you to choose a PIN before it turns on. Pick one you don't use elsewhere, and
@@ -103,7 +106,7 @@ Full steps are in the **[installation guide](INSTALLATION-GUIDE.md)**. In short:
 
 ## Content Neutrality & DMCA Notice
 
-Jobee'sLair is a user-driven download tool, not a content service.
+TEa.G3 is a user-driven download tool, not a content service.
 
 - **No copyrighted files are hosted here:** not on a project server, not in this repository, not in the app
   image. Your console fetches files directly from the third-party addresses you choose.
@@ -127,47 +130,67 @@ This notice is not legal advice and does not change the [LICENSE](LICENSE).
 ## Build it yourself
 
 <details>
-<summary><b>Repository layout and build steps</b></summary>
+<summary><b>Repository layout and platform build steps</b></summary>
 <br>
 
 | Path | What it is |
 | --- | --- |
-| `app/` | The application (JSX, state, catalog data) and `app.json` (title ID `PPSA99471`) |
-| `ps5-react/` | The framework it runs on, vendored from [JVK3R/ps5-react](https://github.com/JVK3R/ps5-react), the continuation of half144's PS5 React |
-| `tests/` | The app's tests and benchmarks |
-| `packaging/` | Builds the exFAT image and adds these docs to it |
-| `INSTALLATION-GUIDE.md`, `FEEDS.md`, `CHANGELOG.md` | Install steps, the feed format, what changed |
+| `app/` | TEa.G3 application, Arabic-first UI, platform identities and app metadata |
+| `ps5-react/` | Framework based on [JVK3R/ps5-react](https://github.com/JVK3R/ps5-react), originally created by half144 |
+| `release/platform-identities.json` | Provisional PS4/PS5 IDs and release contract |
+| `.github/workflows/build.yml` | PS5 exFAT image build and validation |
+| `.github/workflows/build-ps4.yml` | Independent OpenOrbis PS4 PKG build and SFO validation |
+| `tests/` | Logic, locale, UI and platform update-feed tests |
+| `packaging/` | TEa.G3 artwork, staging and packaging tools |
 
-On Linux (or WSL) with `clang-18`, `llvm-18`, `cmake`, `ninja-build`, `nodejs`, `npm`, `zlib1g-dev`,
-`build-essential`, `pkg-config`, `unzip`, `curl`, `exfatprogs` and Pillow (`ps5-react/requirements.txt`):
+### PS5 build
+
+On Linux with clang/LLVM 18, CMake, Ninja, Node.js 22+, Python and Pillow:
 
 ```sh
+python3 packaging/brand/make_brand_art.py
 cd ps5-react
 python3 tools/build_ps5.py --app-dir ../app --llvm /usr/bin
-cp -a dist/PPSA99471 ../stage
-../packaging/stage-docs.sh ../stage
-sudo ../packaging/make-exfat.sh ../stage ../JobeesLair.exfat JOBEESLAIR
+cd ..
+cp -a ps5-react/dist/PPSA99473 stage
+bash packaging/stage-docs.sh stage
+sudo bash packaging/make-exfat.sh stage TEa.G3-PS5.exfat TEAG3
 ```
 
-The tests need only Node.js 22+ and run on every push: `npm test` (logic), `npm run test:render`
-(screens), `npm run test:all` (both).
+The build also produces `ps5-react/dist/PPSA99473.zip`, which is published as `update.zip` with the PS5 image.
 
-The Homebrew section's list is nexgen999's [PS5 Repository List](https://github.com/nexgen999/PS5-Repository-List),
-read live, plus our own picks and categories. It is built from each project's own GitHub data every six hours
-in its own repository, [JVK3R/JobeesLair-Homebrew](https://github.com/JVK3R/JobeesLair-Homebrew), which
-consoles read directly; `npm run homebrew:pull` refreshes the copy shipped in the app (`app/data/homebrew.json`)
-before a release. The same repository is the home of **Jobee'sLair Homebrew**, the Homebrew section built on its
-own (`packaging/homebrew-edition.sh`, title `PPSA99472`), which installs beside the store.
+### PS4 build
 
-To publish: raise the version in `app/version.js`, build, test the image on a console, then publish a
-release tagged with the same version (`v0.5.0`). Attach `JobeesLair.exfat` and `update.zip`
-(`ps5-react/dist/PPSA99471.zip` renamed) so installed copies can update themselves.
+Use OpenOrbis PS4 Toolchain **v0.5.4**, clang/LLVM 18, Python/Pillow, .NET Core runtime 3.1.32 and the OpenSSL 1.1 compatibility library required by PkgTool:
+
+```sh
+export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain
+python3 packaging/brand/make_brand_art.py
+python3 ps5-react/tools/build_ps4.py \
+  --app-dir "$PWD/app" \
+  --toolchain "$OO_PS4_TOOLCHAIN" \
+  --llvm /usr/lib/llvm-18/bin \
+  --network sce
+```
+
+The expected package is `ps5-react/dist/ps4/IV0000-TEAG30001_00-TEAG3APP00000001.pkg`; CI verifies its SFO identity and the staged `eboot.bin` before naming the artifact `TEa.G3-PS4.pkg`.
+
+### Tests and releases
+
+Run `npm run test:all` with Node.js 22+. CI tests the Arabic locale, UI screens, and platform-separated update feeds.
+
+PS5 releases use `ps5-vX.Y.Z` and include `TEa.G3-PS5.exfat` plus `update.zip`. PS4 releases use `ps4-vX.Y.Z` and include `TEa.G3-PS4.pkg`. Branch builds upload artifacts only; a manual workflow run creates a draft release for review.
+
+**Build verification is not a console test.** The current CI checks metadata and executable structure, but the packages still need installation and runtime testing on real PS4/PS5 hardware before being described as device-tested.
+
+The Homebrew catalog still reads the upstream [JVK3R/JobeesLair-Homebrew](https://github.com/JVK3R/JobeesLair-Homebrew) source. The separate upstream Homebrew-only standalone edition is retained as legacy source and is not emitted by the TEa.G3 platform workflows.
 
 </details>
 
 ## Credits
 
-- **JVK3R**, creator of Jobee'sLair
+- **TEaG3**, maintainer of the Arabic TEa.G3 edition and the PS4/PS5 build workflows
+- **JVK3R**, creator of the upstream Jobee'sLair project
 - **drakmor** ([ShadowMount+](https://github.com/drakmor/ShadowMountPlus))
 - **nexgen999** ([PS5 Repository List](https://github.com/nexgen999/PS5-Repository-List)): the Homebrew section's
   list comes from it, with their permission, and grows with it

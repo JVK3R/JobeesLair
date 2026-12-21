@@ -1,5 +1,5 @@
-// Carrying a player's files over when the app's title ID changed (0.4.1: PPSA99058, which Overdrive also
-// uses, so the two could not be installed together, became PPSA99471).
+// Carrying a player's files over to TEa.G3's new title ID. The immediately previous release used
+// PPSA99471; PPSA99058 is also retained as a fallback for older installations.
 //
 // The console keeps an app's saved data per title ID: /download0 is a disk image of its own for each ID
 // (/user/download/<ID>/download0.dat), mounted into the app's sandbox while it runs. A new ID starts with
@@ -14,7 +14,8 @@
 // Only the app's own folder (JobeesLair) is read: Overdrive keeps its files in the same image, and they are
 // not ours. State tied to one version or one check (update-check, auto-update, link-health) is not carried.
 
-  var OLD_TITLE_ID = "PPSA99058";
+  var OLD_TITLE_ID = "PPSA99471";
+  var LEGACY_TITLE_IDS = ["PPSA99058"];
   // What is not carried over: it describes the earlier build or is rebuilt in moments.
   var LEFT_BEHIND = /* @__PURE__ */ new Set(["update-check.json", "auto-update.json", "link-health.json"]);
   var QUEUE_FILES = ["downloads.json", "launches.json", "playtime.json"];
@@ -120,4 +121,4 @@
     return { state: found ? "migrated" : "nothing", copied, from };
   }
 
-export { ATTEMPTS, LEFT_BEHIND, OLD_TITLE_ID, migrateFromOldTitle };
+export { ATTEMPTS, LEFT_BEHIND, OLD_TITLE_ID, LEGACY_TITLE_IDS, migrateFromOldTitle };

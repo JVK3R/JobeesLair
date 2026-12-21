@@ -1,4 +1,4 @@
-"""Renders Jobee'sLair's raster and vector art from the "JL" monogram geometry in app/ui/JLMark.jsx.
+"""Renders TEa.G3's raster and vector art from the "T3" monogram geometry in app/ui/JLMark.jsx.
 
     python3 packaging/brand/make_brand_art.py          (from the repository root, with Pillow)
 
@@ -7,8 +7,7 @@ Writes the home-screen art (app/sce_sys/icon0.png 512x512, pic0.png and pic1.png
 the monogram with the wordmark, for the README). The raster art is drawn 4x and scaled down, so edges are
 antialiased without an SVG renderer.
 
-The mark is two flat polygons with chamfered corners: a bright red J (#FF1E27) and a deep dark red L
-(#800000), on nothing. The home-screen tiles need a background, so they sit it on graphite.
+The mark is two flat polygons: a technical green T (#76FF03) and cyan 3 (#00D2FF), on nothing. The home-screen tiles need a background, so they sit it on graphite.
 """
 from pathlib import Path
 
@@ -26,9 +25,9 @@ BACKDROP = [("#161d2b", 0.0), (DEEP, 0.55), (CANVAS, 1.0)]
 
 # app/ui/JLMark.jsx: the two polygons in their 96x64 box (the same points as its path data)
 BOX = (96, 64)
-J_RED, L_RED = "#FF1E27", "#800000"
-J_POINTS = [(20, 4), (40, 4), (40, 46), (30, 60), (6, 60), (6, 40), (18, 40), (18, 48), (28, 48), (28, 16), (14, 16), (14, 10)]
-L_POINTS = [(52, 4), (64, 4), (64, 48), (92, 48), (84, 60), (52, 60)]
+J_RED, L_RED = "#76FF03", "#00D2FF"
+J_POINTS = [(4, 4), (47, 4), (47, 18), (33, 18), (33, 60), (18, 60), (18, 18), (4, 18)]
+L_POINTS = [(53, 4), (92, 4), (92, 18), (68, 18), (68, 25), (85, 25), (85, 39), (68, 39), (68, 46), (92, 46), (92, 60), (53, 60), (53, 46), (76, 46), (76, 39), (60, 39), (60, 25), (76, 25), (76, 18), (53, 18)]
 
 
 def path_data(points):
@@ -76,7 +75,7 @@ def backdrop(size):
 
 def mark(height, glow=False):
     """The monogram, RGBA on transparency, `height` pixels tall (drawn at SS times and reduced). With `glow`,
-    a soft red halo spreads past its edges (the canvas is padded for it)."""
+    a soft green halo spreads past its edges (the canvas is padded for it)."""
     width = round(height * BOX[0] / BOX[1])
     pad = round(height * 0.25) if glow else 0
     big_w, big_h = (width + 2 * pad) * SS, (height + 2 * pad) * SS
@@ -90,6 +89,7 @@ def mark(height, glow=False):
     if glow:
         halo = Image.new("RGBA", (big_w, big_h), (0, 0, 0, 0))
         ImageDraw.Draw(halo).polygon(scaled(J_POINTS), fill=rgba(J_RED, 0.55))
+        ImageDraw.Draw(halo).polygon(scaled(L_POINTS), fill=rgba(L_RED, 0.55))
         out = Image.alpha_composite(out, halo.filter(ImageFilter.GaussianBlur(height * SS * 0.08)))
     draw = ImageDraw.Draw(out)
     draw.polygon(scaled(J_POINTS), fill=rgb(J_RED))
@@ -115,7 +115,7 @@ def lighten(base, size, center_xy, radius, color, strength):
 def icon0():
     size = (512, 512)
     image = backdrop(size)
-    image = lighten(image, size, (256, 256), 230, "#3a0d12", 70)
+    image = lighten(image, size, (256, 256), 230, "#123a16", 70)
     center(image, mark(276, glow=True))
     image.save(APP / "sce_sys/icon0.png", optimize=True)
 
@@ -125,15 +125,15 @@ def pic0():
     image = backdrop(size)
     name, tagline = ImageFont.truetype(str(EXO2), 104), ImageFont.truetype(str(EXO2), 40)
     draw = ImageDraw.Draw(image)
-    text_w = round(draw.textlength("Jobee'sLair", font=name))
-    tag_w = round(draw.textlength("Open-source homebrew manager.", font=tagline))
+    text_w = round(draw.textlength("TEa.G3", font=name))
+    tag_w = round(draw.textlength("Arabic-first homebrew manager.", font=tagline))
     left = 1920 - 130 - max(text_w, tag_w)
-    image = lighten(image, size, (left + text_w // 2, 430), 360, "#3a0d12", 70)
+    image = lighten(image, size, (left + text_w // 2, 430), 360, "#123a16", 70)
     m = mark(190, glow=True)
     image = image.convert("RGBA")
     image.paste(m, (left + (text_w - m.width) // 2, 250), m)
     draw = ImageDraw.Draw(image)
-    draw.text((left - 4, 630), "Jobee'sLair", font=name, fill=rgb(FG))
+    draw.text((left - 4, 630), "TEa.G3", font=name, fill=rgb(FG))
     draw.rectangle((left, 778, left + 300, 781), fill=rgb(J_RED))
     draw.text((left + 2, 800), "Open-source homebrew manager.", font=tagline, fill=rgb(MUTED))
     image.convert("RGB").save(APP / "sce_sys/pic0.png", optimize=True)
@@ -142,7 +142,7 @@ def pic0():
 def pic1():
     size = (1920, 1080)
     image = backdrop(size)
-    image = lighten(image, size, (960, 540), 260, "#3a0d12", 60)
+    image = lighten(image, size, (960, 540), 260, "#123a16", 60)
     image = image.convert("RGBA")
     center(image, mark(180, glow=True))
     image.convert("RGB").save(APP / "sce_sys/pic1.png", optimize=True)
@@ -157,13 +157,13 @@ def logos():
     w, h = BOX
     readme = ROOT / ".github/readme"
     (readme / "logo.svg").write_text(
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * 4}" height="{h * 4}" viewBox="0 0 {w} {h}" role="img" aria-label="Jobee\'sLair JL monogram">\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * 4}" height="{h * 4}" viewBox="0 0 {w} {h}" role="img" aria-label="TEa.G3 T3 monogram">\n'
         f"  {svg_mark()}\n</svg>\n", encoding="utf-8")
 
     def with_wordmark(text_color):
-        return f"""<svg xmlns="http://www.w3.org/2000/svg" width="420" height="72" viewBox="0 0 420 72" role="img" aria-label="Jobee'sLair">
+        return f"""<svg xmlns="http://www.w3.org/2000/svg" width="420" height="72" viewBox="0 0 420 72" role="img" aria-label="TEa.G3">
   <g transform="translate(0 4) scale(1)">{svg_mark()}</g>
-  <text x="112" y="48" font-family="'Exo 2', Exo2, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="34" font-weight="600" letter-spacing="1.2" fill="{text_color}">Jobee'sLair</text>
+  <text x="112" y="48" font-family="'Exo 2', Exo2, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="34" font-weight="600" letter-spacing="1.2" fill="{text_color}">TEa.G3</text>
 </svg>
 """
     (readme / "logo-dark.svg").write_text(with_wordmark(FG), encoding="utf-8")

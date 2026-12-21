@@ -13,7 +13,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 docs="$app/docs"
 rm -rf "$docs"
 mkdir -p "$docs/.github/readme"
-for file in README.md README.ru.md INSTALLATION-GUIDE.md FEEDS.md CHANGELOG.md LICENSE; do
+for file in README.md README.ar.md README.ru.md INSTALLATION-GUIDE.md INSTALLATION-GUIDE.ar.md FEEDS.md CHANGELOG.md LICENSE; do
     [ -f "$repo/$file" ] || { echo "error: $repo/$file is missing" >&2; exit 1; }
     cp "$repo/$file" "$docs/$file"
 done

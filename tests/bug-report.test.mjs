@@ -52,7 +52,7 @@ test('the relay refusing reads as a sentence; a build without it says where to g
   await assert.rejects(sendReport({ http, relay: RELAY, appLog: () => 'x', now: 5e12 }), /Too many reports/);
   const down = { request: async (url) => (url.includes('127.0.0.1') ? { ok: false, status: 404, json: async () => null } : { ok: false, status: 502 }) };
   await assert.rejects(sendReport({ http: down, relay: RELAY, appLog: () => 'x', now: 7e12 }), /didn't go through \(HTTP 502\)/);
-  await assert.rejects(sendReport({ http, relay: null, now: 6e12 }), /aren't set up in this build/);
+  await assert.rejects(sendReport({ http, relay: null, now: 6e12 }), /aren't configured in this build/);
 });
 
 // ---- 0.5.5: the engine's log, a code for the console, and the logs by themselves once the player says yes ----
