@@ -157,7 +157,7 @@ def logos():
     w, h = BOX
     readme = ROOT / ".github/readme"
     (readme / "logo.svg").write_text(
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * 4}" height="{h * 4}" viewBox="0 0 {w} {h}" role="img" aria-label="Jobee\'sLair JL monogram">\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * 4}" height="{h * 4}" viewBox="0 0 {w} {h}" role="img" aria-label="TEa.G3 T3 monogram">\n'
         f"  {svg_mark()}\n</svg>\n", encoding="utf-8")
 
     def with_wordmark(text_color):
