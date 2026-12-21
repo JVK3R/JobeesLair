@@ -9,7 +9,7 @@ import { EDITION, EDITIONS } from './edition.js';
   // state/updater.js).
   var VERSION = "0.5.7";
   var VERSION_LABEL = "0.5.7";
-  var CREATOR = "JVK3R";
+  var CREATOR = "TEaG3";
   // Its own ID (0.4.0 and earlier shared Overdrive's, PPSA99058, and the console keeps one app per title ID).
   // state/title-migration.js carries over what it can from the earlier version. 0.5.1: the edition's
   // (edition.js): the homebrew-only build has an ID, a repository and an image of its own.
