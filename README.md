@@ -128,41 +128,60 @@ This notice is not legal advice and does not change the [LICENSE](LICENSE).
 ## Build it yourself
 
 <details>
-<summary><b>Repository layout and build steps</b></summary>
+<summary><b>Repository layout and platform build steps</b></summary>
 <br>
 
 | Path | What it is |
 | --- | --- |
-| `app/` | The application (JSX, state, catalog data) and `app.json` (title ID `PPSA99471`) |
-| `ps5-react/` | The framework it runs on, vendored from [JVK3R/ps5-react](https://github.com/JVK3R/ps5-react), the continuation of half144's PS5 React |
-| `tests/` | The app's tests and benchmarks |
-| `packaging/` | Builds the exFAT image and adds these docs to it |
-| `INSTALLATION-GUIDE.md`, `FEEDS.md`, `CHANGELOG.md` | Install steps, the feed format, what changed |
+| `app/` | TEa.G3 application, Arabic-first UI, platform identities and app metadata |
+| `ps5-react/` | Framework based on [JVK3R/ps5-react](https://github.com/JVK3R/ps5-react), originally created by half144 |
+| `release/platform-identities.json` | Provisional PS4/PS5 IDs and release contract |
+| `.github/workflows/build.yml` | PS5 exFAT image build and validation |
+| `.github/workflows/build-ps4.yml` | Independent OpenOrbis PS4 PKG build and SFO validation |
+| `tests/` | Logic, locale, UI and platform update-feed tests |
+| `packaging/` | TEa.G3 artwork, staging and packaging tools |
 
-On Linux (or WSL) with `clang-18`, `llvm-18`, `cmake`, `ninja-build`, `nodejs`, `npm`, `zlib1g-dev`,
-`build-essential`, `pkg-config`, `unzip`, `curl`, `exfatprogs` and Pillow (`ps5-react/requirements.txt`):
+### PS5 build
+
+On Linux with clang/LLVM 18, CMake, Ninja, Node.js 22+, Python and Pillow:
 
 ```sh
+python3 packaging/brand/make_brand_art.py
 cd ps5-react
 python3 tools/build_ps5.py --app-dir ../app --llvm /usr/bin
-cp -a dist/PPSA99471 ../stage
-../packaging/stage-docs.sh ../stage
-sudo ../packaging/make-exfat.sh ../stage ../JobeesLair.exfat JOBEESLAIR
+cd ..
+cp -a ps5-react/dist/PPSA99473 stage
+bash packaging/stage-docs.sh stage
+sudo bash packaging/make-exfat.sh stage TEa.G3-PS5.exfat TEAG3
 ```
 
-The tests need only Node.js 22+ and run on every push: `npm test` (logic), `npm run test:render`
-(screens), `npm run test:all` (both).
+The build also produces `ps5-react/dist/PPSA99473.zip`, which is published as `update.zip` with the PS5 image.
 
-The Homebrew section's list is nexgen999's [PS5 Repository List](https://github.com/nexgen999/PS5-Repository-List),
-read live, plus our own picks and categories. It is built from each project's own GitHub data every six hours
-in its own repository, [JVK3R/JobeesLair-Homebrew](https://github.com/JVK3R/JobeesLair-Homebrew), which
-consoles read directly; `npm run homebrew:pull` refreshes the copy shipped in the app (`app/data/homebrew.json`)
-before a release. The same repository is the home of **Jobee'sLair Homebrew**, the Homebrew section built on its
-own (`packaging/homebrew-edition.sh`, title `PPSA99472`), which installs beside the store.
+### PS4 build
 
-To publish: raise the version in `app/version.js`, build, test the image on a console, then publish a
-release tagged with the same version (`v0.5.0`). Attach `JobeesLair.exfat` and `update.zip`
-(`ps5-react/dist/PPSA99471.zip` renamed) so installed copies can update themselves.
+Use OpenOrbis PS4 Toolchain **v0.5.4**, clang/LLVM 18, Python/Pillow, .NET Core runtime 3.1.32 and the OpenSSL 1.1 compatibility library required by PkgTool:
+
+```sh
+export OO_PS4_TOOLCHAIN=/path/to/OpenOrbis/PS4Toolchain
+python3 packaging/brand/make_brand_art.py
+python3 ps5-react/tools/build_ps4.py \
+  --app-dir "$PWD/app" \
+  --toolchain "$OO_PS4_TOOLCHAIN" \
+  --llvm /usr/lib/llvm-18/bin \
+  --network sce
+```
+
+The expected package is `ps5-react/dist/ps4/IV0000-TEAG30001_00-TEAG3APP00000001.pkg`; CI verifies its SFO identity and the staged `eboot.bin` before naming the artifact `TEa.G3-PS4.pkg`.
+
+### Tests and releases
+
+Run `npm run test:all` with Node.js 22+. CI tests the Arabic locale, UI screens, and platform-separated update feeds.
+
+PS5 releases use `ps5-vX.Y.Z` and include `TEa.G3-PS5.exfat` plus `update.zip`. PS4 releases use `ps4-vX.Y.Z` and include `TEa.G3-PS4.pkg`. Branch builds upload artifacts only; a manual workflow run creates a draft release for review.
+
+**Build verification is not a console test.** The current CI checks metadata and executable structure, but the packages still need installation and runtime testing on real PS4/PS5 hardware before being described as device-tested.
+
+The Homebrew catalog still reads the upstream [JVK3R/JobeesLair-Homebrew](https://github.com/JVK3R/JobeesLair-Homebrew) source. The separate upstream Homebrew-only standalone edition is retained as legacy source and is not emitted by the TEa.G3 platform workflows.
 
 </details>
 
