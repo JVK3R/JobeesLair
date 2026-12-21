@@ -48,11 +48,12 @@ jobs:
       - name: Install legacy runtime required by OpenOrbis PkgTool
         run: |
           mkdir -p "$RUNNER_TEMP/libssl11"
-          curl -fL --retry 3 \
-            https://security.debian.org/debian-security/pool/updates/main/o/openssl/libssl1.1_1.1.1w-0%2Bdeb11u8_amd64.deb \
-            -o "$RUNNER_TEMP/libssl1.1.deb"
-          echo "dcc68a543de6cb955a57077b66dcdb15f61d1e31e072f2c6cc4082c37da1b00  $RUNNER_TEMP/libssl1.1.deb" | sha256sum --check -
-          dpkg-deb -x "$RUNNER_TEMP/libssl1.1.deb" "$RUNNER_TEMP/libssl11"
+          echo "deb [arch=amd64] http://archive.ubuntu.com/ubuntu focal-updates main" | sudo tee /etc/apt/sources.list.d/focal-compat.list
+          sudo apt-get update -o Dir::Etc::sourcelist="sources.list.d/focal-compat.list" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
+          (cd "$RUNNER_TEMP" && apt-get download libssl1.1=1.1.1f-1ubuntu2.24)
+          package="$RUNNER_TEMP/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb"
+          test "$(dpkg-deb -f "$package" Version)" = "1.1.1f-1ubuntu2.24"
+          dpkg-deb -x "$package" "$RUNNER_TEMP/libssl11"
           curl -fL --retry 3 https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
           bash "$RUNNER_TEMP/dotnet-install.sh" --runtime dotnet --version 3.1.32 --install-dir "$RUNNER_TEMP/dotnet"
           echo "$RUNNER_TEMP/dotnet" >> "$GITHUB_PATH"
