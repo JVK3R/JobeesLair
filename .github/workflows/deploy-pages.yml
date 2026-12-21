@@ -1,0 +1,50 @@
+name: Deploy TEaG3 Arabic Website
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - ".github/workflows/deploy-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout website
+        uses: actions/checkout@v4
+
+      - name: Validate website entry
+        run: |
+          test -s web/index.html
+          grep -q '<html lang="ar" dir="rtl">' web/index.html
+          grep -q 'TEa.G3' web/index.html
+          echo "Arabic website entry validated."
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
