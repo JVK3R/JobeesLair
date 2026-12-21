@@ -138,10 +138,10 @@ assert.ok(settingsHome.includes('Settings') && settingsHome.includes('Downloads'
 const settings = await screen('Settings (About)', { type: SettingsScreen, props: { onBack() {}, start: 'about' } });
 await screen('Settings (Downloads)', { type: SettingsScreen, props: { onBack() {}, start: 'downloads' } });
 assert.ok(!settings.some((text) => /Support development|donation|ko-fi|buymeacoffee/i.test(text)), 'TEaG3 Settings has no donation panel or payment destination');
-assert.ok(settings.includes("From Jobee'sLair: Fix it is in 0.5.2"), 'every announcement up, whole, in About');
+assert.ok(settings.includes("From TEa.G3: Fix it is in 0.5.2"), 'every announcement up, whole, in About');
 const { AnnouncementBar } = await load('app/ui/AnnouncementBar.jsx');
 const bar = await screen('Announcements (0.5.2)', { type: AnnouncementBar, props: {} });
-assert.deepEqual(bar, ["FROM JOBEE'SLAIR", 'Do not update ShadowMount yet'], 'the first up, warnings first, under its label');
+assert.deepEqual(bar, ["FROM TEA.G3", 'Do not update ShadowMount yet'], 'the first up, warnings first, under its label');
 const { SearchScreen } = await load('app/search/index.jsx');
 const search = await screen('Search', { type: SearchScreen, props: { onBack() {} } });
 assert.ok(search.includes('13.60 Ready') && search.includes('.exfat Image') && search.includes('Filters'), search.join('|'));
