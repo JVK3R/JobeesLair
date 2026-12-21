@@ -2,7 +2,7 @@
 
 ## Product identity
 
-The product name is **TEa.G3** on both supported platforms. PS4 and PS5 have separate title identifiers, package outputs, release tags, and update archives.
+The product name is **TEa.G3** on both supported platforms. PS4 and PS5 have separate title identifiers, package outputs, release tags, and update handling. PS4 currently ships a single installable PKG; PS5 ships an exFAT image plus `update.zip` for in-app updates.
 
 | Platform | Project-selected Title ID | Release tag namespace | Primary asset |
 |---|---|---|---|
@@ -19,11 +19,12 @@ The identifiers are **provisional project choices**, not Sony-issued allocations
 
 1. Build PS4 and PS5 independently; never reuse one platform's package as the other platform's artifact.
 2. Run the shared logic and screen tests before either platform build.
-3. Verify package metadata: product name, platform, Title ID, Content ID, version, and expected executable/image files.
-4. Keep releases separate with the `ps4-v` and `ps5-v` tag namespaces.
-5. Upload only verified platform assets to the corresponding release.
-6. The website reads published GitHub Releases and enables a platform download only when its matching release and expected asset exist. Draft releases and missing assets must remain unavailable.
-7. A successful CI build is not a substitute for a real-console compatibility test. Website status must distinguish build-verified from device-tested.
+3. Verify that the machine-readable identity manifest exactly matches `app/app.json`; PS4 must not inherit the PS5 Content ID or update asset.
+4. Verify package metadata: product name, platform, Title ID, Content ID, version, and expected executable/image files.
+5. Keep releases separate with the `ps4-v` and `ps5-v` tag namespaces.
+6. Upload only verified platform assets to the corresponding release.
+7. The website reads published GitHub Releases and enables a platform download only when its matching release and expected asset exist. Draft releases and missing assets must remain unavailable.
+8. A successful CI build is not a substitute for a real-console compatibility test. Website status must distinguish build-verified from device-tested. Do not describe either build as device-tested until it has been installed and launched on its matching console.
 
 ## Safety and provenance
 
