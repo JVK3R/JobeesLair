@@ -1914,7 +1914,7 @@ test('versions: 0.2.0 is newer than every 0.1.1 beta and 0.1.1, and the app now 
 
 
 // ---- 0.2.1 beta 1: installing updates (release assets, the network lent while idle, staging, the updater) ----
-const { describe: describeRelease, contentVersionOf, ASSETS } = await load('app/state/updater.js');
+const { describe: describeRelease, contentVersionOf, ASSETS, releaseVersion, createUpdateChecker } = await load('app/state/updater.js');
 const { createAutoUpdater, STAGING, IMAGE_NAME } = await load('app/state/auto-update.js');
 const { VERSION, TITLE_ID } = await load('app/version.js');
 
@@ -1998,6 +1998,31 @@ test("release assets: offered only at the release's own download path, with GitH
   assert.equal(without((asset) => ({ ...asset, size: 0 })).assets, null);
   assert.equal(describeRelease(releaseJson({ assets: releaseJson().assets.slice(0, 1) }), 'TEaG3/TeaG3.ps4').assets, null, 'both files, or neither');
   assert.equal(describeRelease(releaseJson({ assets: undefined }), 'TEaG3/TeaG3.ps4').version, '0.5.1', 'still offered to read and install by hand');
+});
+
+test('PS4 and PS5 release feeds never cross platforms', async () => {
+  assert.equal(releaseVersion('ps5-v0.5.8', 'ps5'), '0.5.8');
+  assert.equal(releaseVersion('ps4-v0.5.9', 'ps5'), null);
+  assert.equal(releaseVersion('ps5-v0.5.8', 'ps4'), null);
+  assert.equal(releaseVersion('ps4-v0.5.9', 'ps4'), '0.5.9');
+
+  const ps5Release = releaseJson({ tag_name: 'ps5-v0.5.8', html_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/ps5-v0.5.8' });
+  const ps4Release = { tag_name: 'ps4-v0.5.9', html_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/ps4-v0.5.9', body: 'PS4 only', published_at: '2026-12-21T00:00:00Z', assets: [] };
+  assert.equal(describeRelease(ps4Release, 'TEaG3/TeaG3.ps4', 'ps5'), null);
+  assert.equal(describeRelease(ps5Release, 'TEaG3/TeaG3.ps4', 'ps4'), null);
+
+  const saved = { value: {} };
+  const http = { request: async (url) => {
+    assert.equal(url, 'https://api.github.com/repos/TEaG3/TeaG3.ps4/releases?per_page=100');
+    return { status: 200, ok: true, json: async () => [ps4Release, ps5Release] };
+  } };
+  const ps5 = createUpdateChecker({ http, store: { get: () => saved.value, set: (v) => { saved.value = v; } }, version: '0.5.7', repo: 'TEaG3/TeaG3.ps4', platform: 'ps5', now: () => 1000 });
+  const result = await ps5.check();
+  assert.equal(result.update.version, '0.5.8', 'the PS5 checker chooses the PS5 tag only');
+
+  const saved4 = { value: {} };
+  const ps4 = createUpdateChecker({ http, store: { get: () => saved4.value, set: (v) => { saved4.value = v; } }, version: '0.5.7', repo: 'TEaG3/TeaG3.ps4', platform: 'ps4', now: () => 1000 });
+  assert.equal((await ps4.check()).update.version, '0.5.9', 'the PS4 checker chooses the PS4 tag only');
 });
 
 test('the queue lends the network only while idle, and takes it back the moment a game download is queued', async () => {
