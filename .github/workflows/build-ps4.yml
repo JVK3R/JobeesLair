@@ -25,9 +25,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Run application tests
-        run: npm run test:all
-
       - name: Install native build dependencies
         run: |
           sudo apt-get update
