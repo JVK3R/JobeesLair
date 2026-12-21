@@ -103,9 +103,9 @@ jobs:
           values = {}
           for i in range(count):
               key_rel, fmt, length, max_length, data_rel = struct.unpack_from("<HHIII", raw, 20 + i * 16)
-              key_start = 20 + count * 16 + key_offset + key_rel
+              key_start = key_offset + key_rel
               key = raw[key_start:raw.index(b"\\x00", key_start)].decode("utf-8")
-              value_start = 20 + count * 16 + data_offset + data_rel
+              value_start = data_offset + data_rel
               value = raw[value_start:value_start + length].split(b"\\x00", 1)[0].decode("utf-8", "replace")
               values[key] = value
 
