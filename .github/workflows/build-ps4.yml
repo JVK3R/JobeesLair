@@ -98,15 +98,15 @@ jobs:
           assert eboot.is_file() and eboot.stat().st_size > 0, "eboot.bin missing or empty"
 
           raw = sfo.read_bytes()
-          assert raw[:4] == b"\\x00PSF", "param.sfo has an invalid PSF signature"
+          assert raw[:4] == b"\x00PSF", "param.sfo has an invalid PSF signature"
           _, key_offset, data_offset, count = struct.unpack_from("<IIII", raw, 4)
           values = {}
           for i in range(count):
               key_rel, fmt, length, max_length, data_rel = struct.unpack_from("<HHIII", raw, 20 + i * 16)
               key_start = key_offset + key_rel
-              key = raw[key_start:raw.index(b"\\x00", key_start)].decode("utf-8")
+              key = raw[key_start:raw.index(b"\x00", key_start)].decode("utf-8")
               value_start = data_offset + data_rel
-              value = raw[value_start:value_start + length].split(b"\\x00", 1)[0].decode("utf-8", "replace")
+              value = raw[value_start:value_start + length].split(b"\x00", 1)[0].decode("utf-8", "replace")
               values[key] = value
 
           assert values.get("TITLE_ID") == expected_title, (values.get("TITLE_ID"), expected_title)
