@@ -26,7 +26,7 @@ import { stagingOf } from './extraction-staging.js';
 import { contentVersionOf, newer } from './updater.js';
 import { IMAGE_NAME as IMAGE } from '../version.js';
 
-  var STAGING = "TEaG3/update_staging";
+  var STAGING = "JobeesLair/update_staging";
   var IMAGE_NAME = `${IMAGE}.staged`;
   var ROOT_OF = /^(\/data|\/mnt\/(?:usb|ext)\d+)\//;
   // A path the updater takes as one line of apply.txt, and as JSON to ShadowMount+.
