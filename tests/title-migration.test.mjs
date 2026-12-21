@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const repo = process.env.JL_REPO || fileURLToPath(new URL('..', import.meta.url));
 const load = (rel) => import(pathToFileURL(path.join(repo, rel)).href);
-const { migrateFromOldTitle, OLD_TITLE_ID, ATTEMPTS } = await load('app/state/title-migration.js');
+const { migrateFromOldTitle, OLD_TITLE_ID, LEGACY_TITLE_IDS, ATTEMPTS } = await load('app/state/title-migration.js');
 
 // A small in-memory FileSystem: files by path, folders implied by them.
 function memory(files = {}, { mtimes = {}, failWrite = false } = {}) {
@@ -63,7 +63,8 @@ const run = (fs, extra = {}) => {
 
 test('the old title ID is the one 0.4.0 and Overdrive share, and the new one is not', async () => {
   const { TITLE_ID } = await load('app/version.js');
-  assert.equal(OLD_TITLE_ID, 'PPSA99058');
+  assert.equal(OLD_TITLE_ID, 'PPSA99471');
+  assert.deepEqual(LEGACY_TITLE_IDS, ['PPSA99058']);
   assert.equal(TITLE_ID, NEW);
   assert.notEqual(TITLE_ID, OLD_TITLE_ID);
   const app = JSON.parse(readFileSync(path.join(repo, 'app/app.json'), 'utf8'));
