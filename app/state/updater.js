@@ -43,7 +43,7 @@ import { IMAGE_NAME, PLATFORM } from '../version.js';
   var clean = (text, max) => typeof text === "string" ? text.replace(/[\x00-\x08\x0b-\x1f\x7f]+/g, " ").slice(0, max) : "";
   function releasePage(url, repo) {
     const prefix = `https://github.com/${repo}/`;
-    return typeof url === "string" && url.startsWith(prefix) && !/[\s\\\\]/.test(url) && url.length < 300 ? url : `${prefix}releases`;
+    return typeof url === "string" && url.startsWith(prefix) && !/\s/.test(url) && !url.includes("\\") && url.length < 300 ? url : `${prefix}releases`;
   }
   // The console's package version for a release version, as app.json writes it.
   function contentVersionOf(version2) {
