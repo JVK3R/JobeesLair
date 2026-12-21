@@ -1,12 +1,12 @@
-// Installing a newer Jobee'sLair from its GitHub release (the checker is state/updater.js, the schedule
-// state/update.js). The app runs from its own disk image (homebrew/JobeesLair.exfat, mounted by ShadowMount+
+// Installing a newer TEa.G3 from its GitHub release (the checker is state/updater.js, the schedule
+// state/update.js). The app runs from its own disk image (homebrew/TEaG3.exfat, mounted by ShadowMount+
 // while it is open), so it can download and check a new one but cannot put it in place: updater.elf does
 // that once the app has closed (SelfUpdate.arm, ps5-react native/ps5/payloads/updater.c).
 //
 //   1. Where: ShadowMount+'s record of this title (games/info) names the installed image. Everything is
-//      staged on that image's drive, in <drive>/JobeesLair/update_staging/<version>/ (on internal storage,
-//      /data/JobeesLair/update_staging/), so the final swap is a rename, never a 0.5 GB copy.
-//   2. Download: update.zip, then the image as JobeesLair.exfat.staged (ShadowMount+ takes only names ending
+//      staged on that image's drive, in <drive>/TEaG3/update_staging/<version>/ (on internal storage,
+//      /data/TEaG3/update_staging/), so the final swap is a rename, never a 0.5 GB copy.
+//   2. Download: update.zip, then the image as TEaG3.exfat.staged (ShadowMount+ takes only names ending
 //      in .exfat, so a staged image is never installed as a second copy of the title). Each is checked
 //      against the size and SHA-256 GitHub gives for it before it is published under its name; the
 //      runtime's one network task is borrowed only while the download queue has nothing to do, and given
@@ -26,7 +26,7 @@ import { stagingOf } from './extraction-staging.js';
 import { contentVersionOf, newer } from './updater.js';
 import { IMAGE_NAME as IMAGE } from '../version.js';
 
-  var STAGING = "JobeesLair/update_staging";
+  var STAGING = "TEaG3/update_staging";
   var IMAGE_NAME = `${IMAGE}.staged`;
   var ROOT_OF = /^(\/data|\/mnt\/(?:usb|ext)\d+)\//;
   // A path the updater takes as one line of apply.txt, and as JSON to ShadowMount+.
@@ -273,7 +273,7 @@ import { IMAGE_NAME as IMAGE } from '../version.js';
       }
       const root = ROOT_OF.exec(target ?? "")?.[1];
       if (!root || !/\.exfat$/.test(target) || !PLAIN_PATH.test(target) || !fs.exists(target))
-        throw new Error(`Jobee'sLair is not installed from an .exfat image ShadowMount+ manages (${target || "no record"}).`);
+        throw new Error(`TEa.G3 is not installed from an .exfat image ShadowMount+ manages (${target || "no record"}).`);
       const staging = `${root}/${STAGING}/${release.version}`;
       const contentVersion = contentVersionOf(release.version);
       settle({ phase: "downloading", version: release.version, target, staging, image, zip, contentVersion, error: "", checked: saved().version === release.version && saved().checked });
