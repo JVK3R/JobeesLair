@@ -16,7 +16,7 @@ const { VERSION } = await load('app/version.js');
 
 const staging = '/mnt/usb0/JobeesLair/update_staging/0.5.8';
 const asset = (name, size) => ({ url: `https://github.com/TEaG3/TeaG3.ps4/releases/download/ps5-v0.5.8/${name}`, size, sha256: 'a'.repeat(64) });
-const latest = { version: '0.5.8', url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/ps5-v0.5.8', notes: 'Fixes.', published: '', assets: which === 'none' ? null : { image: asset('TEa.G3-PS5.exfat', 466616320), zip: asset('update.zip', 21421243) } };
+const latest = { version: '0.5.8', platform: 'ps5', url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/ps5-v0.5.8', notes: 'Fixes.', published: '', assets: which === 'none' ? null : { image: asset('TEa.G3-PS5.exfat', 466616320), zip: asset('update.zip', 21421243) } };
 const saved = {
   ready: { phase: 'ready', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
   paused: { phase: 'downloading', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
