@@ -46,6 +46,9 @@ jobs:
           # The build spawns python3 for its own tools, so the venv goes on PATH.
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
+      - name: Generate TEa.G3 brand assets
+        run: python3 packaging/brand/make_brand_art.py
+
       - name: Check the exfat packaging
         run: |
           mkdir -p "$RUNNER_TEMP/check/payload"
