@@ -37,9 +37,9 @@ jobs:
           assert "TEa.G3-PS5.exfat" in html and "TEa.G3-PS4.pkg" in html
           assert "!item.draft&&!item.prerelease" in html
           assert "تعذر التحقق من الإصدارات المنشورة" in html
-          scripts = re.findall(r"<script[^>]*>([\\s\\S]*?)</script>", html)
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
           assert scripts, "No inline website script found"
-          Path("/tmp/teag3-web.js").write_text("\\n".join(scripts), encoding="utf-8")
+          Path("/tmp/teag3-web.js").write_text("\n".join(scripts), encoding="utf-8")
           print("Arabic RTL page and release-gated platform links validated.")
           PY
           node --check /tmp/teag3-web.js
