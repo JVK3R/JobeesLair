@@ -7,8 +7,7 @@ Writes the home-screen art (app/sce_sys/icon0.png 512x512, pic0.png and pic1.png
 the monogram with the wordmark, for the README). The raster art is drawn 4x and scaled down, so edges are
 antialiased without an SVG renderer.
 
-The mark is two flat polygons with chamfered corners: a bright red J (#FF1E27) and a deep dark red L
-(#800000), on nothing. The home-screen tiles need a background, so they sit it on graphite.
+The mark is two flat polygons: a technical green T (#76FF03) and cyan 3 (#00D2FF), on nothing. The home-screen tiles need a background, so they sit it on graphite.
 """
 from pathlib import Path
 
@@ -89,7 +88,8 @@ def mark(height, glow=False):
     out = Image.new("RGBA", (big_w, big_h), (0, 0, 0, 0))
     if glow:
         halo = Image.new("RGBA", (big_w, big_h), (0, 0, 0, 0))
-        ImageDraw.Draw(halo).polygon(scaled(J_POINTS), fill=rgba(J_RED, 0.55))\n        ImageDraw.Draw(halo).polygon(scaled(L_POINTS), fill=rgba(L_RED, 0.55))
+        ImageDraw.Draw(halo).polygon(scaled(J_POINTS), fill=rgba(J_RED, 0.55))
+        ImageDraw.Draw(halo).polygon(scaled(L_POINTS), fill=rgba(L_RED, 0.55))
         out = Image.alpha_composite(out, halo.filter(ImageFilter.GaussianBlur(height * SS * 0.08)))
     draw = ImageDraw.Draw(out)
     draw.polygon(scaled(J_POINTS), fill=rgb(J_RED))
