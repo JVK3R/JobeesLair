@@ -67,10 +67,10 @@ import { IMAGE_NAME, PLATFORM } from '../version.js';
     if (!version2) return null;
     let assets = null;
     if (platform === "ps4") {
-      const pkg = assetOf(release, ASSETS.pkg, repo);
+      const pkg = assetOf(release, "TEa.G3-PS4.pkg", repo);
       if (pkg) assets = { pkg };
     } else {
-      const image = assetOf(release, ASSETS.image, repo);
+      const image = assetOf(release, "TEa.G3-PS5.exfat", repo);
       const zip = assetOf(release, ASSETS.zip, repo);
       if (image && zip) assets = { image, zip };
     }
