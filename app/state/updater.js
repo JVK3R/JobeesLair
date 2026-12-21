@@ -76,6 +76,7 @@ import { IMAGE_NAME, PLATFORM } from '../version.js';
     }
     return {
       version: version2,
+      platform,
       url: releasePage(release.html_url, repo),
       notes: clean(release.body, NOTES_MAX).trim(),
       published: clean(release.published_at, 40),
@@ -86,7 +87,7 @@ import { IMAGE_NAME, PLATFORM } from '../version.js';
     const feed = `https://api.github.com/repos/${repo}/releases?per_page=100`;
     function known() {
       const latest = store.get().latest;
-      return latest && newer(latest.version, version2) ? latest : null;
+      return latest && latest.platform === platform && newer(latest.version, version2) ? latest : null;
     }
     async function check({ minAge = 0 } = {}) {
       const saved = store.get();
