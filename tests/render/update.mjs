@@ -16,7 +16,7 @@ const { VERSION } = await load('app/version.js');
 
 const staging = '/mnt/usb0/JobeesLair/update_staging/0.5.8';
 const asset = (name, size) => ({ url: `https://github.com/TEaG3/TeaG3.ps4/releases/download/ps5-v0.5.8/${name}`, size, sha256: 'a'.repeat(64) });
-const latest = { version: '0.5.8', platform: 'ps5', url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/ps5-v0.5.8', notes: 'Fixes.', published: '', assets: which === 'none' ? null : { image: asset('TEa.G3-PS5.exfat', 466616320), zip: asset('update.zip', 21421243) } };
+const latest = { version: '0.5.8', platform: which === 'ps4' ? 'ps4' : 'ps5', url: `https://github.com/TEaG3/TeaG3.ps4/releases/tag/${which === 'ps4' ? 'ps4' : 'ps5'}-v0.5.8`, notes: 'Fixes.', published: '', assets: which === 'none' ? null : which === 'ps4' ? { pkg: asset('TEa.G3-PS4.pkg', 34799616) } : { image: asset('TEa.G3-PS5.exfat', 466616320), zip: asset('update.zip', 21421243) } };
 const saved = {
   ready: { phase: 'ready', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
   paused: { phase: 'downloading', version: '0.5.8', staging, target: '/mnt/usb0/homebrew/TEa.G3-PS5.exfat', image: latest.assets?.image },
@@ -35,7 +35,7 @@ const fs = {
   readFile: (p) => { if (files.get(p) == null) throw new Error(`ENOENT ${p}`); return files.get(p); },
   readDir: () => [], writeFile: (p, text) => writes.push([p, text]), mkdir() {}, rename() {}, remove: (p) => files.delete(p), removeAsync: async () => {},
 };
-globalThis.__fake = { os: which === 'desktop' ? 'desktop' : 'ps5', fs, arms: [], exits: [], jobs: [], focused: false,
+globalThis.__fake = { os: which === 'desktop' ? 'desktop' : which === 'ps4' ? 'ps4' : 'ps5', fs, arms: [], exits: [], jobs: [], focused: false,
   queue: { snapshot: () => [], subscribe: () => () => {}, lendNetwork: () => null, transferring: () => false },
   drives: { roots: ['/data'], ready: true, usage: {} } };
 
@@ -79,6 +79,10 @@ if (which === 'ready') {
 } else if (which === 'none') {
   assert.ok(!has(/^Download and install$/), 'a release without checkable files installs by hand only');
   assert.ok(has(/^Open the release page and install the package for your platform manually/));
+} else if (which === 'ps4') {
+  assert.ok(!has(/^Download and install$/), 'PS4 uses manual PKG installation');
+  assert.ok(has(/^Open the release page and install the package for your platform manually/));
+  assert.ok(has(/^View release$/));
 } else {
   assert.ok(!has(/^Download and install$/) && has(/^Open the release page and install the package for your platform manually/), 'not on a PS5: by hand');
 }
