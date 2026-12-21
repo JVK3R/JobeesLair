@@ -4,6 +4,8 @@ name: build
 # release; publishing that draft creates its tag, and no build runs on tags, so players get the
 # very files that were tested.
 on:
+  push:
+    branches: [feature/teag3-identity-arabic-migration]
   workflow_dispatch:
 
 permissions:
