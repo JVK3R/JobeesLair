@@ -10,7 +10,7 @@ import path from 'node:path';
 const repo = process.env.JL_REPO || fileURLToPath(new URL('..', import.meta.url));
 const load = (rel) => import(pathToFileURL(path.join(repo, rel)).href);
 const { EDITION, EDITIONS, HOMEBREW_ONLY } = await load('app/edition.js');
-const { APP_NAME, IMAGE_NAME, REPO, TITLE_ID, VERSION } = await load('app/version.js');
+const { APP_NAME, IMAGE_NAME, PLATFORM, REPO, TITLE_ID, VERSION } = await load('app/version.js');
 const { ASSETS, contentVersionOf } = await load('app/state/updater.js');
 const { IMAGE_NAME: STAGED } = await load('app/state/auto-update.js');
 
@@ -18,6 +18,9 @@ test('the committed edition is the store, and version.js and the updater take th
   assert.equal(EDITION, 'store');
   assert.equal(HOMEBREW_ONLY, false);
   assert.equal(TITLE_ID, 'PPSA99473');
+  assert.equal(PLATFORM, 'ps5');
+  assert.equal(EDITIONS.store.ps4TitleId, 'TEAG30001');
+  assert.equal(EDITIONS.store.ps4Image, 'TEa.G3-PS4.pkg');
   assert.equal(REPO, 'TEaG3/TeaG3.ps4');
   assert.equal(IMAGE_NAME, 'TEa.G3-PS5.exfat');
   assert.equal(APP_NAME, "TEa.G3");
