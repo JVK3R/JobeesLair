@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://github.com/TEaG3/TeaG3.ps4/releases"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Download the newest release"></a>
   <a href="https://github.com/TEaG3/TeaG3.ps4/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Total downloads"></a>
-  <a href="https://github.com/TEaG3/TeaG3.ps4/issues"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
+  <a href="https://github.com/TEaG3/TeaG3.ps4/issues"><img src="https://img.shields.io/badge/Support-Issues-2b3240?style=for-the-badge&logo=github&logoColor=white" alt="TEa.G3 support and issues"></a>
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@
 
 > [!IMPORTANT]
 > **TEa.G3 support and issue tracking:**
-> [Discord](https://discord.gg/jobees) · [Twitter / X (@jvk3r_)](https://github.com/TEaG3/TeaG3.ps4/discussions)
+> [Discord](https://github.com/TEaG3/TeaG3.ps4/issues) · [Twitter / X (@jvk3r_)](https://github.com/TEaG3/TeaG3.ps4/discussions)
 
 > [!WARNING]
 > **You are responsible for what you download.** Only download content you legally own or have
