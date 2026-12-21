@@ -68,6 +68,9 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check -r ps5-react/requirements.txt
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
+      - name: Generate TEa.G3 brand assets
+        run: python3 packaging/brand/make_brand_art.py
+
       - name: Cache pinned PS5 React dependencies
         uses: actions/cache@v4
         with:
