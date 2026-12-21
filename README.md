@@ -27,7 +27,7 @@
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="FEEDS.md">Catalog feeds</a> ·
   <a href="https://jobees.org">jobees.org</a> ·
-  <a href="https://github.com/JVK3R/JobeesLair-PS4">The PS4 app</a>
+  <a href="https://github.com/JVK3R/JobeesLair-PS4">Upstream PS4 source</a>
 </p>
 
 > [!IMPORTANT]
@@ -47,8 +47,8 @@
 > **TEa.G3 is free to use.** No donations, paid features or payment requests are part of this project.
 > The original Jobee'sLair developers retain credit for the upstream code; see the About screen for attribution.
 
-TEa.G3 is the TEaG3-maintained Arabic edition of the open-source Jobee'sLair catalog browser and download manager. It runs on a jailbroken PS5 with
-[ShadowMount+](https://github.com/drakmor/ShadowMountPlus). It is open source so it can't be locked away
+TEa.G3 is the TEaG3-maintained Arabic edition of the open-source Jobee'sLair catalog browser and download manager, with separate PS4 and PS5 builds. The PS5 edition runs on a jailbroken PS5 with
+[ShadowMount+](https://github.com/drakmor/ShadowMountPlus). The PS4 edition is built separately as an OpenOrbis PKG; its CI package has passed automated metadata checks but has not yet been tested on a real console. It is open source so it can't be locked away
 or disappear: anyone can read, build, fix and fork it.
 
 ## What it does
