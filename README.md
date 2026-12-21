@@ -98,13 +98,15 @@ Full steps are in the **[installation guide](INSTALLATION-GUIDE.md)**. In short:
 2. Copy `TEa.G3-PS5.exfat` into a folder named `homebrew` on an exFAT USB drive (or `/data/homebrew`).
 3. Plug it in. ShadowMount+ installs it. Open **TEa.G3** from the home screen.
 
+For PS4, a CI-built `TEa.G3-PS4.pkg` is available as a test artifact. It has passed automated package-metadata checks, but it is not yet a published release or verified on a real console.
+
 > [!IMPORTANT]
 > The phone companion asks you to choose a PIN before it turns on. Pick one you don't use elsewhere, and
 > keep the companion off on a shared or public network.
 
 ## Content Neutrality & DMCA Notice
 
-Jobee'sLair is a user-driven download tool, not a content service.
+TEa.G3 is a user-driven download tool, not a content service.
 
 - **No copyrighted files are hosted here:** not on a project server, not in this repository, not in the app
   image. Your console fetches files directly from the third-party addresses you choose.
