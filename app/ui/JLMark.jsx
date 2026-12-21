@@ -9,10 +9,10 @@ import { Path, Svg } from '@ps5-react/core';
   var THREE_PATH = "M53 4H92V18H68V25H85V39H68V46H92V60H53V46H76V39H60V25H76V18H53Z";
   var RATIO = 96 / 64;
   function JLMark({ height }) {
-    return jsx(Svg, { width: Math.round(height * RATIO), height, viewBox: "0 0 96 64", children: jsxs(Svg, { children: [
+    return jsxs(Svg, { width: Math.round(height * RATIO), height, viewBox: "0 0 96 64", children: [
       jsx(Path, { d: T_PATH, fill: T_GREEN }, "t"),
       jsx(Path, { d: THREE_PATH, fill: THREE_CYAN }, "3")
-    ] }) });
+    ] });
   }
   function JLHalf({ height, which }) {
     return jsx(Svg, { width: Math.round(height * RATIO), height, viewBox: "0 0 96 64", children: jsx(Path, { d: which === "j" ? T_PATH : THREE_PATH, fill: which === "j" ? T_GREEN : THREE_CYAN }) });
