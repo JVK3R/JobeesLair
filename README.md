@@ -189,7 +189,8 @@ The Homebrew catalog still reads the upstream [JVK3R/JobeesLair-Homebrew](https:
 
 ## Credits
 
-- **JVK3R**, creator of Jobee'sLair
+- **TEaG3**, maintainer of the Arabic TEa.G3 edition and the PS4/PS5 build workflows
+- **JVK3R**, creator of the upstream Jobee'sLair project
 - **drakmor** ([ShadowMount+](https://github.com/drakmor/ShadowMountPlus))
 - **nexgen999** ([PS5 Repository List](https://github.com/nexgen999/PS5-Repository-List)): the Homebrew section's
   list comes from it, with their permission, and grows with it
