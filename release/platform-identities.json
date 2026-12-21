@@ -1,0 +1,22 @@
+{
+  "application_name": "TEa.G3",
+  "vendor": "TEaG3",
+  "status": "provisional",
+  "notice": "These identifiers are project-selected placeholders for engineering and CI validation. They are not Sony-issued allocations or proof of console acceptance. Do not publish installable packages until platform-specific validation succeeds.",
+  "platforms": {
+    "ps4": {
+      "title_id": "TEAG30001",
+      "content_id": "IV0000-TEAG30001_00-TEAG3APP000001",
+      "release_tag_prefix": "ps4-v",
+      "package_asset": "TEa.G3-PS4.pkg",
+      "update_asset": "TEa.G3-PS4-update.zip"
+    },
+    "ps5": {
+      "title_id": "PPSA99473",
+      "content_id": "UP9000-PPSA99473_00-TEAG3APP000001",
+      "release_tag_prefix": "ps5-v",
+      "package_asset": "TEa.G3-PS5.exfat",
+      "update_asset": "TEa.G3-PS5-update.zip"
+    }
+  }
+}
