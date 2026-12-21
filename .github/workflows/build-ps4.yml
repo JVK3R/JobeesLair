@@ -2,7 +2,7 @@ name: build-ps4
 
 on:
   push:
-    branches: [feature/teag3-identity-arabic-migration]
+    branches: [main, feature/teag3-identity-arabic-migration]
     paths:
       - 'app/**'
       - 'ps5-react/**'
