@@ -7,16 +7,19 @@ import { FileSystem, Platform } from '@ps5-react/core';
 import { TITLE_ID } from '../version.js';
 import { HOMEBREW_ONLY } from '../edition.js';
 import { DATA_DIR } from './data-dir.js';
-import { OLD_TITLE_ID, migrateFromOldTitle } from './title-migration.js';
+import { OLD_TITLE_ID, LEGACY_TITLE_IDS, migrateFromOldTitle } from './title-migration.js';
 
   var migrationLog = [];
-  if (Platform.OS === "ps5" && TITLE_ID !== OLD_TITLE_ID && !HOMEBREW_ONLY) {
+  if (Platform.OS === "ps5" && !HOMEBREW_ONLY) {
     const log = (line) => {
       migrationLog.push(line);
       console.log(line);
     };
     try {
-      migrateFromOldTitle({ fs: FileSystem, log, dataDir: DATA_DIR, queueDir: `/data/ps5-react/${TITLE_ID}/queue` });
+      for (const oldTitle of [OLD_TITLE_ID, ...LEGACY_TITLE_IDS]) {
+        if (TITLE_ID === oldTitle) continue;
+        migrateFromOldTitle({ fs: FileSystem, log, oldTitle, dataDir: DATA_DIR, queueDir: `/data/ps5-react/${TITLE_ID}/queue` });
+      }
     } catch (error) {
       log(`[migrate] failed: ${error.message}`);
     }
