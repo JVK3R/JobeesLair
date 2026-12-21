@@ -1920,10 +1920,10 @@ const { VERSION, TITLE_ID } = await load('app/version.js');
 
 const SHA = (c) => c.repeat(64);
 const releaseJson = (overrides = {}) => ({
-  tag_name: 'v0.5.1', html_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/v0.5.1', body: 'notes', published_at: '2026-10-20T00:00:00Z',
+  tag_name: 'ps5-v0.5.1', html_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/tag/ps5-v0.5.1', body: 'notes', published_at: '2026-10-20T00:00:00Z',
   assets: [
-    { name: 'TEa.G3-PS5.exfat', size: 5000, digest: `sha256:${SHA('a')}`, browser_download_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/v0.5.1/TEa.G3-PS5.exfat' },
-    { name: 'update.zip', size: 300, digest: `sha256:${SHA('b')}`, browser_download_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/v0.5.1/update.zip' },
+    { name: 'TEa.G3-PS5.exfat', size: 5000, digest: `sha256:${SHA('a')}`, browser_download_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/ps5-v0.5.1/TEa.G3-PS5.exfat' },
+    { name: 'update.zip', size: 300, digest: `sha256:${SHA('b')}`, browser_download_url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/ps5-v0.5.1/update.zip' },
   ],
   ...overrides,
 });
@@ -1984,15 +1984,15 @@ test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older
 test("release assets: offered only at the release's own download path, with GitHub's SHA-256 and a size", () => {
   const offered = describeRelease(releaseJson(), 'TEaG3/TeaG3.ps4');
   assert.deepEqual(offered.assets, {
-    image: { url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/v0.5.1/TEa.G3-PS5.exfat', size: 5000, sha256: SHA('a') },
-    zip: { url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/v0.5.1/update.zip', size: 300, sha256: SHA('b') },
+    image: { url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/ps5-v0.5.1/TEa.G3-PS5.exfat', size: 5000, sha256: SHA('a') },
+    zip: { url: 'https://github.com/TEaG3/TeaG3.ps4/releases/download/ps5-v0.5.1/update.zip', size: 300, sha256: SHA('b') },
   });
   assert.deepEqual(Object.values(ASSETS), ['TEa.G3-PS5.exfat', 'update.zip']);
   const without = (change) => describeRelease(releaseJson({ assets: releaseJson().assets.map((asset) => asset.name === 'TEa.G3-PS5.exfat' ? change(asset) : asset) }), 'TEaG3/TeaG3.ps4');
   assert.equal(without((asset) => ({ ...asset, digest: undefined })).assets, null, 'no digest, nothing to check it against');
   assert.equal(without((asset) => ({ ...asset, digest: 'sha1:abc' })).assets, null);
   assert.equal(without((asset) => ({ ...asset, browser_download_url: 'https://evil.example/TEa.G3-PS5.exfat' })).assets, null, 'another host');
-  assert.equal(without((asset) => ({ ...asset, browser_download_url: 'https://github.com/someone/fork/releases/download/v0.5.1/TEa.G3-PS5.exfat' })).assets, null, 'another repository');
+  assert.equal(without((asset) => ({ ...asset, browser_download_url: 'https://github.com/someone/fork/releases/download/ps5-v0.5.1/TEa.G3-PS5.exfat' })).assets, null, 'another repository');
   assert.equal(without((asset) => ({ ...asset, browser_download_url: asset.browser_download_url.replace('v0.5.1', 'v0.2.1') })).assets, null, "another release's file");
   assert.equal(without((asset) => ({ ...asset, size: '5000' })).assets, null);
   assert.equal(without((asset) => ({ ...asset, size: 0 })).assets, null);
