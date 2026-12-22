@@ -1,3 +1,5 @@
+import { requestWithDeadline } from './http-deadline.js';
+
 // The Homebrew section: open-source PS5 apps and payloads, listed by homebrew/index.json and installed
 // straight from each author's own GitHub release (state/homebrew-index.js checks that every file comes from
 // there). Pure over what it is given, so it runs (and is tested) without the console; state/homebrew-store.js
@@ -34,6 +36,7 @@ import { normalizeIndex, roleOf } from './homebrew-index.js';
   var INDEX_URL = "https://raw.githubusercontent.com/JVK3R/JobeesLair-Homebrew/main/index.json";
   // Http.request takes at most 4 MiB; the index is about half a megabyte.
   var MAX_INDEX_BYTES = 4 * 1024 * 1024;
+  var INDEX_TIMEOUT_MS = 12e3;
   var slugOf = (id) => id.replace("/", "__").replace(/[^A-Za-z0-9_.-]/g, "_");
   var baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
   var parentOf = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
@@ -160,7 +163,7 @@ import { normalizeIndex, roleOf } from './homebrew-index.js';
       refreshing = (async () => {
         load();
         try {
-          const response = await http.request(INDEX_URL, { maxBytes: MAX_INDEX_BYTES });
+          const response = await requestWithDeadline(http, INDEX_URL, { maxBytes: MAX_INDEX_BYTES }, INDEX_TIMEOUT_MS);
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const doc = JSON.parse(await response.text());
           if (!adopt(doc, "GitHub")) return false;
