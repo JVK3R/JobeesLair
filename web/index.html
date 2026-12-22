@@ -3,167 +3,608 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080d13">
-<meta name="description" content="TEaG3 — بوابة عربية موحدة لبرامج الألعاب والتطبيقات المنزلية على PlayStation 4 وPlayStation 5.">
-<title>TEaG3 — بوابة الألعاب والتطبيقات</title>
+<meta name="theme-color" content="#05070d">
+<meta name="description" content="TEa.G3 — بوابة عربية لإصداري PlayStation 5 وPlayStation 4، مع معاينات الواجهة ودليل التثبيت وروابط الإصدارات.">
+<title>TEa.G3 — بوابة PS5 وPS4</title>
 <style>
-:root{color-scheme:dark;--bg:#080d13;--panel:#101923;--panel2:#14212c;--line:#263743;--text:#f2f7fa;--muted:#a8b7c2;--mint:#45d6b5;--blue:#65a9ff;--gold:#f2bd63;--red:#ff7777;--radius:20px;--shadow:0 24px 70px #0008}
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#10332f 0,transparent 32%),radial-gradient(ellipse at 88% 12%,#142b48 0,transparent 30%),var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;line-height:1.75}a{color:inherit;text-decoration:none}button{font:inherit}.wrap{width:min(1160px,calc(100% - 36px));margin:auto}.top{position:sticky;top:0;z-index:20;background:#080d13e8;backdrop-filter:blur(18px);border-bottom:1px solid #ffffff12}.nav{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:22px}.brand{display:flex;align-items:center;gap:12px;font-weight:900;letter-spacing:1px;font-size:25px}.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#45d6b5,#187c81);display:grid;place-items:center;color:#05110f;font-size:22px;box-shadow:0 8px 24px #45d6b533}.brand small{display:block;font-size:10px;color:var(--muted);letter-spacing:2px;font-weight:600;line-height:1.2}.links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.links a,.links button{border:0;background:transparent;color:var(--muted);padding:10px 13px;border-radius:11px;cursor:pointer;font-size:14px}.links a:hover,.links button:hover,.links .active{color:var(--text);background:#ffffff0c}.nav-cta,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #45d6b566;border-radius:12px;padding:11px 17px;background:linear-gradient(135deg,#45d6b5,#2caeaa);color:#04120f;font-weight:800;cursor:pointer;transition:.2s}.nav-cta:hover,.btn:hover{transform:translateY(-2px);filter:brightness(1.08)}.btn.secondary{background:#ffffff08;border-color:#ffffff24;color:var(--text)}.btn.blue{background:linear-gradient(135deg,#70b5ff,#3985dd);border-color:transparent;color:#06101b}.btn.disabled{opacity:.45;pointer-events:none}.hero{padding:76px 0 52px;display:grid;grid-template-columns:1.1fr .9fr;gap:46px;align-items:center}.eyebrow{display:inline-flex;align-items:center;gap:9px;color:var(--mint);border:1px solid #45d6b544;background:#45d6b50c;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:800}.dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 15px var(--mint)}h1{font-size:clamp(38px,5vw,64px);line-height:1.2;margin:20px 0 16px;letter-spacing:-1.5px}.gradient{background:linear-gradient(100deg,#fff 10%,#9ff5e4 58%,#7ebcff);background-clip:text;color:transparent}.lead{font-size:18px;color:var(--muted);max-width:650px}.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}.hero-visual{position:relative;min-height:370px;border:1px solid #ffffff19;border-radius:28px;background:linear-gradient(145deg,#172a34,#0c151e 70%);box-shadow:var(--shadow);overflow:hidden;padding:25px;display:flex;flex-direction:column;justify-content:space-between}.hero-visual:before{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:#45d6b52a;filter:blur(42px);top:-70px;left:-50px}.console{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:14px}.console-card{border:1px solid #ffffff20;background:#ffffff08;border-radius:18px;padding:16px;min-height:190px;display:flex;flex-direction:column;justify-content:space-between}.console-card strong{font-size:20px}.console-card span{font-size:12px;color:var(--muted)}.console-shape{height:72px;border-radius:15px;background:linear-gradient(130deg,#263e4a,#0b1117);border:1px solid #ffffff25;position:relative;overflow:hidden}.console-shape:after{content:"";position:absolute;inset:8px 24% 8px 24%;border-radius:10px;background:linear-gradient(90deg,#f7f8f8,#b9c5cc,#f5f5f5);box-shadow:0 0 22px #ffffff30}.console-card.ps4 .console-shape:after{inset:20px 16% 20px 16%;background:linear-gradient(90deg,#171d25,#3b4752,#151b22)}.visual-foot{position:relative;display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px}.section{padding:54px 0}.section-head{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:24px}.section-head h2{font-size:30px;margin:0}.section-head p{margin:6px 0 0;color:var(--muted)}.platforms{display:grid;grid-template-columns:1fr 1fr;gap:18px}.platform{border:1px solid var(--line);border-radius:var(--radius);padding:24px;background:linear-gradient(145deg,#13212b,#0d151d);position:relative;overflow:hidden}.platform:after{content:"";position:absolute;width:160px;height:160px;left:-55px;bottom:-75px;border-radius:50%;background:#45d6b51c;filter:blur(20px)}.platform.ps5:after{background:#65a9ff24}.platform-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.platform h3{font-size:25px;margin:10px 0 5px}.platform p{color:var(--muted);margin:0 0 18px}.status{font-size:11px;padding:5px 9px;border:1px solid #45d6b54a;color:var(--mint);border-radius:99px}.status.wait{color:var(--gold);border-color:#f2bd6355}.mini-stats{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.mini-stats span{font-size:12px;color:#c8d6de;background:#ffffff09;border:1px solid #ffffff10;padding:7px 10px;border-radius:9px}.tabs{display:flex;gap:8px;overflow:auto;padding:5px 0 15px;scrollbar-width:thin}.tab{white-space:nowrap;border:1px solid #ffffff19;background:#ffffff06;color:var(--muted);border-radius:12px;padding:10px 15px;cursor:pointer}.tab[aria-selected=true]{background:#45d6b51a;border-color:#45d6b577;color:var(--mint)}.tab-panel{border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(145deg,#111e28,#0b131b);padding:28px;min-height:250px}.tab-panel h3{font-size:24px;margin:0 0 8px}.tab-panel p{color:var(--muted);max-width:850px}.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:22px}.feature{background:#ffffff06;border:1px solid #ffffff12;border-radius:14px;padding:16px}.feature b{display:block;margin-bottom:4px}.feature span{font-size:13px;color:var(--muted)}.shot{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}.shot img{width:100%;border-radius:14px;border:1px solid #ffffff22;display:block}.install-steps{counter-reset:step;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px}.step{border:1px solid #ffffff16;background:#ffffff06;border-radius:14px;padding:18px}.step:before{counter-increment:step;content:counter(step);display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#45d6b51b;color:var(--mint);font-weight:900;margin-bottom:10px}.player{border:1px solid #65a9ff44;background:linear-gradient(125deg,#12233a,#101923 65%);border-radius:24px;padding:30px;display:grid;grid-template-columns:1fr auto;gap:25px;align-items:center}.player h2{font-size:30px;margin:8px 0}.player p{color:var(--muted);max-width:740px}.player-mark{width:112px;height:112px;border-radius:28px;background:linear-gradient(145deg,#7ebcff,#245b9a);display:grid;place-items:center;font-size:40px;color:#071321;font-weight:900;box-shadow:0 15px 45px #367dcc44}.notice{border:1px solid #f2bd6344;background:#f2bd630b;border-radius:13px;padding:13px 16px;color:#f4d7a3;font-size:13px;margin-top:18px}.screens{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.screen{border:1px solid #ffffff18;background:#ffffff07;border-radius:16px;overflow:hidden}.screen img{width:100%;height:155px;object-fit:cover;display:block}.screen div{padding:13px}.screen b{display:block}.screen small{color:var(--muted)}.footer{border-top:1px solid #ffffff14;padding:30px 0 45px;color:var(--muted);font-size:13px}.footer-row{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.footer a{color:var(--mint)}.hidden{display:none!important}.anchor{scroll-margin-top:100px}
-@media(max-width:850px){.hero{grid-template-columns:1fr;padding-top:48px}.hero-visual{min-height:310px}.links{display:none}.platforms{grid-template-columns:1fr}.feature-grid{grid-template-columns:1fr 1fr}.install-steps{grid-template-columns:1fr}.screens{grid-template-columns:1fr 1fr}}
-@media(max-width:560px){.wrap{width:min(100% - 24px,1160px)}.nav{min-height:66px}.nav-cta{padding:9px 11px;font-size:12px}.brand{font-size:21px}.hero{gap:25px;padding:42px 0 30px}h1{font-size:39px}.lead{font-size:15px}.hero-visual{padding:15px;min-height:280px}.console-card{min-height:150px;padding:12px}.console-shape{height:55px}.section{padding:38px 0}.section-head{display:block}.section-head h2{font-size:25px}.feature-grid,.screens{grid-template-columns:1fr}.tab-panel{padding:20px}.player{grid-template-columns:1fr}.player-mark{width:76px;height:76px;font-size:30px;grid-row:1}.shot{grid-template-columns:1fr}}
+:root{
+  color-scheme:dark;
+  --bg:#05070d;--surface:#0b111b;--surface-2:#111a28;--surface-3:#172235;
+  --line:#273449;--line-soft:#ffffff18;--text:#f3f6fb;--muted:#a5b1c3;
+  --green:#76ff03;--cyan:#00d2ff;--gold:#f5bd58;--red:#ff7777;
+  --radius:20px;--shadow:0 24px 70px #0009;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:120px}
+body{margin:0;background:
+  radial-gradient(ellipse at 12% 0%,#14321b55 0,transparent 34%),
+  radial-gradient(ellipse at 90% 7%,#07344755 0,transparent 31%),var(--bg);
+  color:var(--text);font-family:Tahoma,Arial,sans-serif;line-height:1.72}
+a{color:inherit;text-decoration:none}
+button,summary{font:inherit}
+button,a,summary{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+img{max-width:100%}
+.shell{width:min(1240px,calc(100% - 40px));margin-inline:auto}
+.site-header{position:sticky;top:0;z-index:50;padding:10px 0 0;background:linear-gradient(180deg,#05070df5,#05070ddf);backdrop-filter:blur(18px);border-bottom:1px solid #ffffff10}
+.header-bar{min-height:66px;display:flex;align-items:center;gap:22px;padding:8px 16px;border:1px solid #ffffff19;border-radius:999px;background:rgba(12,18,29,.96);box-shadow:0 12px 32px #0005}
+.brand{display:flex;align-items:center;gap:10px;min-width:max-content;font-weight:800;letter-spacing:.5px}
+.brand svg{width:42px;height:30px;flex:none}
+.brand-name{font-size:22px;line-height:1.1}
+.brand-name small{display:block;margin-top:4px;color:var(--muted);font-size:9px;font-weight:600;letter-spacing:1.7px}
+.main-nav{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
+.main-nav a{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 12px;color:var(--muted);white-space:nowrap;border-radius:12px;font-size:13px;transition:.18s}
+.main-nav a:hover,.main-nav a.active{color:var(--text);background:#ffffff0c}
+.main-nav a.active:after{content:"";width:5px;height:5px;border-radius:50%;background:var(--green);margin-inline-start:7px;box-shadow:0 0 10px var(--green)}
+.header-actions{display:flex;align-items:center;gap:8px}
+.more-menu{position:relative}
+.more-menu summary{list-style:none;display:flex;align-items:center;justify-content:center;min-height:42px;padding:8px 13px;border:1px solid #ffffff1d;border-radius:12px;color:var(--muted);cursor:pointer;white-space:nowrap;font-size:13px}
+.more-menu summary::-webkit-details-marker{display:none}
+.more-menu[open] summary{color:var(--text);border-color:#76ff0355;background:#76ff030d}
+.more-popover{position:absolute;inset-block-start:calc(100% + 10px);inset-inline-start:0;min-width:190px;padding:8px;border:1px solid #ffffff1c;border-radius:15px;background:#101827;box-shadow:var(--shadow);display:grid;gap:3px}
+.more-popover a{padding:10px 12px;border-radius:9px;color:var(--muted);font-size:13px}
+.more-popover a:hover{background:#ffffff0b;color:var(--text)}
+.primary-btn,.secondary-btn,.outline-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:10px 17px;border:1px solid transparent;border-radius:12px;font-weight:800;font-size:14px;cursor:pointer;transition:transform .18s,filter .18s,border-color .18s}
+.primary-btn{background:linear-gradient(135deg,#8cff27,#5bc900);color:#071006;box-shadow:0 8px 24px #76ff0325}
+.secondary-btn{background:linear-gradient(135deg,#1e9ed0,#087aa7);color:#f5fcff}
+.outline-btn{background:#ffffff08;border-color:#ffffff25;color:var(--text)}
+.primary-btn:hover,.secondary-btn:hover,.outline-btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
+.disabled{opacity:.48;cursor:not-allowed;pointer-events:none;box-shadow:none}
+.hero{display:grid;grid-template-columns:.88fr 1.12fr;align-items:center;gap:38px;padding:48px 0 24px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 11px;border:1px solid #76ff0345;border-radius:99px;background:#76ff030c;color:var(--green);font-size:12px;font-weight:800}
+.eyebrow-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green)}
+h1{margin:18px 0 13px;font-size:clamp(38px,5vw,62px);line-height:1.2;letter-spacing:-1px}
+.title-gradient{background:linear-gradient(100deg,#ffffff 8%,#b2ff78 55%,#78e7ff 100%);background-clip:text;color:transparent}
+.hero-copy p{max-width:590px;margin:0;color:var(--muted);font-size:17px}
+.hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.hero-meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.meta-pill{padding:7px 11px;border:1px solid #ffffff16;border-radius:10px;background:#ffffff06;color:#c5ceda;font-size:11px}
+.hero-visual{min-width:0}
+.hero-frame{position:relative;overflow:hidden;border:1px solid #ffffff22;border-radius:22px;background:#090d15;box-shadow:var(--shadow)}
+.hero-frame img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.frame-caption{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-top:1px solid #ffffff13;color:var(--muted);font-size:11px}
+.frame-caption strong{color:var(--text);font-weight:700}
+.brand-mask{position:absolute;z-index:3;top:2.4%;left:2.3%;width:29%;height:8.1%;min-height:24px;display:flex;align-items:center;gap:8px;padding:3px 10px;border:1px solid #ffffff1b;border-radius:999px;background:rgba(8,13,22,.99);box-shadow:0 5px 14px #0008;direction:ltr}
+.brand-mask svg{width:clamp(18px,3.1vw,34px);height:auto;flex:none}
+.brand-mask span{font-size:clamp(9px,1.35vw,15px);font-weight:800;letter-spacing:.3px;color:#f4f7fb;white-space:nowrap}
+.brand-mask small{display:block;color:#a8b5c4;font-size:clamp(5px,.62vw,8px);font-weight:500;letter-spacing:.8px;line-height:1.2}
+.side-brand-mask,.phone-line-mask,.phone-qr-mask,.phone-ip-mask,.phone-pin-mask{display:none}
+.shot-frame{position:relative;overflow:hidden;border:1px solid #ffffff20;border-radius:16px;background:#080d15;box-shadow:0 16px 36px #0006}
+.shot-frame img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.shot-frame .brand-mask{width:30%;height:8%;top:2.2%;left:2.3%}
+.shot-frame.phone-shot .side-brand-mask{display:flex;position:absolute;z-index:4;top:14.1%;left:2.4%;width:22.4%;height:8.8%;align-items:center;gap:8px;padding:5px 9px;border:1px solid #ffffff17;border-radius:10px;background:#0b111c;direction:ltr}
+.side-brand-mask svg{width:25px;height:auto;flex:none}
+.side-brand-mask span{color:#f2f6fb;font-size:clamp(8px,1vw,13px);font-weight:800}
+.side-brand-mask small{display:block;color:#9ba9bd;font-size:clamp(6px,.65vw,8px);font-weight:500}
+.phone-shot .phone-line-mask{display:flex;position:absolute;z-index:4;top:51.3%;left:28.2%;width:36%;height:5.6%;align-items:center;padding:4px 10px;border-radius:6px;background:#121a29;color:#e8eef6;font-size:clamp(7px,.9vw,11px)}
+.phone-shot .phone-qr-mask{display:flex;position:absolute;z-index:4;top:31.5%;left:28.3%;width:10.2%;height:17.3%;align-items:center;justify-content:center;border:1px solid #ffffff22;border-radius:9px;background:#111a29;color:var(--cyan);font-size:clamp(7px,.9vw,11px);font-weight:800}
+.phone-shot .phone-ip-mask{display:block;position:absolute;z-index:4;top:33.8%;left:39.1%;width:56.4%;height:6.2%;border-radius:7px;background:#090e18}
+.phone-shot .phone-pin-mask{display:block;position:absolute;z-index:4;top:40.7%;left:39.1%;width:20%;height:5.3%;border-radius:7px;background:#090e18}
+.status-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:22px 0 13px}
+.status-item{padding:13px 14px;border:1px solid #ffffff16;border-radius:13px;background:linear-gradient(145deg,#111a28,#0a1019)}
+.status-item b{display:block;font-size:13px}
+.status-item span{display:block;margin-top:3px;color:var(--muted);font-size:11px}
+.section{padding:48px 0 10px}
+.section-heading{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:20px}
+.section-heading h2{margin:0;font-size:30px;line-height:1.35}
+.section-heading p{margin:5px 0 0;color:var(--muted);font-size:13px}
+.section-kicker{color:var(--green);font-size:11px;font-weight:800;letter-spacing:.6px}
+.platform-picker{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.platform-card{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;min-height:210px;padding:21px;border:1px solid #ffffff1b;border-radius:18px;background:linear-gradient(145deg,#121e2b,#0a111b)}
+.platform-card:after{content:"";position:absolute;left:-55px;bottom:-95px;width:210px;height:210px;border-radius:50%;background:#76ff031c;filter:blur(38px);pointer-events:none}
+.platform-card.ps5:after{background:#00d2ff25}
+.platform-card>*{position:relative;z-index:1}
+.platform-card-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.platform-index{color:#9ba8bb;font-size:11px}
+.platform-label{padding:5px 9px;border:1px solid #76ff0344;border-radius:99px;color:var(--green);font-size:10px}
+.platform-card h3{margin:14px 0 5px;font-size:24px}
+.platform-card p{max-width:520px;margin:0;color:var(--muted);font-size:13px}
+.platform-card .primary-btn,.platform-card .secondary-btn{align-self:flex-start;margin-top:17px}
+.build-note{display:flex;align-items:flex-start;gap:10px;margin:17px 0 0;padding:13px 15px;border:1px solid #f5bd583b;border-radius:12px;background:#f5bd580c;color:#e9d5ab;font-size:12px}
+.build-note strong{color:#ffdb91}
+.tabs{display:flex;gap:7px;overflow-x:auto;padding:4px 1px 13px;scrollbar-width:thin;scrollbar-color:#31415a transparent}
+.tab{flex:none;min-height:43px;padding:9px 14px;border:1px solid #ffffff19;border-radius:11px;background:#ffffff07;color:var(--muted);font-size:12px;white-space:nowrap;cursor:pointer}
+.tab:hover{border-color:#ffffff42;color:var(--text)}
+.tab[aria-selected="true"]{border-color:#76ff0380;background:#76ff0315;color:var(--green);box-shadow:inset 0 -2px 0 var(--green)}
+.tab-panel{min-height:230px;padding:23px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#111b2a,#0a111b)}
+.tab-panel[hidden]{display:none}
+.tab-panel h3{margin:0 0 8px;font-size:22px}
+.tab-panel p{max-width:900px;margin:0 0 13px;color:var(--muted);font-size:13px}
+.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-top:18px}
+.feature{padding:15px;border:1px solid #ffffff15;border-radius:13px;background:#ffffff06}
+.feature strong{display:block;margin-bottom:4px;font-size:13px}
+.feature span{display:block;color:var(--muted);font-size:11px}
+.info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}
+.info-cell{padding:12px 14px;border:1px solid #ffffff16;border-radius:11px;background:#ffffff06}
+.info-cell small{display:block;color:var(--muted);font-size:10px}
+.info-cell code{display:block;margin-top:5px;color:#d9f5c3;font-size:12px;direction:ltr;text-align:left;overflow-wrap:anywhere}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.step{padding:14px;border:1px solid #ffffff16;border-radius:13px;background:#ffffff06}
+.step b{display:block;color:var(--green);font-size:12px;margin-bottom:5px}
+.step span{color:var(--muted);font-size:11px}
+.inline-links{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}
+.gallery-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.gallery-card{min-width:0}
+.gallery-card h3{margin:10px 0 2px;font-size:14px}
+.gallery-card p{margin:0;color:var(--muted);font-size:11px}
+.gallery-card .shot-frame{transition:transform .2s,border-color .2s}
+.gallery-card:hover .shot-frame{transform:translateY(-3px);border-color:#76ff0360}
+.ps4-empty{display:flex;align-items:center;gap:14px;min-height:155px;padding:20px;border:1px dashed #ffffff2b;border-radius:14px;color:var(--muted);background:#ffffff04}
+.ps4-empty-mark{display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid #76ff0340;border-radius:12px;color:var(--green);font-size:20px}
+.ps4-empty b{display:block;color:var(--text);font-size:13px}
+.ps4-empty span{font-size:11px}
+.legal-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+.legal-item{padding:16px;border:1px solid #ffffff17;border-radius:13px;background:#ffffff06}
+.legal-item b{display:block;font-size:13px;margin-bottom:5px}
+.legal-item p{margin:0;color:var(--muted);font-size:11px}
+.footer{margin-top:50px;padding:25px 0 34px;border-top:1px solid #ffffff16;color:var(--muted);font-size:11px}
+.footer-row{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
+.footer a{color:#a5ff72}
+.footer a:hover{color:var(--cyan)}
+.hidden{display:none!important}
+@media(max-width:930px){
+ .header-bar{gap:12px}
+ .main-nav a{padding:8px 9px;font-size:12px}
+ .hero{grid-template-columns:1fr;gap:25px;padding-top:34px}
+ .hero-copy{max-width:760px}
+ .hero-visual{max-width:900px}
+}
+@media(max-width:760px){
+ .shell{width:min(100% - 24px,1240px)}
+ .header-bar{display:grid;grid-template-columns:1fr auto;gap:8px;border-radius:20px;padding:8px 11px}
+ .brand svg{width:36px}
+ .brand-name{font-size:19px}
+ .main-nav{grid-column:1/-1;grid-row:2;width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-bottom:2px}
+ .main-nav::-webkit-scrollbar{display:none}
+ .main-nav a{min-height:39px}
+ .header-actions{grid-column:2;grid-row:1}
+ .more-menu summary{min-height:38px}
+ .status-row{grid-template-columns:1fr 1fr}
+ .section{padding-top:39px}
+ .section-heading{display:block}
+ .section-heading h2{font-size:25px}
+ .feature-grid{grid-template-columns:1fr 1fr}
+ .steps{grid-template-columns:1fr}
+ .legal-grid{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+ .hero{padding-top:27px}
+ h1{font-size:39px}
+ .hero-copy p{font-size:14px}
+ .brand-mask{width:34%;height:8.8%;left:2%;top:2%;padding-inline:6px;gap:5px}
+ .shot-frame .brand-mask{width:34%;height:8.8%}
+ .frame-caption{font-size:10px;align-items:flex-start;flex-direction:column}
+ .platform-picker{grid-template-columns:1fr}
+ .platform-card{min-height:180px}
+ .feature-grid,.info-grid,.gallery-grid{grid-template-columns:1fr}
+ .tab-panel{padding:17px}
+ .status-item{padding:11px}
+ .status-item b{font-size:12px}
+ .status-item span{font-size:10px}
+ .primary-btn,.secondary-btn,.outline-btn{min-height:44px;padding:9px 13px;font-size:12px}
+ .phone-shot .side-brand-mask{width:30%;left:2%;height:9%;top:13%}
+ .phone-shot .phone-line-mask{left:29%;width:35%}
+}
 </style>
 </head>
 <body>
-<header class="top">
- <div class="wrap nav">
-  <a class="brand" href="#home" aria-label="TEaG3 الرئيسية"><span class="mark">T</span><span>TEa.G3<small>PLAY · DISCOVER · MANAGE</small></span></a>
-  <nav class="links" aria-label="التنقل الرئيسي">
-   <a href="#home" class="active">الرئيسية</a><a href="#platforms">المنصات</a><a href="#ps5">PS5</a><a href="#ps4">PS4</a><a href="#player">مشغل الوسائط</a>
+<header class="site-header">
+ <div class="shell header-bar">
+  <a class="brand" href="#home" aria-label="TEa.G3 — الرئيسية">
+   <svg viewBox="0 0 96 64" aria-hidden="true"><path d="M4 4H47V18H33V60H18V18H4Z" fill="#76FF03"/><path d="M53 4H92V18H68V25H85V39H68V46H92V60H53V46H76V39H60V25H76V18H53Z" fill="#00D2FF"/></svg>
+   <span class="brand-name">TEa.G3<small>PLAY · DISCOVER · MANAGE</small></span>
+  </a>
+  <nav class="main-nav" aria-label="التنقل الرئيسي">
+   <a href="#home" class="active">الرئيسية</a>
+   <a href="#ps5">PS5</a>
+   <a href="#ps4">PS4</a>
+   <a href="#screens">الشاشات</a>
+   <a href="#install">التثبيت</a>
   </nav>
-  <a class="nav-cta" href="#platforms">اختر جهازك <span aria-hidden="true">←</span></a>
+  <div class="header-actions">
+   <details class="more-menu">
+    <summary>المزيد ▾</summary>
+    <div class="more-popover">
+     <a href="#features">المميزات</a>
+     <a href="#legal">الحقوق والمصادر</a>
+     <a href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">مستودع GitHub ↗</a>
+     <a href="https://github.com/TEaG3/TeaG3.ps4/releases" target="_blank" rel="noopener">الإصدارات ↗</a>
+    </div>
+   </details>
+   <a class="primary-btn" href="#platforms">اختر جهازك</a>
+  </div>
  </div>
 </header>
+
 <main>
-<section class="wrap hero anchor" id="home">
- <div>
-  <span class="eyebrow"><i class="dot"></i> بوابة TEaG3 الرسمية · واجهة عربية</span>
-  <h1><span class="gradient">كل ما تحتاجه</span><br>لجهاز PlayStation</h1>
-  <p class="lead">بوابة موحدة لاستعراض برامج TEaG3 للألعاب والتطبيقات المنزلية والتنزيلات، مع صفحات مخصصة لكل من PlayStation 4 وPlayStation 5.</p>
-  <div class="actions"><a class="btn" href="#platforms">استكشف المنصات <span>←</span></a><a class="btn secondary" href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">مستودع المشروع ↗</a></div>
- </div>
- <div class="hero-visual" aria-label="تصميم توضيحي لمنصتي PlayStation">
-  <div class="console">
-   <div class="console-card ps5"><div><span>النسخة المخصصة</span><strong>PlayStation 5</strong></div><div class="console-shape"></div></div>
-   <div class="console-card ps4"><div><span>النسخة المخصصة</span><strong>PlayStation 4</strong></div><div class="console-shape"></div></div>
+<section class="shell hero" id="home">
+ <div class="hero-copy">
+  <span class="eyebrow"><i class="eyebrow-dot"></i> النسخة العربية · TEaG3</span>
+  <h1><span class="title-gradient">متجر وإدارة</span><br>الألعاب والتطبيقات</h1>
+  <p>واجهة TEa.G3 لمنصتي PlayStation 5 وPlayStation 4. تصفّح الأقسام، راجع معلومات المصدر والتوافق، وتابع تفاصيل البناء والتثبيت لكل منصة بصورة مستقلة.</p>
+  <div class="hero-actions">
+   <a class="primary-btn" href="#platforms">اختر منصتك <span aria-hidden="true">←</span></a>
+   <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">المصدر المفتوح ↗</a>
   </div>
-  <div class="visual-foot"><span>واجهة واحدة · إصداران مستقلان</span><span>TEaG3 ©</span></div>
+  <div class="hero-meta">
+   <span class="meta-pill">لا حساب مطلوب</span>
+   <span class="meta-pill">لا إعلانات في المشروع</span>
+   <span class="meta-pill">واجهة عربية RTL</span>
+  </div>
+ </div>
+ <div class="hero-visual">
+  <figure class="hero-frame" aria-label="معاينة مرئية للواجهة الأساسية">
+   <img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-discover.webp" alt="معاينة واجهة تصفح الألعاب، مع هوية TEa.G3 في شريط العلامة" fetchpriority="high">
+   <div class="brand-mask" aria-hidden="true">
+    <svg viewBox="0 0 96 64"><path d="M4 4H47V18H33V60H18V18H4Z" fill="#76FF03"/><path d="M53 4H92V18H68V25H85V39H68V46H92V60H53V46H76V39H60V25H76V18H53Z" fill="#00D2FF"/></svg>
+    <span>TEa.G3<small>ARABIC EDITION</small></span>
+   </div>
+   <figcaption class="frame-caption"><strong>TEa.G3 · واجهة التصفح</strong><span>لقطة مرجعية من واجهة المصدر، مع استبدال العلامة البصرية بهوية TEa.G3.</span></figcaption>
+  </figure>
  </div>
 </section>
-<section class="wrap section anchor" id="platforms">
- <div class="section-head"><div><h2>اختر منصتك</h2><p>لكل جهاز صفحة تعريف وتفاصيل تنزيل وتثبيت خاصة به.</p></div></div>
- <div class="platforms">
-  <article class="platform ps5">
-   <div class="platform-top"><span class="status">اجتاز البناء الآلي · بانتظار اختبار الجهاز</span><span>01 / PS5</span></div>
-   <h3>TEa.G3 للـ PlayStation 5</h3><p>واجهة المتجر وإدارة الألعاب والتطبيقات المنزلية والتنزيلات والمكتبة ومرافق الهاتف.</p>
-   <div class="mini-stats"><span>الألعاب والتصنيفات</span><span>Homebrew</span><span>إدارة التنزيلات</span></div>
-   <a class="btn blue" href="#ps5">استعراض إصدار PS5 ←</a>
+
+<section class="shell status-row" aria-label="ملخص المشروع">
+ <div class="status-item"><b>إصدار PS5 مستقل</b><span>صورة exFAT وملف تحديث منفصل</span></div>
+ <div class="status-item"><b>إصدار PS4 مستقل</b><span>حزمة PKG عبر OpenOrbis</span></div>
+ <div class="status-item"><b>هوية TEa.G3</b><span>شعار أخضر وسماوي وخلفية داكنة</span></div>
+ <div class="status-item"><b>العربية أولاً</b><span>اتجاه RTL وتخطيط متجاوب</span></div>
+</section>
+
+<section class="shell section" id="platforms">
+ <div class="section-heading">
+  <div><span class="section-kicker">اختر منصتك</span><h2>إصداران منفصلان، وهوية واحدة</h2><p>كل حزمة ومعلومات تثبيت وروابط تنزيل مرتبطة بمنصتها فقط.</p></div>
+ </div>
+ <div class="platform-picker">
+  <article class="platform-card ps5">
+   <div class="platform-card-top"><span class="platform-label">بناء PS5 ناجح آلياً</span><span class="platform-index">01 / PLAYSTATION 5</span></div>
+   <div><h3>TEa.G3 · PS5</h3><p>كتالوج الألعاب، التطبيقات المنزلية، التنزيلات، المكتبة ومرافق الهاتف، وفق خصائص مصدر PS5.</p></div>
+   <a class="secondary-btn" href="#ps5">استعراض PS5 ←</a>
   </article>
-  <article class="platform">
-   <div class="platform-top"><span class="status wait">اجتاز البناء الآلي · بانتظار اختبار الجهاز</span><span>02 / PS4</span></div>
-   <h3>TEa.G3 للـ PlayStation 4</h3><p>نسخة مخصصة للجهاز بواجهة عربية وأقسام الألعاب والتطبيقات والملفات والتنزيلات، وفق ما يدعمه بناء PS4.</p>
-   <div class="mini-stats"><span>الألعاب</span><span>التطبيقات المنزلية</span><span>الملفات والتنزيلات</span></div>
-   <a class="btn" href="#ps4">استعراض إصدار PS4 ←</a>
+  <article class="platform-card">
+   <div class="platform-card-top"><span class="platform-label">حزمة PKG اجتازت الفحص الآلي</span><span class="platform-index">02 / PLAYSTATION 4</span></div>
+   <div><h3>TEa.G3 · PS4</h3><p>حزمة مستقلة مبنية عبر OpenOrbis. حالة التثبيت والتشغيل الفعلي ما زالت بانتظار اختبار جهاز PS4.</p></div>
+   <a class="primary-btn" href="#ps4">استعراض PS4 ←</a>
+  </article>
+ </div>
+ <div class="build-note"><span aria-hidden="true">●</span><div><strong>تنبيه حول التوافق:</strong> نجاح GitHub Actions يثبت نجاح البناء والفحوصات الآلية المحددة فقط، ولا يثبت التثبيت أو التشغيل على جهاز حقيقي. راجع حالة كل منصة قبل التنزيل.</div></div>
+</section>
+
+<section class="shell section" id="ps5">
+ <div class="section-heading">
+  <div><span class="section-kicker">01 · PLAYSTATION 5</span><h2>TEa.G3 للـ PS5</h2><p>الأقسام والوظائف الموجودة في مصدر تطبيق PS5.</p></div>
+ </div>
+ <div class="tabs" role="tablist" aria-label="أقسام إصدار PS5" data-tabs="ps5">
+  <button class="tab" type="button" role="tab" id="ps5-tab-overview" aria-controls="ps5-panel-overview" aria-selected="true" data-group="ps5" data-target="ps5-panel-overview">نظرة عامة</button>
+  <button class="tab" type="button" role="tab" id="ps5-tab-games" aria-controls="ps5-panel-games" aria-selected="false" data-group="ps5" data-target="ps5-panel-games" tabindex="-1">الألعاب</button>
+  <button class="tab" type="button" role="tab" id="ps5-tab-homebrew" aria-controls="ps5-panel-homebrew" aria-selected="false" data-group="ps5" data-target="ps5-panel-homebrew" tabindex="-1">Homebrew</button>
+  <button class="tab" type="button" role="tab" id="ps5-tab-downloads" aria-controls="ps5-panel-downloads" aria-selected="false" data-group="ps5" data-target="ps5-panel-downloads" tabindex="-1">التنزيلات</button>
+  <button class="tab" type="button" role="tab" id="ps5-tab-phone" aria-controls="ps5-panel-phone" aria-selected="false" data-group="ps5" data-target="ps5-panel-phone" tabindex="-1">مرافق الهاتف</button>
+  <button class="tab" type="button" role="tab" id="ps5-tab-info" aria-controls="ps5-panel-info" aria-selected="false" data-group="ps5" data-target="ps5-panel-info" tabindex="-1">معلومات</button>
+  <button class="tab" type="button" role="tab" id="ps5-tab-install" aria-controls="ps5-panel-install" aria-selected="false" data-group="ps5" data-target="ps5-panel-install" tabindex="-1">التثبيت</button>
+ </div>
+
+ <div class="tab-panel" id="ps5-panel-overview" role="tabpanel" aria-labelledby="ps5-tab-overview" data-panel-group="ps5">
+  <h3>كل الأقسام الأساسية في مكان واحد</h3>
+  <p>تطبيق لإدارة كتالوج الألعاب والتطبيقات المنزلية، مع البحث والمكتبة وقائمة التنزيلات والإعدادات ومرافق الهاتف. تعرض الصفحة الوظائف المسجلة في مصدر المشروع ولا تحول اجتياز البناء إلى ادعاء اختبار على الجهاز.</p>
+  <div class="feature-grid">
+   <div class="feature"><strong>اكتشاف الألعاب</strong><span>كتالوج وتفاصيل وتصنيفات وروابط ومؤشرات المصدر والتوفر.</span></div>
+   <div class="feature"><strong>التطبيقات المنزلية</strong><span>قسم مستقل للتطبيقات والمحاكيات والأدوات من إصدارات مطوريها.</span></div>
+   <div class="feature"><strong>المكتبة والتنزيلات</strong><span>إدارة قائمة التنزيلات والمحتوى المثبت ومساحة التخزين.</span></div>
+  </div>
+  <div class="build-note"><span>●</span><div><strong>حالة البناء:</strong> نجح بناء PS5 والتحقق الآلي من هوية الحزمة. لم يتم إثبات تشغيلها على جهاز PS5 حقيقي حتى الآن.</div></div>
+ </div>
+ <div class="tab-panel" id="ps5-panel-games" role="tabpanel" aria-labelledby="ps5-tab-games" data-panel-group="ps5" hidden>
+  <h3>الألعاب والكتالوج</h3>
+  <p>واجهة لتصفح الكتالوج المدمج وإضافة مصادر كتالوج يحددها المستخدم، مع عرض بيانات اللعبة ومصدر التنزيل ونوع الملف ومعلومات التوافق والتوفر قبل البدء.</p>
+  <div class="feature-grid">
+   <div class="feature"><strong>التصفح والبحث</strong><span>استكشاف المحتوى والأنواع والأقسام والبحث بلوحة الجهاز.</span></div>
+   <div class="feature"><strong>معلومات المصدر</strong><span>عرض نوع المصدر ومؤشرات عمل الرابط وتوافقه وفق البيانات المتاحة.</span></div>
+   <div class="feature"><strong>المصادر المخصصة</strong><span>إضافة موجزات وروابط مرايا يحددها المستخدم من الإعدادات.</span></div>
+  </div>
+ </div>
+ <div class="tab-panel" id="ps5-panel-homebrew" role="tabpanel" aria-labelledby="ps5-tab-homebrew" data-panel-group="ps5" hidden>
+  <h3>قسم التطبيقات المنزلية</h3>
+  <p>قائمة مستقلة للتطبيقات المفتوحة المصدر والمحاكيات والأدوات والحمولات. بيانات التطبيقات تشير إلى مطوريها وإصداراتهم الأصلية، ويُحدّث مصدر القائمة دورياً.</p>
+  <div class="feature-grid">
+   <div class="feature"><strong>فئات التطبيقات</strong><span>محاكيات وألعاب ومنافذ وتطبيقات وسائط وأدوات نظام.</span></div>
+   <div class="feature"><strong>مصدر المطور</strong><span>الانتقال إلى إصدارات GitHub الخاصة بمطوري التطبيقات.</span></div>
+   <div class="feature"><strong>إدارة التطبيقات</strong><span>متابعة التحديثات المتاحة والحفاظ على بيانات التطبيق عند التحديث وفق المصدر.</span></div>
+  </div>
+ </div>
+ <div class="tab-panel" id="ps5-panel-downloads" role="tabpanel" aria-labelledby="ps5-tab-downloads" data-panel-group="ps5" hidden>
+  <h3>مدير التنزيلات</h3>
+  <p>يعرض المصدر قائمة انتظار للتنزيلات، مع الإيقاف والاستئناف والتنزيل متعدد الأجزاء وإعادة المحاولة وفك الأرشيفات المدعومة. بعض وظائف استكمال التنزيل أو التثبيت تعتمد على بيئة الجهاز ومصدر الرابط.</p>
+  <div class="feature-grid">
+   <div class="feature"><strong>قائمة انتظار</strong><span>عرض التنزيلات الجارية والمكتملة والتحكم بها.</span></div>
+   <div class="feature"><strong>التقاط الروابط</strong><span>استلام بعض روابط الملفات من متصفح الجهاز عند دعم المصدر.</span></div>
+   <div class="feature"><strong>خدمات اختيارية</strong><span>دعم TorBox وAllDebrid اختيارياً، عند إعداد مفاتيح المستخدم.</span></div>
+  </div>
+ </div>
+ <div class="tab-panel" id="ps5-panel-phone" role="tabpanel" aria-labelledby="ps5-tab-phone" data-panel-group="ps5" hidden>
+  <h3>مرافق الهاتف</h3>
+  <p>لوحة ويب محلية لعرض التنزيلات والمكتبة وبعض أدوات الإدارة والتحكم من متصفح الهاتف. يجب تفعيل الميزة على الجهاز واختيار رمز PIN قبل ربط الهاتف على الشبكة المحلية.</p>
+  <div class="build-note"><span>●</span><div><strong>الخصوصية:</strong> رمز الربط وعنوان الشبكة يظهران عند تشغيل المرافق على جهازك فقط. لا نعرض في الموقع رمز QR أو عنوان IP أو PIN ثابتاً.</div></div>
+ </div>
+ <div class="tab-panel" id="ps5-panel-info" role="tabpanel" aria-labelledby="ps5-tab-info" data-panel-group="ps5" hidden>
+  <h3>هوية إصدار PS5</h3>
+  <p>معرّفات المشروع المختارة لهذا البناء. هذه معرّفات تطويرية للمشروع وليست تخصيصات رسمية من Sony.</p>
+  <div class="info-grid">
+   <div class="info-cell"><small>اسم التطبيق</small><code>TEa.G3</code></div>
+   <div class="info-cell"><small>Title ID</small><code>PPSA99473</code></div>
+   <div class="info-cell"><small>Content ID</small><code>UP9000-PPSA99473_00-TEAG3APP00000001</code></div>
+   <div class="info-cell"><small>صيغة البناء</small><code>TEa.G3-PS5.exfat</code></div>
+  </div>
+  <div class="inline-links"><a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">مستودع TEa.G3 ↗</a><a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/blob/main/NOTICE" target="_blank" rel="noopener">إشعارات الحقوق ↗</a></div>
+ </div>
+ <div class="tab-panel" id="ps5-panel-install" role="tabpanel" aria-labelledby="ps5-tab-install" data-panel-group="ps5" hidden>
+  <h3>تنزيل وتثبيت PS5</h3>
+  <p>يتطلب مسار التثبيت بيئة PS5 متوافقة مع Homebrew وShadowMount+ ووسيلة تحميل ELF. راجع الدليل العربي قبل استخدام الحزمة.</p>
+  <div class="steps">
+   <div class="step"><b>1 · احصل على الحزمة</b><span>نزّل صورة TEa.G3-PS5.exfat وملف update.zip من إصدار PS5 المطابق.</span></div>
+   <div class="step"><b>2 · انقل الملف</b><span>ضع الصورة داخل مجلد homebrew على وحدة exFAT أو في المسار الذي يحدده الدليل.</span></div>
+   <div class="step"><b>3 · تحقق من الجهاز</b><span>اتبع خطوات ShadowMount+ ثم تحقق من ظهور TEa.G3 على الشاشة الرئيسية.</span></div>
+  </div>
+  <div class="inline-links">
+   <a class="primary-btn disabled" id="ps5-download" aria-disabled="true" title="يُفتح عند نشر إصدار PS5 مطابق">تنزيل TEa.G3 PS5 · بانتظار الإصدار</a>
+   <a class="outline-btn disabled" id="ps5-update-download" aria-disabled="true" title="يُفتح عند توفر ملف تحديث في إصدار منشور">ملف تحديث PS5 · غير متاح</a>
+   <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/blob/main/INSTALLATION-GUIDE.ar.md" target="_blank" rel="noopener">دليل التثبيت العربي ↗</a>
+   <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/actions/workflows/build.yml" target="_blank" rel="noopener">بناء PS5 ↗</a>
+  </div>
+  <div class="build-note" id="ps5-release-status"><span>●</span><div>يتم التحقق من صفحة الإصدارات العامة. يبقى التنزيل مغلقاً ما لم يوجد إصدار منشور يحتوي ملف PS5 الصحيح.</div></div>
+ </div>
+</section>
+
+<section class="shell section" id="features">
+ <div class="section-heading">
+  <div><span class="section-kicker">داخل واجهة PS5</span><h2>معاينات الأقسام</h2><p>صور مرجعية لواجهة المصدر، مع استبدال العلامة الأصلية الظاهرة فيها بعلامة TEa.G3 في عرض الموقع.</p></div>
+ </div>
+ <div class="gallery-grid">
+  <article class="gallery-card">
+   <div class="shot-frame">
+    <img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-homebrew.webp" alt="معاينة قسم التطبيقات المنزلية بهوية TEa.G3" loading="lazy">
+    <div class="brand-mask" aria-hidden="true"><svg viewBox="0 0 96 64"><path d="M4 4H47V18H33V60H18V18H4Z" fill="#76FF03"/><path d="M53 4H92V18H68V25H85V39H68V46H92V60H53V46H76V39H60V25H76V18H53Z" fill="#00D2FF"/></svg><span>TEa.G3<small>ARABIC EDITION</small></span></div>
+   </div>
+   <h3>التطبيقات المنزلية</h3><p>معاينة للتصنيفات والبحث وقوائم التطبيقات.</p>
+  </article>
+  <article class="gallery-card">
+   <div class="shot-frame">
+    <img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-homebrew-lists.webp" alt="معاينة قوائم التطبيقات المنزلية بهوية TEa.G3" loading="lazy">
+    <div class="brand-mask" aria-hidden="true"><svg viewBox="0 0 96 64"><path d="M4 4H47V18H33V60H18V18H4Z" fill="#76FF03"/><path d="M53 4H92V18H68V25H85V39H68V46H92V60H53V46H76V39H60V25H76V18H53Z" fill="#00D2FF"/></svg><span>TEa.G3<small>ARABIC EDITION</small></span></div>
+   </div>
+   <h3>القوائم والتصنيفات</h3><p>معاينة لعرض التطبيقات الشائعة والإصدارات الجديدة.</p>
+  </article>
+  <article class="gallery-card">
+   <div class="shot-frame phone-shot">
+    <img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-companion.webp" alt="معاينة إعدادات مرافق الهاتف، مع إخفاء العلامة الأصلية ورمز الربط التجريبي" loading="lazy">
+    <div class="brand-mask" aria-hidden="true"><svg viewBox="0 0 96 64"><path d="M4 4H47V18H33V60H18V18H4Z" fill="#76FF03"/><path d="M53 4H92V18H68V25H85V39H68V46H92V60H53V46H76V39H60V25H76V18H53Z" fill="#00D2FF"/></svg><span>TEa.G3<small>ARABIC EDITION</small></span></div>
+    <div class="side-brand-mask" aria-hidden="true"><svg viewBox="0 0 96 64"><path d="M4 4H47V18H33V60H18V18H4Z" fill="#76FF03"/><path d="M53 4H92V18H68V25H85V39H68V46H92V60H53V46H76V39H60V25H76V18H53Z" fill="#00D2FF"/></svg><span>TEa.G3<small>إعدادات الاتصال</small></span></div>
+    <div class="phone-qr-mask" aria-hidden="true">TEa.G3</div>
+    <div class="phone-ip-mask" aria-hidden="true"></div>
+    <div class="phone-pin-mask" aria-hidden="true"></div>
+    <div class="phone-line-mask" aria-hidden="true">إعداد الاتصال المحلي · تظهر بيانات الربط على جهازك فقط</div>
+   </div>
+   <h3>مرافق الهاتف</h3><p>تم تغطية العلامة القديمة وبيانات QR وIP وPIN النموذجية داخل صورة المعاينة.</p>
   </article>
  </div>
 </section>
-<section class="wrap section anchor" id="ps5">
- <div class="section-head"><div><h2>TEa.G3 · إصدار PlayStation 5</h2><p>تفاصيل الوظائف الموجودة في مصدر التطبيق الحالي.</p></div><span class="status">قاعدة التطبيق في المستودع</span></div>
- <div class="tabs" role="tablist" aria-label="أقسام إصدار PS5">
-  <button class="tab" role="tab" aria-selected="true" data-group="ps5" data-target="ps5-overview">نظرة عامة</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps5" data-target="ps5-games">الألعاب</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps5" data-target="ps5-homebrew">التطبيقات المنزلية</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps5" data-target="ps5-phone">مرافق الهاتف</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps5" data-target="ps5-info">معلومات</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps5" data-target="ps5-install">التثبيت</button>
+
+<section class="shell section" id="ps4">
+ <div class="section-heading">
+  <div><span class="section-kicker">02 · PLAYSTATION 4</span><h2>TEa.G3 للـ PS4</h2><p>صفحة مستقلة للنسخة المبنية بصيغة PKG.</p></div>
  </div>
- <div class="tab-panel" id="ps5-overview" data-panel="ps5">
-  <h3>متجر وإدارة محتوى في واجهة واحدة</h3><p>المصدر الحالي يتضمن تصفح كتالوج الألعاب، تطبيقات Homebrew، قائمة التنزيلات، المكتبة، البحث، الإعدادات ومرافق الهاتف. الموقع يعرض الوظائف الموجودة في المصدر ولا يدّعي أن كل ميزة اختُبرت على جهاز فعلي.</p>
-  <div class="feature-grid"><div class="feature"><b>واجهة تصفح</b><span>اكتشاف المحتوى والتصنيفات والبحث.</span></div><div class="feature"><b>مدير التنزيلات</b><span>قائمة انتظار وإيقاف واستئناف ومتابعة التنزيل.</span></div><div class="feature"><b>المكتبة</b><span>عرض المحتوى المثبت وإدارة مساحة التخزين.</span></div></div>
-  <div class="notice">حالة البناء: اكتمل بناء PS5 آلياً، واجتازت الحزمة فحص هوية التطبيق والملفات التنفيذية. لم تُنشر الحزمة في إصدار عام ولم تُختبر على جهاز حقيقي بعد.</div>
+ <div class="tabs" role="tablist" aria-label="أقسام إصدار PS4" data-tabs="ps4">
+  <button class="tab" type="button" role="tab" id="ps4-tab-overview" aria-controls="ps4-panel-overview" aria-selected="true" data-group="ps4" data-target="ps4-panel-overview">نظرة عامة</button>
+  <button class="tab" type="button" role="tab" id="ps4-tab-screens" aria-controls="ps4-panel-screens" aria-selected="false" data-group="ps4" data-target="ps4-panel-screens" tabindex="-1">الشاشات</button>
+  <button class="tab" type="button" role="tab" id="ps4-tab-speed" aria-controls="ps4-panel-speed" aria-selected="false" data-group="ps4" data-target="ps4-panel-speed" tabindex="-1">الأداء</button>
+  <button class="tab" type="button" role="tab" id="ps4-tab-special" aria-controls="ps4-panel-special" aria-selected="false" data-group="ps4" data-target="ps4-panel-special" tabindex="-1">ما يميز الإصدار</button>
+  <button class="tab" type="button" role="tab" id="ps4-tab-install" aria-controls="ps4-panel-install" aria-selected="false" data-group="ps4" data-target="ps4-panel-install" tabindex="-1">التثبيت</button>
  </div>
- <div class="tab-panel hidden" id="ps5-games" data-panel="ps5"><h3>الألعاب</h3><p>تصفح الكتالوج، عرض الأغلفة والتصنيفات والتفاصيل ومصادر التنزيل. تظهر معلومات المصدر والتوافق قبل بدء التنزيل وفق البيانات التي يوفرها الكتالوج.</p><div class="feature-grid"><div class="feature"><b>اكتشاف وتصنيف</b><span>أقسام المحتوى والأنواع والترتيب.</span></div><div class="feature"><b>تفاصيل اللعبة</b><span>المعلومات والروابط ومؤشرات التوفر.</span></div><div class="feature"><b>إدارة التحميل</b><span>متابعة حالة التحميل والتحقق من المساحة.</span></div></div></div>
- <div class="tab-panel hidden" id="ps5-homebrew" data-panel="ps5"><h3>التطبيقات المنزلية</h3><p>قسم مستقل للتطبيقات المفتوحة المصدر والمحاكيات والأدوات، مع بيانات المطور وإصدارات GitHub وتحديثات التطبيقات بحسب المصدر.</p><div class="feature-grid"><div class="feature"><b>بحث وتصفية</b><span>العثور على التطبيقات حسب النوع.</span></div><div class="feature"><b>مصدر المطور</b><span>الربط بإصدارات المطور الأصلية.</span></div><div class="feature"><b>تحديثات</b><span>متابعة الإصدارات والتحديثات المتاحة.</span></div></div></div>
- <div class="tab-panel hidden" id="ps5-phone" data-panel="ps5"><h3>مرافق الهاتف</h3><p>واجهة متصفح على الهاتف لعرض حالة التنزيلات والمكتبة وبعض أدوات التحكم، عند تفعيل الميزة من إعدادات البرنامج وربط الهاتف بالشبكة المحلية.</p><div class="notice">تفعيل مرافق الهاتف يتطلب إعداد PIN على الجهاز. لا نعرض اتصالاً تجريبياً أو رمز QR غير مرتبط بجهاز فعلي.</div></div>
- <div class="tab-panel hidden" id="ps5-info" data-panel="ps5"><h3>معلومات البرنامج</h3><p>هوية TEa.G3 المعتمدة لهذا البناء: الاسم TEa.G3، ومعرّف PS5 هو PPSA99473، ومعرّف المحتوى UP9000-PPSA99473_00-TEAG3APP00000001. يحتفظ المشروع بإشعارات الحقوق ونسب الفضل إلى مشروع Jobee'sLair الأصلي ومطوريه.</p><div class="actions"><a class="btn secondary" href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">المصدر والتغييرات ↗</a><a class="btn secondary" href="https://github.com/TEaG3/TeaG3.ps4/blob/main/NOTICE" target="_blank" rel="noopener">إشعارات الحقوق ↗</a></div></div>
- <div class="tab-panel hidden" id="ps5-install" data-panel="ps5"><h3>التنزيل والتثبيت</h3><p>متطلبات المصدر الحالي تشمل جهاز PS5 متوافقاً وShadowMount+ ووسيلة تحميل ELF. اتبع دليل المشروع قبل التثبيت.</p><div class="actions"><a class="btn disabled" id="ps5-download" aria-disabled="true" title="لا توجد حزمة منشورة بعد">تنزيل TEa.G3 PS5 · بانتظار الإصدار</a><a class="btn secondary" href="https://github.com/TEaG3/TeaG3.ps4/blob/main/INSTALLATION-GUIDE.ar.md" target="_blank" rel="noopener">دليل التثبيت ↗</a><a class="btn secondary" href="https://github.com/TEaG3/TeaG3.ps4/releases" target="_blank" rel="noopener">صفحة الإصدارات ↗</a></div><div class="notice" id="ps5-release-status">لا توجد حزمة PS5 منشورة ومتحقق منها بعد؛ سيُفتح التنزيل بعد نشر إصدار PS5 العام وإرفاق الحزمة الصحيحة. اجتاز البناء الحالي الفحص الآلي، لكنه لم يُختبر على جهاز حقيقي.</div></div>
- <div class="shot">
-  <img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-discover.webp" alt="واجهة اكتشاف الألعاب في إصدار PS5" loading="lazy">
-  <img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-homebrew.webp" alt="واجهة التطبيقات المنزلية في إصدار PS5" loading="lazy">
+ <div class="tab-panel" id="ps4-panel-overview" role="tabpanel" aria-labelledby="ps4-tab-overview" data-panel-group="ps4">
+  <h3>حزمة PS4 مستقلة</h3>
+  <p>أُنتجت حزمة TEa.G3-PS4.pkg عبر مسار بناء OpenOrbis مستقل، واجتازت فحوصات بيانات SFO وهوية الحزمة ووجود الملف التنفيذي. لم يتم حتى الآن تأكيد تثبيتها وتشغيلها على جهاز PS4 فعلي.</p>
+  <div class="feature-grid">
+   <div class="feature"><strong>حزمة PKG</strong><span>مخرج مستقل لمنصة PS4، وليس ملف PS5.</span></div>
+   <div class="feature"><strong>هوية مستقلة</strong><span>Title ID ومعرّف محتوى منفصلان عن نسخة PS5.</span></div>
+   <div class="feature"><strong>اختبار الجهاز</strong><span>ما زال مطلوباً قبل تأكيد التشغيل والتوافق الفعلي.</span></div>
+  </div>
+  <div class="build-note"><span>●</span><div><strong>حالة البناء:</strong> نجح البناء الآلي وفحص بيانات PKG. نجاح البناء وحده لا يثبت التثبيت والتشغيل على جهاز حقيقي.</div></div>
  </div>
-</section>
-<section class="wrap section anchor" id="ps4">
- <div class="section-head"><div><h2>TEa.G3 · إصدار PlayStation 4</h2><p>صفحة مخصصة للنسخة العربية المستهدفة من PS4.</p></div><span class="status wait">اجتاز البناء الآلي · بانتظار اختبار الجهاز</span></div>
- <div class="tabs" role="tablist" aria-label="أقسام إصدار PS4">
-  <button class="tab" role="tab" aria-selected="true" data-group="ps4" data-target="ps4-overview">نظرة عامة</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps4" data-target="ps4-games">الألعاب</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps4" data-target="ps4-homebrew">التطبيقات المنزلية</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps4" data-target="ps4-screens">الشاشات</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps4" data-target="ps4-speed">الأداء</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps4" data-target="ps4-only">ما يميز الإصدار</button>
-  <button class="tab" role="tab" aria-selected="false" data-group="ps4" data-target="ps4-install">التنزيل والتثبيت</button>
+ <div class="tab-panel" id="ps4-panel-screens" role="tabpanel" aria-labelledby="ps4-tab-screens" data-panel-group="ps4" hidden>
+  <h3>صور واجهة PS4</h3>
+  <div class="ps4-empty"><span class="ps4-empty-mark">◫</span><div><b>لا توجد لقطات PS4 موثقة في المستودع حالياً</b><span>لن نستبدلها بصور PS5 أو بصور إصدار المصدر الأصلي على أنها صور لنسخة TEa.G3 على PS4. ستظهر هنا بعد توفير صور فعلية من البناء وتشغيله.</span></div></div>
  </div>
- <div class="tab-panel" id="ps4-overview" data-panel="ps4"><h3>واجهة عربية مستقلة لجهاز PS4</h3><p>اكتمل بناء حزمة PS4 بصيغة PKG واجتازت فحص بيانات الهوية والملف التنفيذي آلياً. هوية الإصدار: TEAG30001 ومعرّف المحتوى IV0000-TEAG30001_00-TEAG3APP00000001. لم تُنشر الحزمة في إصدار عام ولم تُختبر على جهاز PS4 حقيقي بعد.</p><div class="feature-grid"><div class="feature"><b>واجهة عربية</b><span>تعريب القوائم والرسائل واتجاه RTL ضمن المصدر المشترك.</span></div><div class="feature"><b>الألعاب</b><span>صفحة عرض للكتالوج ومعلومات الألعاب.</span></div><div class="feature"><b>التطبيقات</b><span>قسم مخصص للتطبيقات المنزلية المتوافقة.</span></div></div><div class="notice">تم إنتاج ملف PKG والتحقق آلياً من بياناته؛ يبقى اختبار التثبيت والتشغيل على جهاز PS4 فعلي قبل اعتماد التوافق النهائي.</div></div>
- <div class="tab-panel hidden" id="ps4-games" data-panel="ps4"><h3>قسم الألعاب</h3><p>سيعرض الألعاب المدعومة ومعلوماتها ومصادرها القانونية وروابطها، مع توضيح متطلبات التوافق. لا تُستضاف ملفات الألعاب على خوادم TEaG3.</p></div>
- <div class="tab-panel hidden" id="ps4-homebrew" data-panel="ps4"><h3>التطبيقات المنزلية</h3><p>قائمة مستقلة للتطبيقات والأدوات التي يتم التحقق من توافقها مع PS4، مع صفحة تفاصيل لكل تطبيق ومصدر المطور وإصداره.</p></div>
- <div class="tab-panel hidden" id="ps4-screens" data-panel="ps4"><h3>صور واجهة PS4</h3><p>لم نعثر في المستودع الحالي على لقطات شاشة أصلية لنسخة PS4. سنضيف صوراً فعلية بعد نجاح البناء وتشغيل النسخة على الجهاز، ولن نستخدم صور PS5 على أنها صور PS4.</p><div class="notice">الصور: بانتظار أول اختبار مرئي لإصدار PS4.</div></div>
- <div class="tab-panel hidden" id="ps4-speed" data-panel="ps4"><h3>الأداء وقياسات التشغيل</h3><p>يهيئ مسار البناء شاشة PS4 بدقة 1920×1080 ويستخدم إعدادات حركة أخف للمنصة. لا توجد حالياً قياسات أداء موثقة من جهاز PS4 فعلي في هذا المستودع.</p><div class="notice">لن نعرض أرقام سرعة أو FPS قبل جمعها من اختبار قابل للتكرار على الجهاز.</div></div>
- <div class="tab-panel hidden" id="ps4-only" data-panel="ps4"><h3>ما يميز إصدار PS4</h3><p>يحتوي المصدر على مسار بناء مستقل عبر OpenOrbis، مع دعم عميل الشبكة الخاص بالمنصة وإخراج حزمة Fake PKG. سيجري التحقق من وظائف التنزيل والتثبيت والواجهة على الجهاز قبل اعتمادها كميزات متاحة.</p><div class="feature-grid"><div class="feature"><b>بناء مستقل</b><span>أداة build_ps4.py وإعدادات منصة منفصلة.</span></div><div class="feature"><b>واجهة 1080p</b><span>إعداد سطح العرض 1920×1080.</span></div><div class="feature"><b>اختبار فعلي مطلوب</b><span>النجاح في البناء لا يثبت وحده التشغيل على جهاز حقيقي.</span></div></div></div>
- <div class="tab-panel hidden" id="ps4-install" data-panel="ps4"><h3>التنزيل والتثبيت</h3><p>اكتمل بناء PKG الخاص بـPS4 واجتاز فحص بيانات الحزمة آلياً. لم يُنشر إصدار عام ولم يُختبر التثبيت على جهاز حقيقي بعد.</p><div class="actions"><a class="btn disabled" id="ps4-download" aria-disabled="true" title="لم يتم نشر حزمة PKG بعد">تنزيل TEa.G3 PS4 · بانتظار الإصدار</a><a class="btn secondary" href="https://github.com/TEaG3/TeaG3.ps4/tree/main/ps5-react/tools" target="_blank" rel="noopener">مصدر أداة بناء PS4 ↗</a><a class="btn secondary" href="https://github.com/TEaG3/TeaG3.ps4/actions" target="_blank" rel="noopener">سجلات البناء ↗</a></div><div class="notice" id="ps4-release-status">حزمة PS4 اجتازت البناء وفحص البيانات آلياً؛ لا يوجد إصدار عام منشور أو اختبار على جهاز حقيقي بعد.</div></div>
-</section>
-<section class="wrap section anchor" id="player">
- <div class="player">
-  <div><span class="eyebrow">مشروع الوسائط</span><h2>TEaG3 Player</h2><p>قسم مستقل لمشغل الوسائط بهوية TEaG3، مستوحى من تجربة JoPlay في عرض الأفلام والمسلسلات والقنوات من إضافات يختارها المستخدم، مع دعم الواجهة العربية والترجمة. سيُعلن عن ميزاته وروابط تنزيله بعد توفر مصدره وبنائه واختباره.</p><div class="notice">هذا القسم تعريفي ضمن خارطة المشروع؛ لا توجد حزمة مشغل منشورة في المستودع الحالي.</div></div>
-  <div class="player-mark" aria-hidden="true">▶</div>
+ <div class="tab-panel" id="ps4-panel-speed" role="tabpanel" aria-labelledby="ps4-tab-speed" data-panel-group="ps4" hidden>
+  <h3>الأداء وقياسات التشغيل</h3>
+  <p>لم تُضف نتائج FPS أو أزمنة تنزيل أو قياسات ذاكرة إلى صفحة PS4؛ لم يتوفر بعد سجل اختبار قابل للتكرار على جهاز فعلي.</p>
+  <div class="build-note"><span>●</span><div><strong>لن نعرض أرقاماً تخمينية.</strong> تُضاف قياسات الأداء بعد اختبار النسخة على الجهاز وتوثيق ظروف القياس.</div></div>
  </div>
-</section>
-<section class="wrap section" id="screens">
- <div class="section-head"><div><h2>من داخل البرنامج</h2><p>لقطات أصلية متوفرة في المستودع الحالي لواجهة PS5.</p></div></div>
- <div class="screens">
-  <article class="screen"><img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-discover.webp" alt="اكتشاف المحتوى" loading="lazy"><div><b>اكتشاف المحتوى</b><small>الصفحة الرئيسية وكتالوج الألعاب</small></div></article>
-  <article class="screen"><img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-homebrew-lists.webp" alt="قوائم التطبيقات المنزلية" loading="lazy"><div><b>التطبيقات المنزلية</b><small>قوائم التطبيقات والإصدارات</small></div></article>
-  <article class="screen"><img src="https://raw.githubusercontent.com/TEaG3/TeaG3.ps4/main/.github/readme/ps5-companion.webp" alt="مرافق الهاتف" loading="lazy"><div><b>مرافق الهاتف</b><small>إعداد الاتصال ورمز الربط</small></div></article>
+ <div class="tab-panel" id="ps4-panel-special" role="tabpanel" aria-labelledby="ps4-tab-special" data-panel-group="ps4" hidden>
+  <h3>ما يميز إصدار PS4</h3>
+  <p>لنسخة PS4 مسار بناء وأدوات تعبئة وفحص منفصلة عن PS5. يجري استخدام OpenOrbis لإنتاج ملف PKG والتحقق من بيانات الحزمة.</p>
+  <div class="feature-grid">
+   <div class="feature"><strong>بناء OpenOrbis</strong><span>مسار مستقل في build-ps4.yml.</span></div>
+   <div class="feature"><strong>تحقق SFO</strong><span>فحص الاسم ومعرّفات الحزمة ووجود eboot.bin.</span></div>
+   <div class="feature"><strong>تحديث منفصل</strong><span>تحديث PS4 بحزمة PKG مطابقة يدوياً، وليس update.zip الخاص بـPS5.</span></div>
+  </div>
+ </div>
+ <div class="tab-panel" id="ps4-panel-install" role="tabpanel" aria-labelledby="ps4-tab-install" data-panel-group="ps4" hidden>
+  <h3>تنزيل وتثبيت PS4</h3>
+  <p>يُستخدم ملف TEa.G3-PS4.pkg على جهاز متوافق مع تثبيت حزم Homebrew. لا تستخدم حزمة PS5 على PS4 أو العكس، واحتفظ بنسخة احتياطية قبل استبدال أي تثبيت.</p>
+  <div class="steps">
+   <div class="step"><b>1 · احصل على الحزمة</b><span>نزّل Artifact TEa.G3-PS4 من تشغيل بناء PS4 الناجح أو إصدار عام عند توفره.</span></div>
+   <div class="step"><b>2 · انقل ملف PKG</b><span>انقل الحزمة إلى جهاز PS4 وفق آلية التثبيت المتاحة في بيئتك.</span></div>
+   <div class="step"><b>3 · تحقق من التشغيل</b><span>بعد التثبيت، تحقق من ظهور TEa.G3 واختبر الوظائف على الجهاز.</span></div>
+  </div>
+  <div class="inline-links">
+   <a class="primary-btn disabled" id="ps4-download" aria-disabled="true" title="يُفتح عند نشر إصدار PS4 مطابق">تنزيل TEa.G3 PS4 · بانتظار الإصدار</a>
+   <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/blob/main/INSTALLATION-GUIDE.ar.md" target="_blank" rel="noopener">دليل التثبيت العربي ↗</a>
+   <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/actions/workflows/build-ps4.yml" target="_blank" rel="noopener">بناء PS4 ↗</a>
+  </div>
+  <div class="build-note" id="ps4-release-status"><span>●</span><div>يتم التحقق من صفحة الإصدارات العامة. يبقى التنزيل مغلقاً ما لم يوجد إصدار منشور يحتوي ملف PKG الصحيح.</div></div>
  </div>
 </section>
-<section class="wrap section" id="legal">
- <div class="section-head"><div><h2>الشفافية ومصادر المحتوى</h2><p>نوضح مصدر الملفات ومتطلبات كل إصدار قبل التنزيل.</p></div></div>
- <div class="feature-grid">
-  <div class="feature"><b>مصادر واضحة</b><span>التطبيقات المنزلية ترتبط بمصادر المطورين وإصداراتهم.</span></div>
-  <div class="feature"><b>لا استضافة للألعاب</b><span>لا يستضيف المشروع ملفات ألعاب محمية بحقوق النشر؛ استخدم نسخك التي تملك حق الوصول إليها.</span></div>
-  <div class="feature"><b>التوافق أولاً</b><span>لن نعلن دعم جهاز أو إصدار نظام أو حزمة قبل التحقق من ذلك.</span></div>
+
+<section class="shell section" id="install">
+ <div class="section-heading">
+  <div><span class="section-kicker">التثبيت والإصدارات</span><h2>اختر حزمة منصتك فقط</h2><p>روابط التنزيل لا تُفتح إلا عند وجود إصدار عام يحتوي الملف المطابق.</p></div>
  </div>
+ <div class="platform-picker">
+  <article class="platform-card ps5">
+   <div class="platform-card-top"><span class="platform-label">PS5 · EXFAT</span><span class="platform-index">PPSA99473</span></div>
+   <div><h3>حزمة PlayStation 5</h3><p>صورة TEa.G3-PS5.exfat، مع update.zip عند توفره ضمن الإصدار.</p></div>
+   <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/releases" target="_blank" rel="noopener">عرض إصدارات PS5 ↗</a>
+  </article>
+  <article class="platform-card">
+   <div class="platform-card-top"><span class="platform-label">PS4 · PKG</span><span class="platform-index">TEAG30001</span></div>
+   <div><h3>حزمة PlayStation 4</h3><p>ملف TEa.G3-PS4.pkg المستقل، بعد توفر إصدار PS4 عام مطابق.</p></div>
+   <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/releases" target="_blank" rel="noopener">عرض إصدارات PS4 ↗</a>
+  </article>
+ </div>
+ <div class="inline-links">
+  <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/blob/main/INSTALLATION-GUIDE.ar.md" target="_blank" rel="noopener">دليل التثبيت العربي الكامل ↗</a>
+  <a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/actions" target="_blank" rel="noopener">نتائج GitHub Actions ↗</a>
+ </div>
+</section>
+
+<section class="shell section" id="legal">
+ <div class="section-heading">
+  <div><span class="section-kicker">المشروع وحقوقه</span><h2>هوية مستقلة مع حفظ نسب الفضل</h2><p>العلامة البصرية والموقع باسم TEa.G3، مع احترام تراخيص المصدر والمكونات المعاد استخدامها.</p></div>
+ </div>
+ <div class="legal-grid">
+  <div class="legal-item"><b>هوية TEa.G3</b><p>الشعار والألوان والواجهة العربية مخصصة لمشروع TEaG3، ولا تستخدم شعار JL أو الاسم الأصلي كعلامة للموقع.</p></div>
+  <div class="legal-item"><b>المصدر المفتوح</b><p>يعتمد التطبيق على مصدر Jobee'sLair الأصلي للمطور JVK3R؛ تبقى إشعارات الحقوق والترخيص ونسب الفضل محفوظة.</p></div>
+  <div class="legal-item"><b>شفافية التنزيل</b><p>لا يستضيف المشروع ملفات ألعاب محمية. استخدم المحتوى الذي تملكه أو تملك الإذن القانوني بالوصول إليه.</p></div>
+ </div>
+ <div class="inline-links"><a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">مستودع TEa.G3 ↗</a><a class="outline-btn" href="https://github.com/JVK3R/JobeesLair" target="_blank" rel="noopener">المصدر الأصلي ونسب الفضل ↗</a><a class="outline-btn" href="https://github.com/TEaG3/TeaG3.ps4/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 ↗</a></div>
 </section>
 </main>
-<footer class="footer"><div class="wrap footer-row"><span>© TEa.G3 — مشروع مستقل بواجهة عربية.</span><span><a href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/TEaG3/TeaG3.ps4/releases" target="_blank" rel="noopener">الإصدارات</a></span></div><div class="wrap" style="margin-top:10px">يُحافظ على إشعارات التراخيص ونسب الفضل للمكونات والمشاريع الأصلية وفق تراخيصها.</div></footer>
+
+<footer class="footer">
+ <div class="shell footer-row"><span>© TEa.G3 — واجهة عربية مستقلة لمنصتي PS4 وPS5.</span><span><a href="https://github.com/TEaG3/TeaG3.ps4" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/TEaG3/TeaG3.ps4/releases" target="_blank" rel="noopener">الإصدارات</a> · <a href="#home">العودة للأعلى ↑</a></span></div>
+</footer>
+
 <script>
 (function(){
- const buttons=[...document.querySelectorAll('[data-group][data-target]')];
- buttons.forEach(function(btn){btn.addEventListener('click',function(){
-  const group=btn.dataset.group;
-  buttons.filter(function(b){return b.dataset.group===group}).forEach(function(b){b.setAttribute('aria-selected',String(b===btn))});
-  document.querySelectorAll('[data-panel="'+group+'"]').forEach(function(panel){panel.classList.toggle('hidden',panel.id!==btn.dataset.target)});
- })});
- const navLinks=[...document.querySelectorAll('.links a')];
- navLinks.forEach(function(link){link.addEventListener('click',function(){navLinks.forEach(function(a){a.classList.remove('active')});link.classList.add('active')})});
+  "use strict";
+  const tabs = Array.from(document.querySelectorAll('[role="tab"][data-group][data-target]'));
 
- // Only published releases with the exact platform asset can activate a download.
- const repo='TEaG3/TeaG3.ps4';
- const rules={
-  ps5:{prefix:'ps5-v',asset:'TEa.G3-PS5.exfat',button:'ps5-download',status:'ps5-release-status',label:'TEa.G3 PS5'},
-  ps4:{prefix:'ps4-v',asset:'TEa.G3-PS4.pkg',button:'ps4-download',status:'ps4-release-status',label:'TEa.G3 PS4'}
- };
- function unavailable(rule,message){const el=document.getElementById(rule.status);if(el)el.textContent=message;}
- function activate(rule,release,asset){
-  const button=document.getElementById(rule.button),status=document.getElementById(rule.status);
-  if(!button||!status)return;
-  button.href=asset.browser_download_url;button.target='_blank';button.rel='noopener';
-  button.classList.remove('disabled');button.removeAttribute('aria-disabled');
-  button.title='تنزيل الحزمة المنشورة';button.textContent='تنزيل '+rule.label+' · '+release.tag_name;
-  status.textContent='الإصدار المنشور: '+release.tag_name+' — الملف '+asset.name+' متاح.';
- }
- fetch('https://api.github.com/repos/'+repo+'/releases?per_page=100',{headers:{Accept:'application/vnd.github+json'}})
-  .then(function(response){if(!response.ok)throw new Error('release lookup unavailable');return response.json();})
-  .then(function(releases){
-   Object.keys(rules).forEach(function(platform){
-    const rule=rules[platform];
-    const release=releases.filter(function(item){return !item.draft&&!item.prerelease&&item.tag_name&&item.tag_name.startsWith(rule.prefix);})
-     .sort(function(a,b){return new Date(b.published_at||b.created_at)-new Date(a.published_at||a.created_at);})[0];
-    if(!release){unavailable(rule,'لا يوجد إصدار '+platform.toUpperCase()+' منشور بعد؛ التنزيل غير متاح.');return;}
-    const asset=(release.assets||[]).find(function(item){return item.name===rule.asset&&item.state==='uploaded'&&item.size>0;});
-    if(!asset){unavailable(rule,'الإصدار '+release.tag_name+' لا يحتوي ملف '+rule.asset+' المطلوب؛ التنزيل غير متاح.');return;}
-    activate(rule,release,asset);
-   });
-  })
-  .catch(function(){Object.keys(rules).forEach(function(platform){unavailable(rules[platform],'تعذر التحقق من الإصدارات المنشورة؛ روابط التنزيل تبقى مغلقة.');});});
+  function activateTab(button, moveFocus){
+    const group = button.dataset.group;
+    const target = button.dataset.target;
+    tabs.filter(function(item){return item.dataset.group === group;}).forEach(function(item){
+      const active = item === button;
+      item.setAttribute("aria-selected", String(active));
+      item.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('[data-panel-group="' + group + '"]').forEach(function(panel){
+      panel.hidden = panel.id !== target;
+    });
+    if(moveFocus) button.focus();
+  }
+
+  tabs.forEach(function(button){
+    button.addEventListener("click", function(){activateTab(button, false);});
+    button.addEventListener("keydown", function(event){
+      const groupTabs = tabs.filter(function(item){return item.dataset.group === button.dataset.group;});
+      const index = groupTabs.indexOf(button);
+      let next = null;
+      if(event.key === "ArrowLeft") next = (index + 1) % groupTabs.length;
+      if(event.key === "ArrowRight") next = (index - 1 + groupTabs.length) % groupTabs.length;
+      if(event.key === "Home") next = 0;
+      if(event.key === "End") next = groupTabs.length - 1;
+      if(next !== null){event.preventDefault();activateTab(groupTabs[next], true);}
+    });
+  });
+
+  const navLinks = Array.from(document.querySelectorAll(".main-nav a[href^='#']"));
+  navLinks.forEach(function(link){
+    link.addEventListener("click", function(){
+      navLinks.forEach(function(item){item.classList.remove("active");});
+      link.classList.add("active");
+    });
+  });
+
+  const repo = "TEaG3/TeaG3.ps4";
+  const rules = {
+    ps5:{prefix:"ps5-v",asset:"TEa.G3-PS5.exfat",button:"ps5-download",status:"ps5-release-status",label:"TEa.G3 PS5"},
+    ps4:{prefix:"ps4-v",asset:"TEa.G3-PS4.pkg",button:"ps4-download",status:"ps4-release-status",label:"TEa.G3 PS4"}
+  };
+
+  function setStatus(rule, message){
+    const element = document.getElementById(rule.status);
+    if(element){
+      const text = element.querySelector("div");
+      if(text) text.textContent = message;
+      else element.textContent = message;
+    }
+  }
+
+  function enableDownload(rule, release, asset){
+    const button = document.getElementById(rule.button);
+    if(!button) return;
+    button.href = asset.browser_download_url;
+    button.target = "_blank";
+    button.rel = "noopener";
+    button.classList.remove("disabled");
+    button.removeAttribute("aria-disabled");
+    button.title = "تنزيل الحزمة المنشورة";
+    button.textContent = "تنزيل " + rule.label + " · " + release.tag_name;
+  }
+
+  function loadReleases(){
+    fetch("https://api.github.com/repos/" + repo + "/releases?per_page=100",{headers:{Accept:"application/vnd.github+json"}})
+      .then(function(response){
+        if(!response.ok) throw new Error("release lookup unavailable");
+        return response.json();
+      })
+      .then(function(releases){
+        Object.keys(rules).forEach(function(platform){
+          const rule = rules[platform];
+          const candidates = releases.filter(function(item){
+            return !item.draft && !item.prerelease && item.tag_name && item.tag_name.indexOf(rule.prefix) === 0;
+          }).sort(function(a,b){
+            return new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at);
+          });
+          const release = candidates[0];
+          if(!release){
+            setStatus(rule,"لا يوجد إصدار " + platform.toUpperCase() + " عام منشور حالياً؛ زر التنزيل يبقى مغلقاً.");
+            return;
+          }
+          const asset = (release.assets || []).find(function(item){
+            return item.name === rule.asset && item.state === "uploaded" && item.size > 0;
+          });
+          if(!asset){
+            setStatus(rule,"الإصدار " + release.tag_name + " لا يتضمن ملف " + rule.asset + " الصحيح؛ لن يُفتح التنزيل.");
+            return;
+          }
+          enableDownload(rule,release,asset);
+          setStatus(rule,"الإصدار المنشور " + release.tag_name + " يحتوي الحزمة المطابقة. تذكّر أن البناء الآلي لا يغني عن اختبار الجهاز.");
+          if(platform === "ps5"){
+            const update = (release.assets || []).find(function(item){
+              return item.name === "update.zip" && item.state === "uploaded" && item.size > 0;
+            });
+            const updateButton = document.getElementById("ps5-update-download");
+            if(update && updateButton){
+              updateButton.href = update.browser_download_url;
+              updateButton.target = "_blank";
+              updateButton.rel = "noopener";
+              updateButton.classList.remove("disabled");
+              updateButton.removeAttribute("aria-disabled");
+              updateButton.title = "تنزيل ملف تحديث PS5";
+              updateButton.textContent = "تنزيل update.zip · " + release.tag_name;
+            }
+          }
+        });
+      })
+      .catch(function(){
+        Object.keys(rules).forEach(function(platform){
+          setStatus(rules[platform],"تعذر التحقق من الإصدارات العامة الآن؛ أبقينا التنزيل مغلقاً حتى يمكن التحقق من الملف الصحيح.");
+        });
+      });
+  }
+
+  loadReleases();
 })();
 </script>
 </body>
