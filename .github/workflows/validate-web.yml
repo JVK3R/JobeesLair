@@ -24,23 +24,66 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Validate Arabic entry and release-gated downloads
+      - name: Validate Arabic layout, branding, navigation and release-gated downloads
         run: |
           python3 - <<'PY'
+          from collections import Counter
+          from html.parser import HTMLParser
           from pathlib import Path
           import re
+
           html = Path("web/index.html").read_text(encoding="utf-8")
           assert '<html lang="ar" dir="rtl">' in html
-          assert 'TEa.G3' in html
-          assert 'id="ps5-download" aria-disabled="true"' in html
-          assert 'id="ps4-download" aria-disabled="true"' in html
+          assert "<title>TEa.G3" in html
+          assert "TEa.G3" in html
+          assert "#76FF03" in html and "#00D2FF" in html
+          assert "brand-mask" in html and "ARABIC EDITION" in html
+          assert "jobees.org" not in html.lower()
+          assert "https://github.com/JVK3R/JobeesLair" in html
+          assert 'id="ps5-download"' in html and 'id="ps4-download"' in html
+          assert 'id="ps5-update-download"' in html
           assert "ps5-v" in html and "ps4-v" in html
           assert "TEa.G3-PS5.exfat" in html and "TEa.G3-PS4.pkg" in html
-          assert "!item.draft&&!item.prerelease" in html
-          assert "تعذر التحقق من الإصدارات المنشورة" in html
+          assert "update.zip" in html
+          assert "aria-disabled=\"true\"" in html
+          assert "تعذر التحقق من الإصدارات العامة الآن" in html
+
+          class PageCheck(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.ids = []
+                  self.fragments = []
+                  self.targets = []
+                  self.images_without_alt = 0
+                  self.tabs = 0
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  if "id" in attrs:
+                      self.ids.append(attrs["id"])
+                  if tag == "a" and attrs.get("href", "").startswith("#"):
+                      self.fragments.append(attrs["href"][1:])
+                  if "data-target" in attrs:
+                      self.targets.append(attrs["data-target"])
+                  if tag == "img" and not attrs.get("alt"):
+                      self.images_without_alt += 1
+                  if attrs.get("role") == "tab":
+                      self.tabs += 1
+
+          parsed = PageCheck()
+          parsed.feed(html)
+          duplicates = [item for item, count in Counter(parsed.ids).items() if count > 1]
+          assert not duplicates, f"Duplicate HTML ids: {duplicates}"
+          missing_fragments = sorted(set(parsed.fragments) - set(parsed.ids))
+          assert not missing_fragments, f"Broken in-page links: {missing_fragments}"
+          missing_panels = sorted(set(parsed.targets) - set(parsed.ids))
+          assert not missing_panels, f"Tabs point to missing panels: {missing_panels}"
+          assert parsed.images_without_alt == 0, "Every screenshot needs descriptive alt text"
+          assert parsed.tabs == 12, f"Expected 7 PS5 tabs and 5 PS4 tabs, found {parsed.tabs}"
+          assert html.count('class="brand-mask"') >= 4, "Screenshot brand overlays are missing"
+
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
           assert scripts, "No inline website script found"
           Path("/tmp/teag3-web.js").write_text("\n".join(scripts), encoding="utf-8")
-          print("Arabic RTL page and release-gated platform links validated.")
+          print("Arabic RTL layout, TEa.G3 visual identity, screenshot overlays, tabs, internal links and download gates validated.")
           PY
           node --check /tmp/teag3-web.js
