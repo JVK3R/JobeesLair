@@ -11,6 +11,7 @@
 // 0.5.7 (PS4 Beta 6): the server's list comes as JLX1 (state/jlx.js), as the catalogs do; a plain one still reads.
 
 import { Http } from '@ps5-react/core';
+import { requestWithDeadline } from './http-deadline.js';
 import { ONLINE_URL, online } from './online.js';
 import { savedList } from './saved.js';
 import { readJlxAsync } from './jlx.js';
@@ -37,7 +38,7 @@ import { log } from '../services/logger.js';
   /** Asks the server for the list now; keeps the last one when it can't. */
   async function refreshShared({ http = Http, url = ONLINE_URL, now = Date.now } = {}) {
     try {
-      const response = await http.request(`${url}/v1/links/dead`, { maxBytes: 2 * 1024 * 1024 });
+      const response = await requestWithDeadline(http, `${url}/v1/links/dead`, { maxBytes: 2 * 1024 * 1024 }, 10e3);
       if (!response.ok) return log("links", `the shared dead links didn't come: HTTP ${response.status}`);
       const answer = JSON.parse(await readJlxAsync(await response.text(), nextFrame));
       const list = Array.isArray(answer?.dead) ? answer.dead.filter((link) => typeof link === "string").slice(0, MAX_LINKS) : null;
@@ -54,12 +55,12 @@ import { log } from '../services/logger.js';
   /** Tells the server how a catalog link did: `ok` false when it was gone, true when a download from it finished. */
   function reportShared(link, ok, { http = Http, url = ONLINE_URL, enabled = () => online().enabled() } = {}) {
     if (!link || !/^https:\/\//i.test(link) || link.length > 2048 || !enabled()) return;
-    void http.request(`${url}/v1/links`, {
+    void requestWithDeadline(http, `${url}/v1/links`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url: link, ok: Boolean(ok) }),
       maxBytes: 1024
-    }).then((response) => {
+    }, 5e3).then((response) => {
       if (!response.ok) log("links", `a link's outcome not sent: HTTP ${response.status}`);
     }, (failure) => log("links", `a link's outcome not sent: ${failure?.message}`));
   }
