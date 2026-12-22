@@ -7,6 +7,7 @@
 
 import { FileSystem, Http } from '@ps5-react/core';
 import { DATA_DIR } from './data-dir.js';
+import { requestWithDeadline } from './http-deadline.js';
 
   var LISTS_HOME = "https://raw.githubusercontent.com/JVK3R/JobeesLair-Lists/main/";
   var WHERE = "https://api.jobees.org/v1/lists/home";
@@ -38,7 +39,7 @@ import { DATA_DIR } from './data-dir.js';
     if (asking) return asking;
     asking = (async () => {
       try {
-        const response = await http.request(WHERE, { maxBytes: 4096 });
+        const response = await requestWithDeadline(http, WHERE, { maxBytes: 4096 }, 8e3);
         if (!response.ok) {
           console.log(`[lists] ${WHERE}: HTTP ${response.status}, the lists stay at ${listsBase(fs)}`);
           return null;
