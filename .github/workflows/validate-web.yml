@@ -39,13 +39,14 @@ jobs:
           assert "#76FF03" in html and "#00D2FF" in html
           assert "brand-mask" in html and "ARABIC EDITION" in html
           assert "jobees.org" not in html.lower()
-          assert "https://github.com/JVK3R/JobeesLair" in html
+          assert "https://github.com/JVK3R/JobeesLair" not in html
           assert 'id="ps5-download"' in html and 'id="ps4-download"' in html
           assert 'id="ps5-update-download"' in html
           assert "ps5-v" in html and "ps4-v" in html
           assert "TEa.G3-PS5.exfat" in html and "TEa.G3-PS4.pkg" in html
           assert "update.zip" in html
-          assert "aria-disabled=\"true\"" in html
+          assert "releases/download/ps5-v0.5.7/TEa.G3-PS5.exfat" in html
+          assert "releases/download/ps4-v0.5.7/TEa.G3-PS4.pkg" in html
           assert "تعذر التحقق من الإصدارات العامة الآن" in html
 
           class PageCheck(HTMLParser):
@@ -78,12 +79,12 @@ jobs:
           missing_panels = sorted(set(parsed.targets) - set(parsed.ids))
           assert not missing_panels, f"Tabs point to missing panels: {missing_panels}"
           assert parsed.images_without_alt == 0, "Every screenshot needs descriptive alt text"
-          assert parsed.tabs == 12, f"Expected 7 PS5 tabs and 5 PS4 tabs, found {parsed.tabs}"
+          assert parsed.tabs == 8, f"Expected 6 PS5 tabs and 2 PS4 tabs, found {parsed.tabs}"
           assert html.count('class="brand-mask"') >= 4, "Screenshot brand overlays are missing"
 
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
           assert scripts, "No inline website script found"
           Path("/tmp/teag3-web.js").write_text("\n".join(scripts), encoding="utf-8")
-          print("Arabic RTL layout, TEa.G3 visual identity, screenshot overlays, tabs, internal links and download gates validated.")
+          print("Arabic RTL layout, TEa.G3 visual identity, app features, tabs, internal links and published release downloads validated.")
           PY
           node --check /tmp/teag3-web.js
