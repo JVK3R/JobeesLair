@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { MAX_MIRRORS, feedDocument, parseFeed, parseFeedAsync, stableKey, stableKeyAsync } from './feed-format.js';
 import { isoStamp } from './clock.js';
 import { readJlxAsync } from './jlx.js';
+import { requestWithDeadline } from './http-deadline.js';
 import { askListsHome, listsAddress, listsGone } from './lists-home.js';
 import { DATA_DIR, LEGACY_DATA_DIR } from './data-dir.js';
 import { webURL } from './download-sources.js';
@@ -148,7 +149,7 @@ import { FileSystem, Http } from '@ps5-react/core';
   var strongTag = (tag) => typeof tag === "string" && tag !== "" && !tag.startsWith("W/") ? tag : null;
   async function fetchFrom(source, url) {
     // No custom headers: with them the transport will not follow a redirect (raw file hosts redirect).
-    const response = await Http.request(source, { maxBytes: MAX_BYTES });
+    const response = await requestWithDeadline(Http, source, { maxBytes: MAX_BYTES }, 12e3);
     if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
     // 0.5.3: the copy the cache holds already, as the server's ETag says: it is not read, checked, hashed or
     // written again. Reading the live catalog (2 MiB at most) and building its copies held the console for
