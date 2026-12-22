@@ -263,7 +263,7 @@ import { companionFacts, companionSent } from '../companion/usage.js';
       const { version, firmware } = facts();
       const text = String(error);
       const code = ok ? "" : /0x[0-9a-f]{8}/i.exec(text)?.[0] ?? /HTTP [1-5]\d\d/.exec(text)?.[0] ?? "";
-      void http.request(`${url}/v1/event`, {
+      void requestWithDeadline(http, `${url}/v1/event`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "ps5-install", ok: Boolean(ok), stage, code, version, firmware }),
