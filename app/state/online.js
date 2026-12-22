@@ -1,3 +1,4 @@
+import { requestWithDeadline } from './http-deadline.js';
 // Jobee'sLair online (0.5.2): the live count, announcements, and the anonymous stats behind JVK3R's dashboard. The
 // other end is tools/online, a Cloudflare Worker at api.jobees.org.
 //
@@ -33,7 +34,9 @@ import { companionFacts, companionSent } from '../companion/usage.js';
   var ONLINE_URL = "https://api.jobees.org";
   var ID = /^[0-9a-f]{32}$/;
   var FIRST_MS = 15e3;       // after launch, once the store is up
-  var CHECK_MS = 6e4;        // the count and the announcements: one posted or taken down shows within about a minute
+  var CHECK_MS = 6e4;
+  var REQUEST_TIMEOUT_MS = 10e3;
+  var COMPAT_TIMEOUT_MS = 15e3;        // the count and the announcements: one posted or taken down shows within about a minute
   var PING_MS = 5 * 6e4;     // stats on: the Worker counts a console online for ten minutes after a ping
   var STALE_MS = 10 * 6e4;   // a count not heard again for this long is no longer shown (a long download skips looks)
   var MAX_NOTES = 5;         // up at once, as the server
@@ -102,12 +105,12 @@ import { companionFacts, companionSent } from '../companion/usage.js';
         // Half a look's leeway, so a late timer still makes it every fifth look, not every sixth.
         ping = enabled() && now() - pinged >= PING_MS - CHECK_MS / 2;
         const said = ping ? { id: id(), ...facts() } : null;
-        const response = ping ? await http.request(`${url}/v1/ping`, {
+        const response = ping ? await requestWithDeadline(http, `${url}/v1/ping`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(said),
           maxBytes: 8192
-        }) : await http.request(`${url}/v1/status`, { maxBytes: 8192 });
+        }, REQUEST_TIMEOUT_MS) : await requestWithDeadline(http, `${url}/v1/status`, { maxBytes: 8192 }, REQUEST_TIMEOUT_MS);
         if (!response.ok) {
           say(`the server answered HTTP ${response.status}`);
           return void tidy();
@@ -177,12 +180,12 @@ import { companionFacts, companionSent } from '../companion/usage.js';
       const { version, firmware } = facts();
       const reports = titles.map((title) => ({ token: md5(`${key}:${title}`), title, ...waiting[title] }));
       try {
-        const response = await http.request(`${url}/v1/launches`, {
+        const response = await requestWithDeadline(http, `${url}/v1/launches`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ firmware, version, reports }),
           maxBytes: 1024
-        });
+        }, REQUEST_TIMEOUT_MS);
         // Refused as a whole (none held together) they're let go too: sending them again would change nothing.
         if (!response.ok && response.status !== 400) return void say(`launches not sent: HTTP ${response.status}`);
         // Each sent one goes, unless a newer launch of that game took its place meanwhile.
@@ -203,7 +206,7 @@ import { companionFacts, companionSent } from '../companion/usage.js';
       compatAsked = now();
       try {
         // The runtime's most for one answer (Http.request maxBytes): some 50,000 games' numbers.
-        const response = await http.request(`${url}/v1/compat`, { maxBytes: 4 * 1024 * 1024 });
+        const response = await requestWithDeadline(http, `${url}/v1/compat`, { maxBytes: 4 * 1024 * 1024 }, COMPAT_TIMEOUT_MS);
         if (!response.ok) return void say(`the players' numbers: HTTP ${response.status}`);
         const answer = await response.json();
         if (!answer?.titles || typeof answer.titles !== "object" || Array.isArray(answer.titles)) return void say("the players' numbers: not what was asked for");
@@ -241,7 +244,7 @@ import { companionFacts, companionSent } from '../companion/usage.js';
       const { version, firmware } = facts();
       // An error's links lose their queries, the way the log has them.
       const said = ok ? "" : String(error).replace(/\?\S*/g, "").slice(0, 200);
-      void http.request(`${url}/v1/event`, {
+      void requestWithDeadline(http, `${url}/v1/event`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "homebrew-install", app, ok: Boolean(ok), error: said, version, firmware }),
