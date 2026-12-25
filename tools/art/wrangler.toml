@@ -1,0 +1,12 @@
+# art.jobees.org (1.0): the catalog's copies of the pictures only Sony serves (worker.js). Deploy from this folder with
+# `npx wrangler deploy`, after `npx wrangler secret put ART_KEY` once. The pictures are in the KV namespace below.
+name = "jobees-art"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+# Only art.jobees.org: a workers.dev address would be a second way in.
+workers_dev = false
+routes = [{ pattern = "art.jobees.org", custom_domain = true }]
+
+[[kv_namespaces]]
+binding = "ART"
+id = "0eac5aa64f33482e9cdf0a24c52dfb6f"
