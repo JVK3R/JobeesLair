@@ -6,7 +6,6 @@
 import { activeService, serviceName } from '../state/debrid.js';
 import { t } from '../i18n/core.js';
 import { hostStanding } from '../state/capture-hosts.js';
-import { ps5FakePackagesLaunch } from '../state/firmware.js';
 import { sourceKind } from '../state/download-sources.js';
 import { formatBytes } from '../state/size.js';
 
@@ -132,8 +131,7 @@ import { formatBytes } from '../state/size.js';
   var hostRank = ({ provider }) => isCdnProvider(provider) ? 0 : provider.toLowerCase() === "archive.org" ? 1 : provider.toLowerCase() === "mediafire" ? 2 : 3;
   // The order sources are offered in: the game before its add-ons and backports, what can be had before
   // what cannot, a link that answers now before one that just failed to and one the check found gone after
-  // both (state/link-health.js), a browser host whose captures fail here with those, what runs
-  // on 13.60 before what is known not to (a PS5 fake package, release-sets.js releaseType), a disk image
+  // both (state/link-health.js), a browser host whose captures fail here with those, a disk image
   // (which mounts as it is) before an archive or an unknown format (which can turn out to be an extracted
   // folder dump), then the faster and healthier hosts, a browser host whose captures work before one not
   // tried yet.
@@ -149,7 +147,6 @@ import { formatBytes } from '../state/size.js';
       group > GROUP_RANK.browser && group < GROUP_RANK.unavailable ? 1 : 0,
       standing === "hard" ? 1 : 0,
       release.linkHealth?.status === "unreachable" ? 1 : 0,
-      release.compatible1360 === false ? 1 : 0,
       isImage(release) ? 0 : 1,
       hostRank(release),
       standing === "unknown" ? 1 : 0,
@@ -163,16 +160,24 @@ import { formatBytes } from '../state/size.js';
   function preferredRelease(releases) {
     return releases.map(ranked).sort(compare)[0]?.index ?? 0;
   }
-  // 0.5.1: whether a source runs on this console as it is (release-sets.js compatible1360: a dump or image, and a
-  // PS5 fake package at 11.60 or lower), leaving out add-ons, backports, links found gone and sources listed as
-  // unavailable. `readyLinks`: how many of a game's sources do.
-  function runsHere(release, firmware) {
+  // Whether a source gets the game itself (1.0: every kind runs: image, folder dump, fake package, archive), leaving out
+  // add-ons, backports, links found gone and sources listed as unavailable. `readyLinks`: how many of a game's do.
+  function runsHere(release) {
     if (!release || release.unavailableReason || release.linkHealth?.status === "dead" || isDlc(release) || isBackport(release)) return false;
     // A torrent needs a debrid key before it is a link anyone here can use.
     if (access(release) === "torrent" && !activeService()) return false;
-    return release.compatible1360 === true || release.compatible1360 === false && ps5FakePackagesLaunch(firmware) === true;
+    return true;
   }
-  var readyLinks = (releases, firmware) => (releases || []).filter((release) => runsHere(release, firmware)).length;
+  var readyLinks = (releases) => (releases || []).filter((release) => runsHere(release)).length;
+  // A source's kind as its plain pill says it (release-sets.js releaseType): "FPKG", ".exfat Image", "Folder Dump"…;
+  // the key of its release.type.* string, null when it cannot be told before the download.
+  function typeKey(release) {
+    const type = release?.dumpType;
+    if (type === "image") return `release.type.${release.imageFormat ?? "image"}`;
+    if (type === "backport") return release.platform === "ps4" ? "release.type.ps4Backport" : "release.type.backport";
+    if (type === "folder" || type === "fpkg") return `release.type.${type}`;
+    return null;
+  }
   // 0.5.1: every source's index in the order they are offered (ranked above), best first.
   function sourceOrder(releases) {
     return releases.map(ranked).sort(compare).map(({ index }) => index);
@@ -192,4 +197,4 @@ import { formatBytes } from '../state/size.js';
     return sections.filter((section) => section.items.length);
   }
 
-export { captureStanding, describeSource, fallbacks, isBackport, isCdnProvider, isDlc, isImage, labelFirmware, preferredRelease, readyLinks, runsHere, sourceOrder, sourceSections };
+export { captureStanding, describeSource, fallbacks, isBackport, isCdnProvider, isDlc, isImage, labelFirmware, preferredRelease, readyLinks, runsHere, sourceOrder, sourceSections, typeKey };

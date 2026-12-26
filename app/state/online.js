@@ -1,8 +1,9 @@
 // Jobee'sLair online (0.5.2): the live count, announcements, and the anonymous stats behind JVK3R's dashboard. The
 // other end is tools/online, a Cloudflare Worker at api.jobees.org.
 //
-// While it's open, the app asks for the count and the announcements once a minute, sending nothing about the console.
-// With "Share anonymous stats" on (Settings, About; on by default), every fifth of those is a ping instead: a random
+// While it's open, the app asks for the count and the announcements every five minutes (once a minute before 0.5.8),
+// sending nothing about the console. With "Share anonymous stats" on (Settings, About; on by default), each is a ping
+// instead (every fifth before 0.5.8): a random
 // ID made on this console the first time (not the console's own ID, not the PSN account), the app's version and
 // edition, the firmware and the language. A Homebrew install that finishes or fails sends which app and the error,
 // without the ID. Never sent either way: the library, downloads, games.
@@ -33,8 +34,12 @@ import { companionFacts, companionSent } from '../companion/usage.js';
   var ONLINE_URL = "https://api.jobees.org";
   var ID = /^[0-9a-f]{32}$/;
   var FIRST_MS = 15e3;       // after launch, once the store is up
-  var CHECK_MS = 6e4;        // the count and the announcements: one posted or taken down shows within about a minute
-  var PING_MS = 5 * 6e4;     // stats on: the Worker counts a console online for ten minutes after a ping
+  // 0.5.8: a look every five minutes, not every minute (the server's bill grows with every console's looks): with stats
+  // on each look is the ping, and the Worker counts a console online for ten minutes after one, so the count stays
+  // whole; an announcement shows within five minutes. 60 requests an hour a console became 12.
+  var CHECK_MS = 5 * 6e4;    // the count and the announcements
+  var PING_MS = 5 * 6e4;     // stats on: every look
+  var LAUNCHES_AFTER_MS = 9e4;  // launches go on their own, this long after a ping (never beside it)
   var STALE_MS = 10 * 6e4;   // a count not heard again for this long is no longer shown (a long download skips looks)
   var MAX_NOTES = 5;         // up at once, as the server
   var REPORTS_AT_ONCE = 20;  // launches in one request, as the server takes them
@@ -61,6 +66,7 @@ import { companionFacts, companionSent } from '../companion/usage.js';
   // (the runtime's random token where there is one).
   function createOnline({ http, store, facts, sent = () => {}, quiet = () => {}, busy = () => false, url = ONLINE_URL, now = Date.now, random = Math.random, log: say = () => {}, setTimer = setTimeout, clearTimer = clearTimeout, compatStore = null, secret = null }) {
     let timer = null;
+    let launchTimer = null;  // the launches' own send after a ping (0.5.8)
     let pinged = -Infinity;  // when the last ping went through
     let heard = -Infinity;   // when the server last answered
     let compatAsked = -Infinity;  // when the players' numbers were last asked for, answered or not
@@ -129,8 +135,15 @@ import { companionFacts, companionSent } from '../companion/usage.js';
       }
       // The server answered: the launches waiting go, and the players' numbers when they're due. One after another,
       // and each only while no download holds the network. Launches never go with a ping (its look carries the ID):
-      // one from the same address in the same second could be put beside it.
+      // one from the same address in the same second could be put beside it. 0.5.8: every look is a ping with stats
+      // on, so after one the launches go on a timer of their own, LAUNCHES_AFTER_MS later.
       if (!ping) await sendLaunches();
+      else if (Object.keys(saved().launches ?? {}).length && launchTimer === null) {
+        launchTimer = setTimer(() => {
+          launchTimer = null;
+          void sendLaunches();
+        }, LAUNCHES_AFTER_MS);
+      }
       await askCompat();
     }
     // ---- Game launches (0.5.4) ----
@@ -169,10 +182,19 @@ import { companionFacts, companionSent } from '../companion/usage.js';
       if (!enabled() || record.launchesKnown) return;
       store.set({ ...record, launches: (list || []).reduce(keep, record.launches ?? {}), launchesKnown: true });
     }
+    let sendingLaunches = false;  // 0.5.8: a send already on its way (a look's and the timer's never overlap)
     async function sendLaunches() {
       const waiting = saved().launches ?? {};
       const titles = Object.keys(waiting).slice(0, REPORTS_AT_ONCE);
-      if (!enabled() || busy() || !titles.length) return;
+      if (!enabled() || busy() || !titles.length || sendingLaunches) return;
+      sendingLaunches = true;
+      try {
+        await sendLaunchesNow(waiting, titles);
+      } finally {
+        sendingLaunches = false;
+      }
+    }
+    async function sendLaunchesNow(waiting, titles) {
       const key = launchSecret();
       const { version, firmware } = facts();
       const reports = titles.map((title) => ({ token: md5(`${key}:${title}`), title, ...waiting[title] }));
@@ -225,7 +247,8 @@ import { companionFacts, companionSent } from '../companion/usage.js';
       schedule(FIRST_MS);
       return () => {
         if (timer !== null) clearTimer(timer);
-        timer = null;
+        if (launchTimer !== null) clearTimer(launchTimer);
+        timer = launchTimer = null;
       };
     }
     function setEnabled(on) {

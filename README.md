@@ -61,9 +61,8 @@ or disappear: anyone can read, build, fix and fork it.
 - **Browse and download** a bundled catalog of games, plus up to 4 catalog feeds of your own
   (with mirror addresses, so a feed survives its domain going down). Downloads go straight to internal
   storage or a USB drive, and the drive you picked is remembered.
-- **Labels every source** before you download: what it is (Folder Dump, .exfat Image, FFPKG, Backport),
-  whether it runs on firmware 13.60 (**13.60 Ready**), and whether its link still works (**Broken link**,
-  **Offline**). A link that stops working for other players is flagged for you too. Nothing is hidden, only ranked.
+- **Labels every source** before you download: what it is (FPKG, .exfat Image, FFPFS Image, Folder Dump,
+  Backport) and whether its link still works (**Broken link**, **Offline**). A link that stops working for other players is flagged for you too.
 - **Downloads that look after themselves:** a download that fails part-way retries by itself, and archives
   are unpacked for you, even an archive inside an archive.
 - **Catches file links from the console's browser** for you, so there is no typing links with a

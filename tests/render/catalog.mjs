@@ -35,15 +35,15 @@ for (const state of [all, byGenre, searched, starred]) {
 }
 console.log('OK: catalog filter caches answer like a fresh search');
 
-// The Format filter (0.5.0 Pre Release 3): "13.60 Ready" first, then only the kinds some game has.
+// The Format filter (0.5.0 Pre Release 3): only the kinds some game has (1.0: no "13.60 Ready" choice: every kind runs).
 const format = FACETS.find((facet) => facet.key === 'format');
-assert.equal(format.options[0].value, 'ready');
+assert.ok(!format.options.some((option) => option.value === 'ready'));
 const formatCounts = facetCounts(all, format);
 assert.ok(format.options.every((option) => formatCounts[option.value] > 0), 'no kind is offered that no game has');
-const ready = filterGames({ filters: { ...NO_FILTERS, format: ['ready'] }, query: '', wishlist });
-assert.ok(ready.length > 100 && ready.length < everything.length, `${ready.length} games are 13.60 ready`);
-assert.ok(ready.every((game) => game.formats.some((kind) => ['folder', 'exfat', 'ffpkg', 'ffpfs', 'image'].includes(kind))));
-console.log(`OK: format filter (${ready.length} games 13.60 ready; ${format.options.map((option) => `${option.value} ${formatCounts[option.value]}`).join(', ')})`);
+const packages = filterGames({ filters: { ...NO_FILTERS, format: ['fpkg'] }, query: '', wishlist });
+assert.ok(packages.length > 100 && packages.length < everything.length, `${packages.length} games have a package`);
+assert.ok(packages.every((game) => game.formats.includes('fpkg')));
+console.log(`OK: format filter (${format.options.map((option) => `${option.value} ${formatCounts[option.value]}`).join(', ')})`);
 
 // 0.5.1 Pre Release 1: Browse shows a game once, its PS4 and PS5 editions and the regions of one store page as one
 // card, and Top Rated goes by the store ratings with no game twice.
@@ -120,13 +120,14 @@ const { FIRST_FEATURED } = await import(pathToFileURL(path.join(repo, 'app/brows
 assert.ok(FIRST_FEATURED && !featured.some((game) => FIRST_FEATURED === `lane:featured:${game.id}`), 'the Featured lane starts with another game');
 console.log(`OK: the carousel shows ${SLIDES} of the top games, ${shownOnce.size} different ones over 40 launches; this launch: ${featured.map((game) => game.title).join(', ')}`);
 
-// Discover's rows (0.5.3): each shows games the rows above it do not. Featured, Ready for 13.60 and Popular now all opened
+// Discover's rows (0.5.3): each shows games the rows above it do not. Featured, Direct download (1.0, in Ready for 13.60's
+// place) and Popular now all opened
 // with the same eight Archive.org games; Popular now is now the most played on PlayStation (most rated on its store).
-const { FEATURED, READY, TOP } = await import(pathToFileURL(path.join(repo, 'app/browse/Lanes.jsx')).href);
+const { FEATURED, DIRECT, TOP } = await import(pathToFileURL(path.join(repo, 'app/browse/Lanes.jsx')).href);
 const { POPULAR } = await import(pathToFileURL(path.join(repo, 'app/browse/PopularRail.jsx')).href);
 const { editionsOf } = await import(pathToFileURL(path.join(repo, 'app/state/catalog.js')).href);
 const work = (game) => editionsOf(game).map((edition) => edition.id).sort().join();
-const rows = { carousel: featured, featured: FEATURED, ready: READY, popular: POPULAR };
+const rows = { carousel: featured, featured: FEATURED, direct: DIRECT, popular: POPULAR };
 const where = new Map();
 for (const [name, list] of Object.entries(rows)) {
   assert.ok(list.length >= 5, `${name} has games`);

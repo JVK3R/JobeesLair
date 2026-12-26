@@ -27,8 +27,8 @@ const STORE = (id) => `https://m.np.playstation.com/api/catalog/v2/titles/${id}_
 const STEAM_SEARCH = (name) => `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(name)}&l=english&cc=US`;
 const STEAM_APP = (app) => `https://store.steampowered.com/api/appdetails?appids=${app}&l=english&cc=US`;
 export const ART_BASE = 'https://art.jobees.org';
-const STALE_DAYS = 30, NONE_DAYS = 14, STORE_PER_RUN = 800, STEAM_PER_RUN = 120, ART_PER_RUN = 300, SUMMARY = 220;
-const COVER_WIDTH = 440;
+const STALE_DAYS = 30, NONE_DAYS = 14, STORE_PER_RUN = 800, STEAM_PER_RUN = 120, ART_PER_RUN = 1500, SUMMARY = 220;
+const COVER_WIDTH = 440, HERO_WIDTH = 1280;
 const TITLE_ID = /^(?:CUSA|PPSA)\d{5}$/;
 const SONY = /^https:\/\/(?:image\.api\.playstation\.com|[a-z0-9-]+\.dl\.playstation\.net)\//i;
 const STORE_IMAGE = /^https:\/\/image\.api\.playstation\.com\/[^?#\s"]+$/;
@@ -111,7 +111,10 @@ export function entryFor(need, record) {
     const copy = record?.art?.cover && `${ART_BASE}/ps5/${record.art.cover.id}/cover`;
     if (copy || steam.c) out.c = copy || steam.c;
   }
-  if (need.h && steam.h) out.h = steam.h;
+  if (need.h) {
+    const copy = record?.art?.hero && `${ART_BASE}/ps5/${record.art.hero.id}/hero`;
+    if (steam.h || copy) out.h = steam.h || copy;
+  }
   return out;
 }
 
@@ -141,14 +144,16 @@ async function pool(items, workers, work) {
   }));
 }
 
-/** The store's own copy of a cover at the app's cover width, handed to art.jobees.org. True when it is there. */
-async function copyCover(id, url, key) {
-  const response = await fetch(`${url}?w=${COVER_WIDTH}&thumb=false`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000) });
+/** A picture only Sony serves, resized by the store, handed to art.jobees.org as the game's cover or hero (backdrop).
+ *  True when it is there. Run only on GitHub Actions (main's `offline`). */
+async function copyPicture(id, kind, url, key) {
+  const width = kind === 'hero' ? HERO_WIDTH : COVER_WIDTH;
+  const response = await fetch(`${url.split('?')[0]}?w=${width}&thumb=false`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000) });
   if (!response.ok) return false;
   const bytes = new Uint8Array(await response.arrayBuffer());
   const png = bytes[0] === 0x89 && bytes[1] === 0x50, jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
   if (!(png || jpeg) || bytes.length > 3 * 1024 * 1024) return false;
-  const put = await fetch(`${ART_BASE}/ps5/${id}/cover`, {
+  const put = await fetch(`${ART_BASE}/ps5/${id}/${kind}`, {
     method: 'PUT', body: bytes,
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': png ? 'image/png' : 'image/jpeg', 'X-Source': url },
     signal: AbortSignal.timeout(30000),
@@ -158,7 +163,7 @@ async function copyCover(id, url, key) {
 
 async function main() {
   const { readJlx, encodeJlx } = await import(new URL('../../app/state/jlx.js', import.meta.url).href);
-  const { PS5_LIVE, PS5_META: OUT, PS5_META_RECORD: RECORD } = await import(new URL('./lists-dir.mjs', import.meta.url).href);
+  const { LISTS_DIR, PS5_LIVE, PS5_META: OUT, PS5_META_RECORD: RECORD } = await import(new URL('./lists-dir.mjs', import.meta.url).href);
   const { games: bundled, twins } = await import(new URL('../../app/data/catalog.js', import.meta.url).href);
   const today = new Date().toISOString().slice(0, 10), now = Date.parse(today);
   const record = existsSync(RECORD) ? JSON.parse(readFileSync(RECORD, 'utf8')) : {};
@@ -181,12 +186,24 @@ async function main() {
   } catch (error) {
     console.log(`the live catalog not read: ${error.message}`);
   }
-  const wanting = [...listed].filter(([, { need }]) => need.p || need.r || need.g || need.s || need.c);
+  // The maker's own games in the catalog's edits (ps5/edits.jlx), like a game only the edits add.
+  try {
+    const editsPath = join(LISTS_DIR, 'ps5', 'edits.jlx');
+    if (existsSync(editsPath)) for (const game of JSON.parse(readJlx(readFileSync(editsPath, 'utf8'))).games ?? []) {
+      if (!TITLE_ID.test(game?.id) || listed.has(game.id)) continue;
+      listed.set(game.id, { game, need: lacks(game, game.summary || game.page?.summary || '') });
+    }
+  } catch (error) {
+    console.log(`the edits not read: ${error.message}`);
+  }
+  const wanting = [...listed].filter(([, { need }]) => need.p || need.r || need.g || need.s || need.c || need.h);
   console.log(`${listed.size} games listed, ${wanting.length} lack something`);
 
   const stale = (entry, days) => !entry || (now - Date.parse(entry.at || 0)) / DAY >= days;
-  // JL_META_OFFLINE=1: nothing asked (a dry run of the document from the record, as on the maker's PC).
-  const offline = process.env.JL_META_OFFLINE === '1';
+  // JL_META_OFFLINE=1: nothing asked (a dry run of the document from the record, as on the maker's PC). The store and
+  // Steam are only asked from GitHub Actions; anywhere else this runs offline whatever it is told.
+  const offline = process.env.JL_META_OFFLINE === '1' || process.env.GITHUB_ACTIONS !== 'true';
+  if (offline && process.env.JL_META_OFFLINE !== '1') console.log('meta: not on GitHub Actions, so nothing is asked online (offline run)');
   // 1. The store.
   let refused = null;
   const storeQueue = offline ? [] : wanting.filter(([id]) => stale(record[id]?.store, record[id]?.store?.none ? NONE_DAYS : STALE_DAYS)).slice(0, STORE_PER_RUN);
@@ -222,22 +239,34 @@ async function main() {
   });
   console.log(`steam: ${steamQueue.length} asked${steamRefused ? `, stopped: ${steamRefused}` : ''}`);
 
-  // 3. Covers only Sony serves: the store's copy to art.jobees.org.
+  // 3. Pictures only Sony serves, copied to art.jobees.org: a cover (the store's, else the game's own) and a backdrop
+  //    (the game's own, when Steam has none), so they show on a network that blocks Sony.
   const key = process.env.ART_KEY;
   if (key && !offline) {
-    const artQueue = wanting.filter(([id, { need }]) => need.c && record[id]?.store?.storeCover && record[id].art?.cover?.src !== record[id].store.storeCover).slice(0, ART_PER_RUN);
+    const sonyOf = (url) => (typeof url === 'string' && SONY.test(url) ? url : null);
+    const jobs = [];
+    for (const [id, { game, need }] of wanting) {
+      const art = game.art ?? {}, have = record[id]?.art ?? {};
+      const cover = need.c && (record[id]?.store?.storeCover || sonyOf(art.cover));
+      if (cover && have.cover?.src !== cover) jobs.push([id, 'cover', cover]);
+      const steamHero = record[id]?.steam && !record[id].steam.none && record[id].steam.h;
+      const hero = need.h && !steamHero && sonyOf(art.hero);
+      if (hero && have.hero?.src !== hero) jobs.push([id, 'hero', hero]);
+    }
+    const artQueue = jobs.slice(0, ART_PER_RUN);
     let copied = 0;
-    await pool(artQueue, 4, async ([id]) => {
+    await pool(artQueue, 4, async ([id, kind, src]) => {
       try {
-        if (await copyCover(id, record[id].store.storeCover, key)) {
-          record[id].art = { cover: { id, src: record[id].store.storeCover, at: today } };
+        if (await copyPicture(id, kind, src, key)) {
+          record[id] ??= {};
+          record[id].art = { ...record[id].art ?? {}, [kind]: { id, src, at: today } };
           copied++;
         }
       } catch {}
     });
-    console.log(`art: ${copied} of ${artQueue.length} covers copied`);
+    console.log(`art: ${copied} of ${artQueue.length} pictures copied (${jobs.length} wanted)`);
   } else {
-    console.log('art: no ART_KEY, no covers copied');
+    console.log('art: no ART_KEY or offline, no pictures copied');
   }
 
   // The document: what each game lacks and its record has.

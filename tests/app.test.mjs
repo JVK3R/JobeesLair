@@ -197,6 +197,78 @@ test('a direct image downloads to downloads/images and moves into homebrew only 
   assert.ok(fs.exists('/data/homebrew/Game.exfat.complete'), 'the completion receipt moves with the file');
 });
 
+// 1.0: the server's own size, read once when only the catalog named one (a GiB figure typed as GB is 7% short).
+function sizedServer(table, state = { images: [], games: {} }) {
+  const mount = shadowMount(state);
+  const http = { asked: [], async request(url, options = {}) {
+    const answer = table[url];
+    if (!answer) return mount.request(url, options);
+    http.asked.push({ url, range: options.headers?.Range, follow: options.followRedirects });
+    if (answer.to) return { status: 302, ok: false, url, headers: { location: answer.to } };
+    return { status: 206, ok: true, url, headers: { 'content-range': `bytes 0-0/${answer.size}` } };
+  } };
+  return http;
+}
+
+test('a listed size a little off (GiB typed as GB) gives way to the server\'s own count, read once', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const http = sizedServer({ 'https://example.com/Game.exfat': { size: 1074 } });
+  const queue = queueWith({ fs, downloads, http });
+  const job = await settle(queue, queue.enqueue(game, image('Game.exfat', 1000), '/data'));
+  assert.equal(job.state, 'downloaded');
+  assert.equal(downloads.requests[0].expectedBytes, 1074, 'the server\'s size, not the listing\'s 1000');
+  assert.deepEqual(http.asked, [{ url: 'https://example.com/Game.exfat', range: 'bytes=0-0', follow: false }], 'one byte asked for, once');
+});
+
+test('a size read that failed is asked again on Retry, and a path-relative redirect is followed', async () => {
+  const fs = memoryFs();
+  // an engine that, like the console's, refuses any size but the server's
+  const downloads = { requests: [], enqueue(options) {
+    this.requests.push(options);
+    return task(() => {
+      if (options.expectedBytes && options.expectedBytes !== 1074) throw new Error('expectedBytes does not match the server file size');
+      fs.remove(`${options.destination}.part`); fs.file(options.destination, 1074); fs.file(`${options.destination}.complete`, 0, 'receipt');
+      return { written: 1074, total: 1074 };
+    });
+  } };
+  let fail = true;
+  const sized = sizedServer({ 'https://example.com/Game.exfat': { to: 'x/Game.exfat' }, 'https://example.com/x/Game.exfat': { size: 1074 } });
+  const http = { asked: sized.asked, async request(url, options) {
+    if (fail && url === 'https://example.com/Game.exfat') { sized.asked.push({ url }); throw new Error('SSL connect error'); }
+    return sized.request(url, options);
+  } };
+  const queue = queueWith({ fs, downloads, http });
+  const id = queue.enqueue(game, image('Game.exfat', 1000), '/data');
+  let job = await settle(queue, id);
+  assert.equal(job.state, 'failed', 'the listing\'s size fails on a strict engine');
+  fail = false;
+  queue.resume(id);
+  job = await settle(queue, id);
+  assert.equal(job.state, 'downloaded', 'Retry asks the server again');
+  assert.equal(downloads.requests.at(-1).expectedBytes, 1074);
+  assert.deepEqual(http.asked.map((a) => a.url), ['https://example.com/Game.exfat', 'https://example.com/Game.exfat', 'https://example.com/x/Game.exfat'], 'the relative redirect resolved against the link');
+});
+
+test('a server size far from the listing\'s is not taken (a host\'s stand-in stays refused)', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const http = sizedServer({ 'https://example.com/Game.exfat': { size: 989 } });
+  const queue = queueWith({ fs, downloads, http });
+  await settle(queue, queue.enqueue(game, image('Game.exfat', 1e9), '/data'));
+  assert.equal(downloads.requests[0].expectedBytes, 1e9, 'the listing\'s size kept, so the engine refuses the 989 bytes');
+});
+
+test('the server\'s size is read through the host\'s redirect to its file', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const http = sizedServer({ 'https://example.com/Game.exfat': { to: 'https://files.example.net/Game.exfat?sig=1' }, 'https://files.example.net/Game.exfat?sig=1': { size: 1050 } });
+  const queue = queueWith({ fs, downloads, http });
+  await settle(queue, queue.enqueue(game, image('Game.exfat', 1000), '/data'));
+  assert.equal(downloads.requests[0].expectedBytes, 1050);
+  assert.equal(downloads.requests[0].url, 'https://example.com/Game.exfat', 'the download itself still starts at the catalog\'s link');
+});
+
 test('a truncated image fails, never reaches homebrew, and its staged file is deleted', async () => {
   const fs = memoryFs();
   const queue = queueWith({ fs, downloads: engine(fs, { 'Game.exfat': 600 }) });
@@ -1904,12 +1976,12 @@ test('a set of images unpacked into one folder moves image by image, and the emp
   assert.deepEqual(state.manual, [`${usb}/Game.exfat`, `${usb}/Game-Update-1.05.exfat`]);
 });
 
-test('versions: 0.2.0 is newer than every 0.1.1 beta and 0.1.1, and the app now reports 0.5.7', async () => {
+test('versions: 0.2.0 is newer than every 0.1.1 beta and 0.1.1, and the app now reports 1.0', async () => {
   assert.equal(newer('v0.2.0', '0.1.1-beta.4'), true);
   assert.equal(newer('v0.2.0', '0.1.1'), true);
   assert.equal(newer('0.1.1-beta.4', '0.2.0'), false);
   const { VERSION, VERSION_LABEL } = await load('app/version.js');
-  assert.deepEqual([VERSION, VERSION_LABEL], ['0.5.7', '0.5.7']);
+  assert.deepEqual([VERSION, VERSION_LABEL], ['1.0.0', '1.0']);
 });
 
 
@@ -1928,11 +2000,17 @@ const releaseJson = (overrides = {}) => ({
   ...overrides,
 });
 
-test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older than 0.5.1; 0.5.7 is newer than 0.5.6', () => {
-  assert.equal(VERSION, '0.5.7');
+test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older than 0.5.1; 1.0 is newer than 0.5.7, every 0.5.8 pre-release and 1.0 Pre Release 1', () => {
+  assert.equal(VERSION, '1.0.0');
+  assert.equal(newer(VERSION, '0.5.7'), true, 'it is newer than 0.5.7');
+  assert.equal(newer('v0.5.7', VERSION), false, 'so 0.5.7 is not offered to it');
+  assert.equal(newer('v1.0.1', VERSION), true, 'a 1.0.1 will be offered to it');
+  assert.equal(newer('v0.5.8', VERSION), false, 'an old 0.5.8 never is');
+  assert.equal(newer('v1.0.0', VERSION), false, 'not to itself');
+  assert.equal(newer('v1.0.0', '1.0.0-pre.1'), true, '1.0 is offered to 1.0 Pre Release 1 testers');
+  assert.equal(newer('v1.0.0-pre.1', '0.5.8-pre.1'), true, '1.0 Pre Release 1 is offered to 0.5.8 Pre Release 1 testers');
   assert.equal(newer(VERSION, '0.5.6'), true, 'it is newer than 0.5.6');
   assert.equal(newer('v0.5.6', VERSION), false, 'so 0.5.6 is not offered to it');
-  assert.equal(newer('v0.5.7', VERSION), false, 'not to itself');
   assert.equal(newer(VERSION, '0.5.5'), true, 'it is newer than 0.5.5');
   assert.equal(newer('v0.5.6', '0.5.6-pre.1'), true, '0.5.6 is offered to its testers');
   assert.equal(newer(VERSION, '0.5.4'), true, 'it is newer than 0.5.4');
@@ -1943,7 +2021,7 @@ test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older
   assert.equal(newer('v0.5.3', VERSION), false, 'so 0.5.3 is not offered to it');
   assert.equal(newer('v0.5.3', '0.5.3-pre.1'), true, '0.5.3 was offered to its testers');
   assert.equal(newer('v0.5.4', '0.5.4-pre.1'), true, '0.5.4 was offered to its testers');
-  assert.equal(contentVersionOf(VERSION), '01.005.007', 'the package version leaves the pre-release part out');
+  assert.equal(contentVersionOf(VERSION), '02.000.000', 'the package version leaves the pre-release part out');
   assert.equal(newer('v0.5.2', '0.5.2-pre.1'), true, '0.5.2 was offered to its pre-release testers');
   assert.equal(newer('0.5.2', '0.5.1'), true, 'and to 0.5.1');
   assert.equal(newer(VERSION, '0.5.0'), true, 'it is newer than 0.5.0');
@@ -2397,7 +2475,18 @@ test('feeds: the paced hash is the same key, a frame after each 6 ms of it', asy
 
 test("feeds: a refresh writes the cache whole, readable as before, without stringifying the document twice", async () => {
   const src = readFileSync(path.join(repo, 'app/state/feeds.js'), 'utf8');
-  assert.match(src, /await parseFeedAsync\(document2, url, nextFrame\)/);
+  assert.match(src, /feed = await parseFeedTextAsync\(decoded, url, nextFrame\);\s+decoded = null;/, '1.0: the text read a game at a time, never parsed whole (feed-text.test.mjs)');
+  assert.match(src, /let text = await feedDocumentTextAsync\(feed, nextFrame\);\s+feed = null;/, 'the cache text made a game at a time, with frames between, the feed let go before the hash and the write');
+  assert.match(src, /FileSystem\.appendFile\(temporary, text\);/, 'the text written as it is, never joined into a second copy');
+  const format = await load('app/state/feed-format.js');
+  const parsed = format.parseFeed(sampleFeed(40), 'https://example.com/feed.json');
+  assert.equal(format.feedDocumentText(parsed), JSON.stringify(format.feedDocument(parsed)), 'the same text as before, piece by piece');
+  const consumed = sampleFeed(40);
+  assert.deepEqual(format.parseFeed(consumed, 'https://example.com/feed.json', { consume: true }), parsed, 'consuming parses the same');
+  assert.ok(consumed.games.every((game) => game === null), 'and lets every raw game go');
+  const kept = sampleFeed(40);
+  format.parseFeed(kept, 'https://example.com/feed.json');
+  assert.ok(kept.games.every((game) => game !== null), 'without it the document is left as it was');
   assert.match(src, /await stableKeyAsync\(text, nextFrame\)/);
   const cache = { url: 'u', from: 'u', hash: 'h', fetchedAt: 't', name: 'n', games: 1, skipped: 0, mirrors: [] };
   const text = JSON.stringify({ version: 1, games: [] });
@@ -2412,16 +2501,19 @@ test('feeds: a copy the server tags with the ETag the cache has is not read, che
   const files = new Map();
   const caches = () => [...files].filter(([file]) => file.includes('/feeds/'));
   core.FileSystem.writeFile = (file, text) => files.set(file, text);
+  core.FileSystem.appendFile = (file, text) => files.set(file, (files.get(file) ?? '') + text);
   core.FileSystem.rename = (from, to) => { files.set(to, files.get(from)); files.delete(from); };
   core.FileSystem.mkdir = () => {};
   const body = JSON.stringify(sampleFeed(30));
   let reads = 0, etag = '"v1"';
-  core.Http.request = async () => ({ ok: true, status: 200, headers: { etag }, text: async () => { reads++; return body; } });
+  // (1.0: the catalog's edits and the details it lacks are asked for too; none here)
+  core.Http.request = async (url) => /\/(?:edits|meta)\.jlx$/.test(url) ? { ok: false, status: 404, headers: {}, text: async () => '' } : ({ ok: true, status: 200, headers: { etag }, text: async () => { reads++; return body; } });
   try {
     await feeds.refreshFeeds();
     assert.equal(reads, 1);
     assert.equal(caches().length, 1);
     assert.equal(JSON.parse(caches()[0][1]).etag, '"v1"', 'the cache keeps the ETag');
+    assert.equal(JSON.parse(caches()[0][1]).document.games.length, 30, '0.5.8: written in pieces, it reads back whole');
     files.clear();
     await feeds.refreshFeeds();
     assert.equal(reads, 1, 'the same copy is not read again');
@@ -2437,7 +2529,7 @@ test('feeds: a copy the server tags with the ETag the cache has is not read, che
     await feeds.refreshFeeds();
     assert.equal(reads, 4);
   } finally {
-    Object.assign(core.FileSystem, { writeFile: kept.writeFile, rename: kept.rename, mkdir: kept.mkdir });
+    Object.assign(core.FileSystem, { writeFile: kept.writeFile, appendFile: kept.appendFile, rename: kept.rename, mkdir: kept.mkdir });
     core.Http.request = kept.request;
   }
 });
@@ -2478,8 +2570,10 @@ test('settings: the support panel is opt-in, says nothing is locked, and its QR 
   // Opening it gives it focus, so the whole code scrolls into view and stays there to be scanned.
   assert.match(settings, /if \(!support\) focusLater\("settings:support:qr"\)/);
   assert.match(settings, /focusKey: "settings:support:qr"/);
-  // 0.5.6: the Ko-fi page itself, not Buy Me a Coffee.
-  assert.match(settings, /var SUPPORT_URL = "https:\/\/ko-fi\.com\/jvk3r"/);
+  // 1.0: jobees.org's Support screen: donations are crypto only (0.5.6 to 0.5.8 had Ko-fi), and never for servers.
+  assert.match(settings, /var SUPPORT_URL = "https:\/\/jobees\.org\/#support"/);
+  assert.doesNotMatch(en['settings.support.note'], /server|hosting/i);
+  assert.match(en['phone.support.note'], /Crypto only/);
   assert.match(en['settings.support.free'], /Nothing in Jobee'sLair is locked/);
   assert.match(en['settings.support.detail'], /Optional/);
   const png = readFileSync(path.join(repo, 'app/assets/support-qr.png'));
@@ -2632,49 +2726,44 @@ test('boot confirmation: the installer starts once, from Boot, before the startu
   assert.match(update, /function startUpdateChecks\(\) \{\s*startInstaller\(\);/, 'the update checks rely on it, not repeat it');
 });
 
-// ---- 0.3.0 beta 1: what a release is for a 13.60 console (release-sets.js releaseType) ----
+// ---- 0.3.0 beta 1: what a release is (release-sets.js releaseType; 1.0: no firmware verdict on it) ----
 const { releaseType, withReleaseTypes } = await load('app/state/release-sets.js');
 const { createReleaseCache } = await load('app/state/release-cache.js');
-const { ps5FakePackagesLaunch } = await load('app/state/firmware.js');
+const firmwareModule = await load('app/state/firmware.js');
 
-test('release types: images, folder dumps and backports are 13.60 ready; a PS5 FPKG is not; FFPKG is never mistaken for FPKG', () => {
-  const type = (release, platform = 'ps5') => { const t = releaseType(release, platform); return [t.dumpType, t.imageFormat, t.compatible1360]; };
-  assert.deepEqual(type({ format: 'exfat', filename: 'Game.exfat' }), ['image', 'exfat', true]);
-  assert.deepEqual(type({ format: 'ffpkg', filename: 'Game.ffpkg' }), ['image', 'ffpkg', true]);
-  assert.deepEqual(type({ format: 'ffpfsc', filename: 'Game.ffpfsc' }), ['image', 'ffpfs', true]);
-  assert.deepEqual(type({ format: 'pkg', filename: 'PPSA01234-game.pkg' }), ['fpkg', null, false], 'PS5: installs, does not launch above 11.60');
-  assert.deepEqual(type({ format: 'pkg', filename: 'CUSA01234-game.pkg' }, 'ps4'), ['fpkg', null, null], 'PS4: not confirmed either way');
-  assert.deepEqual(type({ format: 'rar', label: 'USA Folder Dump - Direct', filename: 'Game.rar' }), ['folder', null, true]);
-  assert.deepEqual(type({ format: 'rar', label: 'USA Base - Direct', url: 'https://h.example/Game_ShadowMount.rar', filename: 'x.rar' }), ['folder', null, true]);
-  assert.deepEqual(type({ format: 'zip', filename: 'Game.exfat.zip' }), ['image', 'exfat', true], 'an archive of an image');
-  assert.deepEqual(type({ format: 'rar', label: 'USA FFPKG - Direct', filename: 'Game.rar' }), ['image', 'ffpkg', true], 'FFPKG is an image');
-  assert.deepEqual(type({ format: 'rar', filename: 'Game.ffpkg.rar' }), ['image', 'ffpkg', true]);
-  assert.deepEqual(type({ format: 'rar', label: 'USA Base FPKG - Direct', filename: 'Game.rar' }), ['fpkg', null, false]);
-  assert.deepEqual(type({ format: 'rar', filename: 'Game.pkg.rar' }), ['fpkg', null, false]);
-  assert.deepEqual(type({ format: 'zip', label: 'USA Backport (v01.10) - Direct', filename: 'Game-Backport.zip' }, 'ps4'), ['backport', null, true]);
+test('release types: images, folder dumps, backports and FPKGs are told apart; FFPKG is never mistaken for FPKG; no firmware verdict (1.0)', () => {
+  const type = (release, platform = 'ps5') => { const t = releaseType(release, platform); assert.equal('compatible1360' in t, false, '1.0: every kind runs'); return [t.dumpType, t.imageFormat]; };
+  assert.deepEqual(type({ format: 'exfat', filename: 'Game.exfat' }), ['image', 'exfat']);
+  assert.deepEqual(type({ format: 'ffpkg', filename: 'Game.ffpkg' }), ['image', 'ffpkg']);
+  assert.deepEqual(type({ format: 'ffpfsc', filename: 'Game.ffpfsc' }), ['image', 'ffpfs']);
+  assert.deepEqual(type({ format: 'pkg', filename: 'PPSA01234-game.pkg' }), ['fpkg', null]);
+  assert.deepEqual(type({ format: 'pkg', filename: 'CUSA01234-game.pkg' }, 'ps4'), ['fpkg', null]);
+  assert.deepEqual(type({ format: 'rar', label: 'USA Folder Dump - Direct', filename: 'Game.rar' }), ['folder', null]);
+  assert.deepEqual(type({ format: 'rar', label: 'USA Base - Direct', url: 'https://h.example/Game_ShadowMount.rar', filename: 'x.rar' }), ['folder', null]);
+  assert.deepEqual(type({ format: 'zip', filename: 'Game.exfat.zip' }), ['image', 'exfat'], 'an archive of an image');
+  assert.deepEqual(type({ format: 'rar', label: 'USA FFPKG - Direct', filename: 'Game.rar' }), ['image', 'ffpkg'], 'FFPKG is an image');
+  assert.deepEqual(type({ format: 'rar', filename: 'Game.ffpkg.rar' }), ['image', 'ffpkg']);
+  assert.deepEqual(type({ format: 'rar', label: 'USA Base FPKG - Direct', filename: 'Game.rar' }), ['fpkg', null]);
+  assert.deepEqual(type({ format: 'rar', filename: 'Game.pkg.rar' }), ['fpkg', null]);
+  assert.deepEqual(type({ format: 'zip', label: 'USA Backport (v01.10) - Direct', filename: 'Game-Backport.zip' }, 'ps4'), ['backport', null]);
   assert.equal(releaseType({ format: 'zip', label: 'USA Backport (v01.10)' }, 'ps4').platform, 'ps4');
-  assert.deepEqual(type({ format: 'rar', filename: 'Game.rar' }), ['unknown', null, null], 'nothing says: nothing claimed');
-  assert.deepEqual(type({ format: 'binary', filename: 'download' }), ['unknown', null, null]);
-  assert.deepEqual(type({ format: 'archive-set', label: 'USA Base · 3 parts', parts: [{ number: 1, sources: [{ filename: 'Game.ShadowMount.part1.rar' }] }] }), ['folder', null, true], "a set, by its parts' names");
-  assert.deepEqual(type({ format: 'exfat', filename: 'Game%20exFAT.exfat' }), ['image', 'exfat', true]);
+  assert.deepEqual(type({ format: 'rar', filename: 'Game.rar' }), ['unknown', null], 'nothing says: nothing claimed');
+  assert.deepEqual(type({ format: 'binary', filename: 'download' }), ['unknown', null]);
+  assert.deepEqual(type({ format: 'archive-set', label: 'USA Base · 3 parts', parts: [{ number: 1, sources: [{ filename: 'Game.ShadowMount.part1.rar' }] }] }), ['folder', null], "a set, by its parts' names");
+  assert.deepEqual(type({ format: 'exfat', filename: 'Game%20exFAT.exfat' }), ['image', 'exfat']);
 });
 
-test('firmware: PS5 fake packages launch up to 11.60 only', () => {
-  assert.equal(ps5FakePackagesLaunch('13.60'), false);
-  assert.equal(ps5FakePackagesLaunch('12.00'), false);
-  assert.equal(ps5FakePackagesLaunch('11.60'), true);
-  assert.equal(ps5FakePackagesLaunch('11.0'), true);
-  assert.equal(ps5FakePackagesLaunch('4.03'), true);
-  assert.equal(ps5FakePackagesLaunch(null), null, 'unknown firmware: not claimed');
+test('firmware: the 11.60 fake-package rule is gone (1.0: fake packages run with kstuff)', () => {
+  assert.equal('ps5FakePackagesLaunch' in firmwareModule, false);
 });
 
-test('ranking: a source that runs on 13.60 is recommended over a PS5 FPKG, even from a faster host', () => {
+test('ranking: a PS5 FPKG is no longer pushed behind a folder dump: the faster host comes first (1.0)', () => {
   const fpkg = { id: 'f', provider: 'archive.org', url: 'https://archive.org/download/x/PPSA01234-game.pkg', format: 'pkg', filename: 'PPSA01234-game.pkg', label: 'USA Base (v01.00) - Direct' };
   const dump = { id: 'd', provider: 'mirror.example', url: 'https://mirror.example/Game.rar', format: 'rar', filename: 'Game.rar', label: 'USA Folder Dump (v01.00) - Direct' };
-  const typed = withReleaseTypes([fpkg, dump], 'ps5');
-  assert.equal(preferredRelease([fpkg, dump]), 0, 'without types Archive.org would come first');
-  assert.equal(preferredRelease(typed), 1);
-  assert.equal(preferredRelease(withReleaseTypes([fpkg], 'ps5')), 0, 'the only source is still offered');
+  assert.equal(preferredRelease(withReleaseTypes([fpkg, dump], 'ps5')), 0);
+  assert.equal(preferredRelease(withReleaseTypes([dump, fpkg], 'ps5')), 1);
+  const image = { id: 'i', provider: 'mirror.example', url: 'https://mirror.example/Game.exfat', format: 'exfat', filename: 'Game.exfat', label: 'USA (v01.00)' };
+  assert.equal(preferredRelease(withReleaseTypes([fpkg, image], 'ps5')), 1, 'a disk image still comes before a package or archive');
 });
 
 test('release cache: every release carries its type, the platform from the title ID', () => {
@@ -2685,8 +2774,8 @@ test('release cache: every release carries its type, the platform from the title
   const cache = createReleaseCache((file) => JSON.stringify(files[file]));
   const [ps5] = cache('data/releases/PPSA01234.json');
   const [ps4] = cache('data/releases/CUSA01234.json');
-  assert.deepEqual([ps5.dumpType, ps5.compatible1360, ps5.platform], ['fpkg', false, 'ps5']);
-  assert.deepEqual([ps4.dumpType, ps4.compatible1360, ps4.platform], ['fpkg', null, 'ps4']);
+  assert.deepEqual([ps5.dumpType, ps5.platform], ['fpkg', 'ps5']);
+  assert.deepEqual([ps4.dumpType, ps4.platform], ['fpkg', 'ps4']);
 });
 
 test('release types: words joined by underscores count (Game_ShadowMount, Folder_Dump, exFAT_v1)', () => {
@@ -2915,7 +3004,7 @@ test('7z: one that needs more memory than the console has is refused before it d
   assert.equal(job.error, TOO_BIG);
   assert.equal(downloads.requests.length, 0, 'not a byte downloaded');
   assert.deepEqual(http.calls.map((call) => [call.url, call.range, call.binary]),
-    [['https://example.com/Game.7z', 'bytes=0-31', true], ['https://example.com/Game.7z', 'bytes=900-999', true]]);
+    [['https://example.com/Game.7z', 'bytes=0-0', true], ['https://example.com/Game.7z', 'bytes=0-31', true], ['https://example.com/Game.7z', 'bytes=900-999', true]], 'the server\'s size (1.0), then the 7z\'s two ends');
   const { explainError, finalError } = await load('app/downloads/errors.js');
   assert.equal(explainError(job.error).title, en['errors.archiveTooLarge']);
   assert.ok(finalError(job.error), 'the card and the game page offer another source, not Retry');
@@ -2946,7 +3035,8 @@ test('7z: a host that redirects with a page of its own (VikingFile: a 302 and 2 
   const job = await settle(queue, queue.enqueue(game, image('Game.7z'), '/data'));
   assert.equal(job.error, TOO_BIG);
   assert.equal(downloads.requests.length, 0, 'not a byte downloaded');
-  assert.deepEqual(http.calls.map((call) => call.url), ['https://example.com/Game.7z', 'https://cdn.example.com/Game.7z', 'https://example.com/Game.7z', 'https://cdn.example.com/Game.7z']);
+  // the server's size through the redirect (1.0), then the 7z's two ends, each through it again
+  assert.deepEqual(http.calls.map((call) => call.url), ['https://example.com/Game.7z', 'https://cdn.example.com/Game.7z', 'https://example.com/Game.7z', 'https://cdn.example.com/Game.7z', 'https://example.com/Game.7z', 'https://cdn.example.com/Game.7z']);
 });
 
 test('7z: refused before a byte, it fails over to the next source', async () => {
@@ -2961,7 +3051,8 @@ test('7z: refused before a byte, it fails over to the next source', async () => 
 });
 
 test('7z: one whose end fits downloads; another format, a server without ranges or a longer file are left to the extraction', async () => {
-  for (const [name, server, calls] of [['Game.7z', {}, 2], ['Game.zip', {}, 1], ['Game.7z', { whole: true }, 1], ['Game.7z', { size: 2000 }, 1]]) {
+  // (1.0: one call more each, the server's size read once before anything; the listing's is kept in all four)
+  for (const [name, server, calls] of [['Game.7z', {}, 3], ['Game.zip', {}, 2], ['Game.7z', { whole: true }, 2], ['Game.7z', { size: 2000 }, 2]]) {
     const fs = memoryFs();
     const downloads = engine(fs);
     const http = rangeServer(server);
@@ -3133,17 +3224,16 @@ test('formats: data/formats.js is current with the bundled releases (run tools/c
   assert.equal(shipped, formatsModule(buildFormats()));
 });
 
-test('formats: a game is 13.60 ready with a folder dump or any disk image, not with an FPKG or backport alone', async () => {
-  const { gameFormats, ready1360 } = await load('app/state/formats.js');
-  const kinds = gameFormats([
+test('formats: a game\'s kinds of download, in KINDS order; no "13.60 ready" any more (1.0)', async () => {
+  const formats = await load('app/state/formats.js');
+  const kinds = formats.gameFormats([
     { id: 'a', format: 'pkg', label: 'EUR Base', url: 'https://example.com/a.pkg' },
     { id: 'b', format: 'binary', label: 'USA BackPort 4.03 - Vikingfile', url: 'https://example.com/b' },
     { id: 'c', format: 'ffpfsc', label: 'Release', url: 'https://example.com/c.ffpfsc' },
   ], 'ps5');
   assert.deepEqual(kinds, ['ffpfs', 'backport', 'fpkg']);
-  assert.equal(ready1360(kinds), true);
-  assert.equal(ready1360(['backport', 'fpkg']), false);
-  assert.deepEqual(gameFormats([{ id: 'd', format: 'binary', label: 'Folder Dump - Gofile', url: 'https://example.com/d.rar' }], 'ps5'), ['folder']);
+  assert.equal('ready1360' in formats, false);
+  assert.deepEqual(formats.gameFormats([{ id: 'd', format: 'binary', label: 'Folder Dump - Gofile', url: 'https://example.com/d.rar' }], 'ps5'), ['folder']);
 });
 
 // A slower until, for flows that wait on timers (the capture-ahead countdown).
@@ -3548,23 +3638,15 @@ test("an archive of packages installs the game's first and its backport's last; 
   assert.ok(!fs.exists('/data/downloads/archives/Game.zip'), 'the archive goes once it is unpacked');
 });
 
-test('a PS5 package from a source that never said so waits on Install above 11.60, with the reason; at 11.00 it installs (0.5.5, issue #2)', async () => {
-  const fs = memoryFs();
-  const packages = installer();
-  const queue = queueWith({ fs, downloads: engine(fs), archives: extractor(fs, { 'Game.pkg': 900 }), packages });
-  const id = queue.enqueue(game, image('Game.zip', 500), '/data');
-  let job = await settle(queue, id);
-  assert.equal(job.state, 'installer-required');
-  assert.equal(job.message, en['downloads.fpkgHeld']);
-  assert.deepEqual(packages.installed, [], 'not installed by itself');
-  queue.install(id);
-  job = await settle(queue, id);
-  assert.equal(job.state, 'installed', job.error);
-  const old = memoryFs();
-  const older = installer();
-  const low = queueWith({ fs: old, downloads: engine(old), archives: extractor(old, { 'Game.pkg': 900 }), packages: older, firmware: () => '11.00' });
-  job = await settle(low, low.enqueue(game, image('Game.zip', 500), '/data'));
-  assert.equal(job.state, 'installed', 'it starts there');
+test('a PS5 package from a source that never said so installs by itself on any firmware (1.0; 0.5.5 held it above 11.60)', async () => {
+  for (const firmware of ['13.60', '14.40', '11.00']) {
+    const fs = memoryFs();
+    const packages = installer();
+    const queue = queueWith({ fs, downloads: engine(fs), archives: extractor(fs, { 'Game.pkg': 900 }), packages, firmware: () => firmware });
+    const job = await settle(queue, queue.enqueue(game, image('Game.zip', 500), '/data'));
+    assert.equal(job.state, 'installed', `${firmware}: ${job.error}`);
+    assert.deepEqual(packages.installed.map((path) => path.slice(path.lastIndexOf('/') + 1)), ['Game.pkg']);
+  }
 });
 
 test('an install cut off by closing the app waits on Install at the next launch, and Install finishes it', async () => {
@@ -3619,6 +3701,16 @@ test('the Discover carousel takes games with a banner alone when too few have a 
   const logos = Array.from({ length: SLIDES }, (_, i) => game(`PPSA0000${i}`, true));
   assert.ok(pickFeatured([...banners, ...logos]).every((picked) => picked.art.logo), 'enough logos: only those');
   assert.deepEqual(pickFeatured(banners.map((picked) => ({ ...picked, art: {} }))), []);
+});
+
+test('games the maker pins to the carousel come first, in order; one without a banner is skipped (1.0)', async () => {
+  const { SLIDES, pickFeatured } = await load('app/browse/featured.js');
+  const game = (id, hero = true) => ({ id, title: id, developer: id, genres: [], art: hero ? { hero: `https://example.com/${id}.jpg` } : {} });
+  const list = [...Array.from({ length: 8 }, (_, i) => game(`PPSA0000${i}`)), game('PPSA38500'), game('PPSA09999', false)];
+  const picked = pickFeatured(list, Math.random, ['PPSA38500', 'PPSA09999', 'PPSA00003']);
+  assert.equal(picked.length, SLIDES);
+  assert.deepEqual(picked.slice(0, 2).map((g) => g.id), ['PPSA38500', 'PPSA00003']);
+  assert.ok(!picked.some((g) => g.id === 'PPSA09999'), 'no banner, no slide');
 });
 
 // ---- 0.5.5 ----

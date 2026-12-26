@@ -22,8 +22,10 @@ const { encodeJlx, readJlx } = await import(new URL('../../app/state/jlx.js', im
 const jlxSize = (value) => encodeJlx(value).length - 5;
 const API = 'https://pegasus-dl.dev/api/catalogs';
 const UA = 'JobeesLair-live-feed (+https://github.com/JVK3R/JobeesLair)';
-// A little under the app's limits, so a console never has to cut the feed short.
-const MAX_GAMES = 1450, MAX_LINKS = 5800, MAX_BYTES = 1.9 * 1024 * 1024;
+// A little under the app's limits, so a console never has to cut the feed short. 2026-12-03: 1.6 MiB (1.9 before): at
+// 1.9 MiB, reading it ran 0.5.7's 32 MiB heap out of memory on about half of launches (GitHub #17; 0.5.8 reads it with
+// far less held at once, but every console on 0.5.7 reads this file too).
+const MAX_GAMES = 1450, MAX_LINKS = 5800, MAX_BYTES = 1.6 * 1024 * 1024;
 // Links kept per game: every build gets one before any build gets a second.
 const NEW_GAME_LINKS = 16, KNOWN_GAME_LINKS = 4;
 const TITLE_ID = /^(?:CUSA|PPSA)\d{5}$/;
@@ -164,11 +166,14 @@ async function readArt(ids, art, today) {
   return asked;
 }
 // A game's art in the feed: the store's covers first (the size the bundled ones use), then Pegasus's poster.
+// 2026-12-03: one fallback, not four (about 200 KB of the feed): Pegasus's poster when the cover is the store's (another
+// host, so it shows when the store's doesn't), else the store's next.
 function artOf(game, store) {
   const covers = [...(store?.cover ?? []).map((url) => `${url}?w=384&thumb=false`), ...(game.cover ? [game.cover] : [])];
+  const fallback = game.cover && covers[0] !== game.cover ? game.cover : covers[1];
   return {
     ...(covers.length ? { cover: covers[0] } : {}),
-    ...(covers.length > 1 ? { coverFallbacks: covers.slice(1, 5) } : {}),
+    ...(fallback ? { coverFallbacks: [fallback] } : {}),
     ...(store?.hero ? { hero: `${store.hero}?w=1920&thumb=false` } : {}),
   };
 }

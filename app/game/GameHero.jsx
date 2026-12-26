@@ -8,12 +8,11 @@ import { BackLink } from './BackLink.jsx';
 import { DownloadButton } from './DownloadButton.jsx';
 import { COVER, HERO, LOGO } from './art.js';
 import { canDownload } from './releases.js';
-import { readyLinks } from './sources.js';
+import { readyLinks, runsHere, typeKey } from './sources.js';
 import { useHealthyReleases } from '../state/links.js';
-import { deviceFacts } from '../state/device.js';
 import { SPAN_MAX, fitBytes } from '../i18n/fit.js';
 import { latin, useLocale, useT } from '../i18n/index.js';
-import { genreLabel, listedId, readyLabel } from '../state/catalog.js';
+import { genreLabel, listedId } from '../state/catalog.js';
 import { useStoreActions, useWishlist } from '../state/store.jsx';
 import { Button2 } from '../ui/Button.jsx';
 import { Cover } from '../ui/Cover.jsx';
@@ -27,22 +26,18 @@ import { Icon } from '../ui/Icon.jsx';
   var STAR_GOLD = "#fbbf24";
   var GREEN = "#4ade80";
   var PILL_TEXT = { fontFamily: "Exo2", fontSize: 19, fontWeight: 600, lineHeight: 26 };
-  // 0.5.1: whether the game has a download that runs on this console, said on the page at once, before any
-  // list is opened: "13.60 Ready · 3 links" in green (or "Ready for 9.60"), else "No 13.60 Ready links".
+  // What the game's downloads are and how many work, said on the page at once, before any list is opened: "FPKG ·
+  // .exfat Image · 3 links" in green (1.0: in the place of 0.5.1's firmware pill; every kind runs now).
+  // Nothing when no link works (the download button says why).
   function ReadyPill({ game }) {
     const t2 = useT();
     // With what the link check found (state/links.js), as the button's own list: a link found gone is not counted.
     const releases = useHealthyReleases(game.releases || []);
-    let count = 0, firmware = "";
-    try {
-      firmware = deviceFacts().firmware;
-    } catch {
-    }
-    count = readyLinks(releases, firmware);
-    if (!count && !canDownload(game)) return null;
-    const label = readyLabel(t2("release.compat.ready"));
-    const tone = count ? GREEN : colors.muted;
-    return jsx(View, { style: { borderRadius: radius.xs, borderWidth: 1, borderColor: tone, paddingHorizontal: 10, paddingVertical: 2 }, children: jsx(Text, { style: { ...PILL_TEXT, color: tone }, children: count ? t2("game.readyLinks", { label, count }) : t2("game.noReadyLinks", { label }) }) });
+    const count = readyLinks(releases);
+    if (!count) return null;
+    const kinds = [...new Set(releases.filter((release) => runsHere(release)).map(typeKey).filter(Boolean))].slice(0, 3).map((key) => t2(key));
+    const text = kinds.length ? t2("game.readyLinks", { label: kinds.join(" \xB7 "), count }) : t2("game.links", { count });
+    return jsx(View, { style: { borderRadius: radius.xs, borderWidth: 1, borderColor: GREEN, paddingHorizontal: 10, paddingVertical: 2 }, children: jsx(Text, { style: { ...PILL_TEXT, color: GREEN }, children: text }) });
   }
   // 76635 as "76.6K", 1250000 as "1.3M": the count beside a store rating.
   var compactCount = (count) => count >= 1e6 ? `${(count / 1e6).toFixed(1).replace(/\.0$/, "")}M` : count >= 1e4 ? `${(count / 1e3).toFixed(1).replace(/\.0$/, "")}K` : String(count);

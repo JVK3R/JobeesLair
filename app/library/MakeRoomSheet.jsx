@@ -125,7 +125,8 @@ import { DeviceInfo, FileSystem, Text, View } from '@ps5-react/core';
     runner();
     const room = useRoomRunner();
     const [version, setVersion] = (0, useState)(0);
-    const { jobs, files, entries, drives } = useShelf(version);
+    // (sync, 0.5.8: its plan is made from every drive's files, never from part of them.)
+    const { jobs, files, entries, drives } = useShelf(version, { sync: true });
     const mounts = useMounts();
     const playtimes = usePlaytimes();
     const kept = useKeptInternal();

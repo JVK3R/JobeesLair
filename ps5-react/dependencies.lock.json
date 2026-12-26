@@ -63,6 +63,11 @@
     "url": "https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip",
     "sha256": "8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da"
   },
+  "sdkSource": {
+    "note": "Jobee'sLair 1.0's payloads are built from this SDK revision (firmware up to 14.42), unchanged, with --payload-sdk",
+    "url": "https://github.com/ps5-payload-dev/sdk.git",
+    "revision": "dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0"
+  },
   "react": "18.3.1",
   "reactReconciler": "0.29.2",
   "quickjs": "0.15.0",

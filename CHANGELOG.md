@@ -4,6 +4,55 @@ What changed in each version of Jobee'sLair. Each release on
 [GitHub](https://github.com/JVK3R/JobeesLair/releases) carries the full notes, the files and their
 SHA-256 checksums.
 
+## 1.0 (2026-12-26)
+
+- **Built for newer firmware.** The app's helpers (downloads, unpacking, installs, updates, the phone companion) are
+  now built with a payload SDK that knows firmware up to 14.42. Earlier builds only knew up to 13.60, so on newer
+  firmware those helpers could not start. Tested on 14.40: a game downloaded, installed and launched.
+- **Fake packages are a normal choice now.** The "Ready for 13.60" row, the "13.60 Ready" tags and filter, and the
+  "needs firmware 11.60 or lower" warnings are gone. Every source says plainly what it is (FPKG, .exfat Image, FFPFS
+  Image, Folder Dump, Backport). A package installs through the console's own installer and needs kstuff running; if
+  the console refuses one, the app says so. In the old row's place on Browse: **Direct download**, the games the app
+  downloads by itself with no browser page.
+- **Smoother.** A new live catalog no longer freezes the screen for a second after launch (it is read a game at a
+  time); a game's page no longer redraws its whole download button four times a second while the game downloads;
+  changing screens no longer redraws the store behind them; a game's page opens with what shows first and builds the
+  rest right after.
+- **A listed size that is a little off no longer stops a download.** When only the catalog gives a file's size, the
+  app asks the server for the exact size first and uses it, as long as the two are close (a size written in GiB
+  instead of GB is 7% short). A file far from its listed size is still refused, so a host's error page never passes
+  for the game.
+- **Games missing their details get them.** Games without genres, a release date, a publisher, a summary or a cover
+  that shows now get them from a list kept up to date outside the app, so they sort and filter with the rest. A
+  game's own details are never replaced.
+- **A download named without its file type gets it.** A file saved under a host's share code (no ".pkg") could not
+  be installed; it now gets the ending its type needs.
+- **VikingFile links on its old address work again.** VikingFile's old domain stopped working; the app now opens
+  those links at vikingfile.com, which still has most of the files.
+- **The catalog can be fixed between releases.** Corrections to games and links reach every console from the catalog's
+  own list, on top of the bundled and live catalogs.
+- Maintenance in how pictures load.
+- **Supporting development** in Settings and on the phone page now points to jobees.org's Support page (crypto only).
+- Everything from 0.5.8 Pre Release 1 below.
+
+## 0.5.8 Pre Release 1 (2026-12-03)
+
+- **The catalog takes a third less memory.** On about half of launches the newest games failed to come in ("out of
+  memory"). Bringing in the catalog now needs about 17 MB instead of 27, and reading it at launch 14 MB instead of 21.
+  A catalog over 2 MB no longer stops arriving.
+- **TorBox downloads should no longer get your console blocked.** Downloads through TorBox open 4 connections
+  (TorBox's own limit for download managers) instead of 64, and Retry asks TorBox for a fresh link.
+- **FileKeeper links are set aside.** FileKeeper refuses downloads from Jobee'sLair, so its links now show as
+  unavailable with that reason, after the sources that work, instead of being tried.
+- **Covers.** About 220 games pointed at a picture host that no longer exists. They now show another picture, or the
+  plain tile, without trying the dead host again and again.
+- **My Library shows before your drives are read.** It used to read every drive before drawing anything. Now it draws
+  first, then reads your drives one at a time.
+- **Lighter on the server.** The player count and announcements are checked every five minutes instead of every
+  minute.
+- **Better logs for bug reports.** The log now says how the last session ended (closed in order, or a crash or Close
+  application), and what came back when the shared dead links couldn't be read.
+
 ## 0.5.7 (2026-11-08)
 
 - **The store's catalog comes in a new format.** New games keep reaching the store between releases. 0.5.6 and

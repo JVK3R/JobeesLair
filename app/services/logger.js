@@ -162,11 +162,53 @@ import { TITLE_ID } from '../version.js';
    * Starts logging: a header line (what build, what console), then console.log / warn / error are copied into
    * the file as well as going where they went before. Once only; `facts` is what the header says.
    */
+  // 0.5.8 (GitHub #19): how the last session ended. The app hears of no close (the PS button's Close application, a
+  // crash or the power end it without a word), so each session keeps session.json beside the log: when it opened, when
+  // it was last alive (every ALIVE_MS) and whether it closed in order (closingInOrder: the app's own exits). The next
+  // launch says in the log how long the last one ran and whether it closed in order, so a crash is told from a quit.
+  var ALIVE_MS = 3e4;
+  var sessionPath = () => `${Platform.OS === "ps5" ? `/data/ps5-react/${TITLE_ID}/logs` : `${DATA_DIR}/logs`}/session.json`;
+  var session = null;
+  function writeSession() {
+    try {
+      FileSystem.writeFile(sessionPath(), JSON.stringify(session));
+    } catch {
+    }
+  }
+  function lastSession(out) {
+    let last = null;
+    try {
+      last = JSON.parse(FileSystem.readFile(sessionPath()));
+    } catch {
+    }
+    if (!last || !Number.isFinite(last.opened) || !Number.isFinite(last.alive)) return;
+    const ran = Math.max(0, Math.round((last.alive - last.opened) / 1e3));
+    // (Date.now() only: the console's engine has no Date beyond it.)
+    const ago = Math.max(0, Math.round((Date.now() - last.opened) / 6e4));
+    const when = `${ago} min before this launch`;
+    if (last.closed) out.log("app", `the last session (opened ${when}) closed in order after ${ran} s: ${last.closed}`);
+    else out.log("app", `the last session (opened ${when}) was last alive ${ran} s in and did not close in order: a crash, the PS button's Close application, or the console going off`, "WARN");
+  }
+  /** The app is about to close itself (`why`): the next launch reads that it closed in order. */
+  function closingInOrder(why) {
+    if (!session) return;
+    session = { ...session, alive: Date.now(), closed: String(why).slice(0, 80) };
+    writeSession();
+    log("app", `closing in order: ${why}`);
+    logger().flush?.();
+  }
   function installLogger(facts = {}) {
     if (installed) return logger();
     installed = true;
     const out = logger();
     out.log("app", `log opened ${Object.entries(facts).map(([name, value]) => `${name}=${value}`).join(" ")}`);
+    lastSession(out);
+    session = { opened: Date.now(), alive: Date.now(), closed: "" };
+    writeSession();
+    setInterval(() => {
+      session = { ...session, alive: Date.now() };
+      writeSession();
+    }, ALIVE_MS);
     for (const [method, level] of [["log", "INFO"], ["warn", "WARN"], ["error", "ERROR"]]) {
       const original = console[method]?.bind(console);
       if (!original) continue;
@@ -185,4 +227,4 @@ import { TITLE_ID } from '../version.js';
   }
   var log = (category, message, level) => logger().log(category, message, level);
 
-export { createLogger, installLogger, log, logger, redact };
+export { closingInOrder, createLogger, installLogger, log, logger, redact };

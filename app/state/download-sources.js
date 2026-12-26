@@ -2,7 +2,8 @@
 // reconstructed from the esbuild bundle in eboot.bin
 // MODIFIED: archiveRefusal, so an Archive.org 401/403 is a dead link, not a browser check.
 // MODIFIED (from Overdrive 1.0.6, MyLuxy): Vikingfile's own file links are direct and its pages give theirs;
-// FileKeeper's file is had without the browser, by waiting its countdown and posting its form.
+// FileKeeper's file was had without the browser until 0.5.8; it refuses the app's own requests now, so its page opens
+// in the browser.
 // MODIFIED: a source marked `debrid` (state/debrid.js) is of kind "debrid": the resolver hands it to the
 // debrid provider given to it, which answers with that service's direct link.
 // MODIFIED (0.5.1): a magnet link is of kind "torrent": it downloads only through a debrid service (which
@@ -28,7 +29,7 @@
     rootz: ["rootz.so"]
   };
   // The hosts this resolver reaches the file of without the browser, whatever the catalog says.
-  var RESOLVED_KINDS = /* @__PURE__ */ new Set(["filekeeper", "rootz"]);
+  var RESOLVED_KINDS = /* @__PURE__ */ new Set(["rootz"]);
   var isHost = (host2, domain) => host2 === domain || host2.endsWith(`.${domain}`);
   // Archive.org answers 401 for a restricted item and 403 for one taken down. Neither is a
   // check a browser can pass: a login there gives the app no access, it only stays in the
@@ -81,15 +82,6 @@
     }
   };
   var htmlResponse = (response) => /(?:text\/html|application\/xhtml)/i.test(response.headers?.["content-type"] || "");
-  // A wait the queue's cancel ends early: FileKeeper's countdown.
-  var pause = (ms, signal) => new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(timer);
-      resolve();
-    });
-  });
-  var FILEKEEPER_COUNTDOWN_MS = 5e3;
   // `debrid`: { resolve(source, { signal }) -> { url } } for sources marked `debrid` (state/debrid.js).
   function createSourceResolver({ http, debrid = null }) {
     async function request(url, options = {}) {
@@ -107,34 +99,9 @@
       if (response.status >= 300) throw new BrowserRequired(url, "The final file redirects with custom headers. Choose another source.");
       return { url: webURL(response.url || url).url, headers, rejectHtml: true };
     }
-    // FileKeeper's page has no human check: a five-second countdown, then its Free Download button
-    // posts op=download2 with the file's code, and the answer redirects to the file on Datanodes'
-    // dlproxy.uk gateway. The page keeps the file in a cookie the engine never hands to the app, so the
-    // same form goes to the file's own address, /<code>, which needs none, once the countdown is out.
-    async function fileKeeper(url, signal) {
-      const code = /^\/([a-z0-9]{12})(?:[/?]|$)/i.exec(webURL(url).path)?.[1];
-      if (!code) throw new BrowserRequired(url);
-      console.log("[sources] filekeeper", code, "- waiting its countdown, then posting its form");
-      await pause(FILEKEEPER_COUNTDOWN_MS, signal);
-      if (signal?.aborted) throw new Error("Cancelled.");
-      const next = await request(url, {
-        signal,
-        method: "POST",
-        followRedirects: false,
-        headers: { "Content-Type": "application/x-www-form-urlencoded", Referer: url },
-        body: `op=download2&id=${code}&rand=&referer=&method_free=&down_direct=1`
-      });
-      const location2 = next.headers?.location;
-      console.log("[sources] filekeeper answered HTTP", next.status, location2 ? `with ${webURL(absolute(location2, url)).host}` : "without a file");
-      if (!location2) throw new Error("Source unavailable: FileKeeper gave no file. Choose another source.");
-      // The catalog's FileKeeper sizes are rounded (1 GiB for a 1.6 GB file), and the engine holds a
-      // download to its expected size exactly: the file's own length, from the same HEAD, replaces it.
-      const file = absolute(location2, url);
-      const head = await request(file, { method: "HEAD", signal });
-      if (htmlResponse(head) || head.status >= 300) throw new BrowserRequired(url);
-      const bytes = Number(head.headers?.["content-length"]);
-      return { url: webURL(head.url || file).url, rejectHtml: true, ...Number.isSafeInteger(bytes) && bytes > 0 ? { expectedBytes: bytes } : {} };
-    }
+    // 0.5.8: FileKeeper refuses Jobee'sLair's own requests (its Cloudflare answers 403 to the app since 2026-12), so the
+    // app no longer asks it for the file itself: its page opens in the console's browser like any host page, the
+    // player waits its countdown there, and the file link is caught as on the other hosts.
     // 0.5.1: Rootz's page (/d/<id>) is a script that sends the browser to /api/files/proxy-download/<id>,
     // which redirects to the file on its CDN (cdn-files.alcyone.so) with no check of any kind. The console
     // browser seldom got that far, so the address is asked for here. A missing file answers 404; a
@@ -147,10 +114,12 @@
       console.log("[sources] rootz", id, "answered HTTP", next.status, location2 ? `with ${webURL(absolute(location2, url)).host}` : "without a file");
       if (!location2) throw new BrowserRequired(url);
       const file = absolute(location2, url);
-      const head = await request(file, { method: "HEAD", signal });
-      if (htmlResponse(head) || head.status >= 300) throw new BrowserRequired(url);
-      const bytes = Number(head.headers?.["content-length"]);
-      return { url: webURL(head.url || file).url, rejectHtml: true, ...Number.isSafeInteger(bytes) && bytes > 0 ? { expectedBytes: bytes } : {} };
+      // 1.0: Rootz's files are on Cloudflare R2 now, behind links signed for GET alone: a HEAD is refused (403), which
+      // read as "needs the browser". One byte is asked for instead, and its range names the file's exact size.
+      const first = await request(file, { headers: { Range: "bytes=0-0" }, binary: true, maxBytes: 8192, signal });
+      if (htmlResponse(first) || first.status >= 300) throw new BrowserRequired(url);
+      const bytes = Number(first.status === 206 ? /\/(\d+)\s*$/.exec(first.headers?.["content-range"] || "")?.[1] : first.headers?.["content-length"]);
+      return { url: webURL(first.url || file).url, rejectHtml: true, ...Number.isSafeInteger(bytes) && bytes > 0 ? { expectedBytes: bytes } : {} };
     }
     async function resolve2(release, { signal, directURL } = {}) {
       if (directURL) return direct(directURL, signal);
@@ -166,7 +135,7 @@
         return { url: webURL(link).url, rejectHtml: true, ...expectedBytes === null || Number.isSafeInteger(expectedBytes) && expectedBytes > 0 ? { expectedBytes } : {}, ...repacked ? { repacked: true } : {} };
       }
       if (kind === "browser" || kind === "datanodes") throw new BrowserRequired(url);
-      if (kind === "filekeeper") return fileKeeper(url, signal);
+      if (kind === "filekeeper") throw new BrowserRequired(url);
       if (kind === "rootz") return rootz(url, signal);
       const response = await request(url, { signal });
       const base = response.url || url;

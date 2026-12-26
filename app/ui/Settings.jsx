@@ -425,9 +425,9 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
   }
   // The optional donation link: a QR code for the phone and a short note, shown only when the row is
   // opened. Nothing in the app depends on it, asks for it or reminds anyone of it.
-  // 0.5.6: Ko-fi in place of Buy Me a Coffee, its page itself, one step fewer than jobees.org's Support screen
-  // (which keeps the crypto addresses and the supporters' names).
-  var SUPPORT_URL = "https://ko-fi.com/jvk3r";
+  // 1.0: jobees.org's Support screen (the crypto addresses and the supporters' names): donations are crypto only. 0.5.6
+  // to 0.5.8 had the Ko-fi page.
+  var SUPPORT_URL = "https://jobees.org/#support";
   // The panel takes focus when it opens, so the page scrolls until the whole code shows and stays there for a
   // phone to scan (only the rows around it could take focus before, and either one scrolled half the code
   // away). Cross on it folds it again.

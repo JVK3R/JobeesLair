@@ -16,8 +16,9 @@ import { savedList } from './saved.js';
   // form's own answer, with no link to capture; Buzzheavier's ads; the rest untested or failing).
   var KNOWN_WORKING = ["vikingfile", "datanodes", "akirabox"];
   var KNOWN_HARD = ["datavaults", "buzzheavier", "1fichier", "gofile", "rapidgator", "filecrypt", "ranoz", "transfer", "mega", "urlvanish", "fileditchfiles", "tinyurl", "fuckingfast", "1024terabox"];
-  // Hosts the app reaches without the browser (download-sources.js RESOLVED_KINDS): rootz since 0.5.1.
-  var KNOWN_DIRECT = ["filekeeper", "rootz"];
+  // Hosts the app reaches without the browser (download-sources.js RESOLVED_KINDS): rootz since 0.5.1. FileKeeper was
+  // one until 0.5.8 (it refuses the app's own requests now: its page goes through the browser).
+  var KNOWN_DIRECT = ["rootz"];
   var FAILS_TO_GIVE_UP = 3;
   var KEPT = 64;
   // A LinkVault vault's mirror, by its link's #fragment or its label's suffix ("Dump - Filek").

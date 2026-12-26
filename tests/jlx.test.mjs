@@ -20,10 +20,19 @@ test('JLX1: any JSON comes back exactly, as printable ASCII with nothing readabl
   assert.deepEqual(JSON.parse(decodeJlx(`${text}\n`)), value, 'a file ends in a line break');
   assert.deepEqual(JSON.parse(decodeJlx(`${text}\r\n`)), value);
   assert.equal(encodeJlx(JSON.stringify(value)), text, 'a JSON text encodes like its value');
+  // 1.0: decoded in steps, with a frame each time the step's time budget has gone by (a slow pause makes it pass).
   let pauses = 0;
   const big = encodeJlx({ games: Array.from({ length: 3000 }, (_, i) => ({ id: `PPSA${String(i).padStart(5, '0')}`, url: `https://h.example/${i}` })) });
-  assert.equal(await readJlxAsync(big, async () => { pauses++; }), decodeJlx(big));
-  assert.ok(pauses > 1, 'a big text is decoded in slices');
+  const slowPause = async () => { pauses++; const until = Date.now() + 5; while (Date.now() < until); };
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => (clock += 3);
+  try {
+    assert.equal(await readJlxAsync(big, slowPause), decodeJlx(big));
+  } finally {
+    Date.now = realNow;
+  }
+  assert.ok(pauses > 1, 'a big text is decoded in steps, with frames between');
   assert.equal(readJlx('{"plain":1}'), '{"plain":1}', 'a plain file is read as it is');
   assert.equal(await readJlxAsync('[1]'), '[1]');
   assert.equal(isJlx('[]'), false);

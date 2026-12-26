@@ -32,7 +32,7 @@ import { Text, View } from '@ps5-react/core';
     ] });
   }
   var GREEN = "#4ade80";
-  // 0.5.1: another source that runs on this console, offered on the page itself: its green tag ("13.60 Ready")
+  // 0.5.1: another source that gets the game, offered on the page itself: its green tag (its kind, "FPKG")
   // before what it is and where from. A press picks it as the download's source.
   function ReadyPick({ focusKey, nextFocusDown, onPress, tag, text }) {
     return /* @__PURE__ */ (0, jsxs)(View, { focusKey, nextFocusDown, onPress, style: (_state4) => [{ position: "relative", width: 408, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 18, paddingVertical: 10 }, _state4.focused ? { backgroundColor: colors.surface2 } : null], children: [

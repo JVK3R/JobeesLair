@@ -30,13 +30,22 @@ import { archivePassword } from './archive-password.js';
     const first = release.parts?.[0]?.sources[0] ?? release;
     return PATCH_FILES.test(`${first.url || ""} ${first.browserUrl || ""} ${release.label || ""}`);
   };
+  // 0.5.8: FileKeeper refuses Jobee'sLair's downloads (its servers answer the app 403 since 2026-12, whatever the
+  // browser did first), and the app doesn't go around that: its links, and a LinkVault vault's FileKeeper mirror, are
+  // listed as unavailable with the reason, never tried.
+  var FILEKEEPER_REFUSES = "FileKeeper refuses downloads from Jobee'sLair. Choose another source.";
+  function onFileKeeper(release) {
+    const page = String(release.browserUrl || release.url || "");
+    if (/^https?:\/\/(?:[^/?#]*\.)?filekeeper\.net(?:[/:?#]|$)/i.test(page)) return true;
+    return /^https?:\/\/(?:[^/?#]*\.)?link-vault\.org[/:?#]/i.test(page) && (/#filek(?:eeper)?$/i.test(page) || /\s-\s*filek(?:eeper)?$/i.test(release.label || ""));
+  }
   function releaseSets(releases) {
     const groups = /* @__PURE__ */ new Map();
     const output = [];
     for (const release of releases) {
       const match = !isPatchOnly(release) && /\bpart\s*(\d+)\b/i.exec(release.label || release.volume || "");
       if (!match) {
-        output.push(release);
+        output.push(onFileKeeper(release) && !release.unavailableReason ? { ...release, unavailableReason: FILEKEEPER_REFUSES } : release);
         continue;
       }
       const number2 = Number(match[1]);
@@ -79,21 +88,20 @@ import { archivePassword } from './archive-password.js';
       } catch (error2) {
         group.unavailableReason = error2.message;
       }
+      if (!group.unavailableReason && group.parts.some((part) => part.sources.every(onFileKeeper))) group.unavailableReason = FILEKEEPER_REFUSES;
       group.label = `${group.label} \xB7 ${group.parts.length} parts`;
     }
     return output;
   }
-  // What a release is for a console on 13.60 with ShadowMount+ (the setup this app is confirmed on,
-  // INSTALLATION-GUIDE.md), from its format, then the words in its label and file names:
+  // What a release is, from its format, then the words in its label and file names (1.0: every kind runs; fake
+  // packages install through the console's installer with kstuff, images and folders through ShadowMount+):
   //   image    a disk image ShadowMount+ mounts as it is, or an archive of one; imageFormat says which:
   //            exfat, ffpkg or ffpfs (null when only "image" can be said)
   //   folder   an extracted game folder ("folder dump"), mounted by ShadowMount+ once unpacked
   //   backport files ShadowMount+ lays over a game when it starts (download-queue.js puts them in
   //            homebrew/backports)
-  //   fpkg     a fake package, installed by the console's package service: a PS5 one installs but does not
-  //            launch on firmware above 11.60 (ps5-react docs/NATIVE-API.md); a PS4 one is not confirmed
+  //   fpkg     a fake package, installed by the console's package service (kstuff running)
   //   unknown  nothing says (an archive or file whose contents show only once downloaded)
-  // compatible1360: true for image, folder and backport, false for a PS5 fpkg, null when it cannot be said.
   var IMAGE_FORMATS = /* @__PURE__ */ new Set(["exfat", "ffpkg", "ffpfs", "ffpfsc"]);
   var PACKAGE_FORMATS = /* @__PURE__ */ new Set(["pkg", "fpkg"]);
   // A word in a label or file name: anything but a letter or digit separates (file names join words with
@@ -132,8 +140,7 @@ import { archivePassword } from './archive-password.js';
     else if (IMAGE_WORDS.test(text)) dumpType = "image";
     else if (PACKAGE_WORDS.test(text)) dumpType = "fpkg";
     const system = platform || release.platform || null;
-    const compatible1360 = ["image", "folder", "backport"].includes(dumpType) ? true : dumpType === "fpkg" && system === "ps5" ? false : null;
-    return { dumpType, imageFormat: dumpType === "image" ? imageFormatOf(format, text) : null, compatible1360, platform: system };
+    return { dumpType, imageFormat: dumpType === "image" ? imageFormatOf(format, text) : null, platform: system };
   }
   // The releases with their type (releaseType) set; `platform` is the game's ("ps5" or "ps4").
   var withReleaseTypes = (releases, platform) => releases.map((release) => ({ ...release, ...releaseType(release, platform) }));
@@ -144,4 +151,4 @@ import { archivePassword } from './archive-password.js';
   // A download through TorBox (state/debrid.js) is its own, never the same link's plain one.
   var sameRelease = (saved, release) => saved.id === release.id || Boolean(link(saved)) && link(saved) === link(release) && saved.parts?.length === release.parts?.length && Boolean(saved.debrid) === Boolean(release.debrid);
 
-export { isPatchOnly, releaseSets, releaseType, sameRelease, withReleaseTypes };
+export { FILEKEEPER_REFUSES, isPatchOnly, onFileKeeper, releaseSets, releaseType, sameRelease, withReleaseTypes };

@@ -56,3 +56,11 @@ test('what a game lacks, and what it is given: the store first, Steam after, the
   const noCopy = entryFor({ c: true }, { store: { storeCover: 'https://image.api.playstation.com/x.png' } });
   assert.deepEqual(noCopy, {}, 'a Sony picture is never handed on, only the copy');
 });
+
+test('a backdrop only Sony serves: the Steam one when it has one, else the copy; never the Sony address', () => {
+  const need = lacks({ id: 'PPSA00002', art: { cover: 'https://archive.org/c.png', hero: 'https://image.api.playstation.com/h.png' } }, 'yes');
+  assert.equal(need.h, true);
+  assert.equal(entryFor(need, { art: { hero: { id: 'PPSA00002' } } }).h, `${ART_BASE}/ps5/PPSA00002/hero`);
+  assert.equal(entryFor(need, { steam: { h: 'https://cdn.cloudflare.steamstatic.com/h.jpg' }, art: { hero: { id: 'PPSA00002' } } }).h, 'https://cdn.cloudflare.steamstatic.com/h.jpg');
+  assert.equal(entryFor(need, {}).h, undefined, 'nothing without a copy');
+});

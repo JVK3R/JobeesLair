@@ -34,12 +34,37 @@ import { log } from '../services/logger.js';
     listeners.add(listener);
     return () => listeners.delete(listener);
   }
+  // 0.5.8 (GitHub #21): an answer that wasn't the list is described in the log (its size, type and first characters:
+  // the list is public, nothing private is in it), and the list is asked for once more a while later.
+  var AGAIN_MS = 10 * 6e4;
+  var againTimer = null, triedAgain = false;
+  var shown = (text) => String(text).slice(0, 48).replace(/[^\x20-\x7e]/g, "?");
   /** Asks the server for the list now; keeps the last one when it can't. */
-  async function refreshShared({ http = Http, url = ONLINE_URL, now = Date.now } = {}) {
+  async function refreshShared({ http = Http, url = ONLINE_URL, now = Date.now, setTimer = setTimeout } = {}) {
+    const again = () => {
+      if (triedAgain || againTimer !== null) return;
+      triedAgain = true;
+      againTimer = setTimer(() => {
+        againTimer = null;
+        void refreshShared({ http, url, now, setTimer });
+      }, AGAIN_MS);
+      // (Under Node, the tests: the wait alone doesn't keep the process up. The console's timers have no unref.)
+      againTimer?.unref?.();
+    };
     try {
       const response = await http.request(`${url}/v1/links/dead`, { maxBytes: 2 * 1024 * 1024 });
-      if (!response.ok) return log("links", `the shared dead links didn't come: HTTP ${response.status}`);
-      const answer = JSON.parse(await readJlxAsync(await response.text(), nextFrame));
+      if (!response.ok) {
+        again();
+        return log("links", `the shared dead links didn't come: HTTP ${response.status}`);
+      }
+      const body = await response.text();
+      let answer;
+      try {
+        answer = JSON.parse(await readJlxAsync(body, nextFrame));
+      } catch (error) {
+        again();
+        return log("links", `the shared dead links didn't read (${error.message}): ${body.length} characters of ${response.headers?.["content-type"] || "no stated type"}, starting "${shown(body)}"`);
+      }
       const list = Array.isArray(answer?.dead) ? answer.dead.filter((link) => typeof link === "string").slice(0, MAX_LINKS) : null;
       if (!list) return;
       known();
@@ -48,6 +73,7 @@ import { log } from '../services/logger.js';
       store.set({ at: now(), dead: list });
       if (changed) for (const listener of [...listeners]) listener();
     } catch (error) {
+      again();
       log("links", `the shared dead links didn't come: ${error.message}`);
     }
   }

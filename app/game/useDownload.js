@@ -8,14 +8,33 @@ import { downloadQueue } from '../state/downloads.js';
 import { rememberDrive } from '../state/last-drive.js';
 import { sameRelease } from '../state/release-sets.js';
 
+  // 1.0: the queue tells its listeners about every progress poll (4 a second), each time with fresh copies of its jobs, and
+  // a new job object re-rendered the whole button (every source row with it) each time: while a game downloaded with its
+  // page open, React work spilled across frames and the page ran near 30 fps. The button now takes a job again only when
+  // something it shows changes: anything but the byte counters, or the progress it shows by a whole percent (by
+  // STEP_BYTES when the size is not known).
+  var COUNTERS = /* @__PURE__ */ new Set(["written", "received", "bytesPerSecond", "connections", "bufferedBytes", "retries"]);
+  var STEP_BYTES = 64 * 1024 * 1024;
+  function shownKey(job2) {
+    if (!job2) return "";
+    const step = job2.total ? Math.floor(fractionOf(job2) * 100) : Math.floor((job2.written || 0) / STEP_BYTES);
+    return `${step}#${JSON.stringify(job2, (key, value) => COUNTERS.has(key) ? void 0 : value)}`;
+  }
   function useDownload(game, release, root2, alternatives) {
     const [job2, setJob] = (0, useState)(null);
     const [error2, setError] = (0, useState)("");
     const started = (0, useRef)(false);
     (0, useEffect)(() => {
       setError("");
+      let shown = null;
       try {
-        return downloadQueue().subscribe((jobs) => setJob(jobs.find((item) => item.gameId === game.id && release && ((item.requestedId ?? item.release.id) === release.id || sameRelease(item.release, release))) || null));
+        return downloadQueue().subscribe((jobs) => {
+          const found = jobs.find((item) => item.gameId === game.id && release && ((item.requestedId ?? item.release.id) === release.id || sameRelease(item.release, release))) || null;
+          const key = shownKey(found);
+          if (key === shown) return;
+          shown = key;
+          setJob(found);
+        });
       } catch (failure) {
         setError(failure.message);
         return void 0;

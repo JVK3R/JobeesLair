@@ -1,4 +1,4 @@
-// Renders the source list and the download button as a 13.60 console shows them: link-health.json after a
+// Renders the source list and the download button as a console shows them: link-health.json after a
 // check (Archive.org's link gone, a mirror offline, one answering), and release types from the release cache
 // (an exFAT image, a folder dump, a PS5 FPKG, a PS4 backport). Run: npm run test:render
 import assert from 'node:assert/strict';
@@ -74,25 +74,25 @@ const describeSourceOf = (release) => describe(release).detail;
 const { describeSource: describe } = await load('app/game/sources.js');
 const picker = texts({ type: SourcePicker, props: { title: 'Test Game', releases: catalog, selected: 0, submit() {}, current: 'PPSA01234', onClose() {}, checkLinks: async () => {} } });
 console.log(`--- source list (${picker.rendered} components)\n${picker.out.join('\n')}`);
-assert.deepEqual(rowBadges(picker.out, 'cdn.example.com'), ['.exfat Image', '13.60 Ready']);
-assert.deepEqual(rowBadges(picker.out, 'slow.example.org'), ['.exfat Image', '13.60 Ready', 'Offline'], 'the silent mirror is tagged');
+assert.deepEqual(rowBadges(picker.out, 'cdn.example.com'), ['.exfat Image']);
+assert.deepEqual(rowBadges(picker.out, 'slow.example.org'), ['.exfat Image', 'Offline'], 'the silent mirror is tagged');
 assert.ok(has(picker.out, /^slow\.example\.org didn't answer\. It may be down for a while\.$/));
-assert.deepEqual(rowBadges(picker.out, 'pkg.example'), ['FPKG (<=11.60)'], 'one badge, not FPKG twice');
-assert.ok(has(picker.out, /^pkg\.example · Needs firmware 11\.60 or lower\. On 13\.60, use a folder dump or ShadowMount\+ image$/), 'why, in place of a tooltip');
+assert.deepEqual(rowBadges(picker.out, 'pkg.example'), ['FPKG'], '1.0: a fake package is a plain kind, like an image');
+assert.ok(!has(picker.out, /11\.60|13\.60/), '1.0: no firmware rules on any row');
 assert.ok(has(picker.out, /^Folder Dump$/) && has(picker.out, /^Backport$/));
 assert.equal(picker.out[picker.out.indexOf('Recommended') + 1], '.exfat Image', 'Recommended sits on a working image');
 // The link the check found gone stays listed, as in 0.1.0: tagged, last of its section, never "Recommended".
-assert.deepEqual(rowBadges(picker.out, 'archive.org'), ['.exfat Image', '13.60 Ready', 'Broken link']);
+assert.deepEqual(rowBadges(picker.out, 'archive.org'), ['.exfat Image', 'Broken link']);
 assert.ok(has(picker.out, /^archive\.org · the file is gone \(HTTP 404\)$/));
 assert.ok(!has(picker.out, /unavailable link/), 'nothing hidden');
 assert.ok(has(picker.out, /^Check link health$/));
 
-// A PS4 game's backport: the pill stays, the green badge does not; a PS5 backport keeps both.
+// A backport, PS4 or PS5: its pill alone (1.0: no "13.60 Ready" badge on anything).
 const ps4Backport = withReleaseTypes([source('b4', 'mirror.example', 'https://mirror.example/Game-Backport.zip', 'zip', 'USA Backport (v01.10) - Direct'), source('g4', 'cdn.example.com', 'https://cdn.example.com/CUSA.exfat', 'exfat', 'USA Base (v01.00) - Direct')], 'ps4');
 const ps4 = texts({ type: SourcePicker, props: { title: 'PS4 Game', releases: ps4Backport, selected: 1, submit() {}, current: 'CUSA01234', onClose() {}, checkLinks: async () => {} } });
 const backportRow = ps4.out.slice(ps4.out.indexOf('Archive · USA v1.10') + 1, ps4.out.indexOf('mirror.example · Backport'));
-assert.deepEqual(backportRow, ['PS4 Backport'], 'PS4 backport: the pill, no "13.60 Ready"');
-assert.deepEqual(rowBadges(picker.out, 'mirror.example · Backport'), ['Backport', '13.60 Ready'], 'PS5 backport: unchanged');
+assert.deepEqual(backportRow, ['PS4 Backport'], 'PS4 backport: the pill');
+assert.deepEqual(rowBadges(picker.out, 'mirror.example · Backport'), ['Backport'], 'PS5 backport: the pill');
 
 const { linkHealth } = await load('app/state/links.js');
 const shown = linkHealth().overlay(catalog);
@@ -100,20 +100,20 @@ assert.equal(shown[0].unavailableReason, undefined);
 assert.equal(shown[0].health, 'dead');
 assert.equal(shown[1].health, 'flaky');
 
-// The download button with the PS5 FPKG picked (the only source): the line under it and the note say why.
+// The download button with the PS5 FPKG picked (the only source): 1.0, no warning: fake packages run with kstuff.
 const { DownloadButton } = await load('app/game/DownloadButton.jsx');
 const fpkgGame = { id: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', platform: 'ps5', releases: [catalog[4]] };
 const button = texts({ type: DownloadButton, props: { game: fpkgGame, onDownloaded() {}, onRequestDialog() {} } });
 console.log(`--- download button, PS5 FPKG (${button.rendered} components)\n${button.out.join('\n')}`);
-assert.ok(has(button.out, /^Package · USA v1 · FPKG \(<=11\.60\) · pkg\.example/), 'right after the name, before the line is cut');
-assert.ok(has(button.out, /^This PS5 fake package won't launch on this console$/));
+assert.ok(has(button.out, /^Package · USA v1 · pkg\.example/), 'what it is, where from');
+assert.ok(!has(button.out, /won't launch|11\.60/), 'no firmware warning');
 const imageGame = { ...fpkgGame, releases: [catalog[2]] };
 const fine = texts({ type: DownloadButton, props: { game: imageGame, onDownloaded() {}, onRequestDialog() {} } });
 assert.ok(!has(fine.out, /won't launch|isn't answering/), 'nothing to warn about for a working image');
-assert.ok(has(fine.out, /^13\.60 Ready · Disk image · USA v1 · /), 'the chosen image leads with its 13.60 Ready tag');
+assert.ok(has(fine.out, /^Disk image · USA v1 · /), 'the chosen image leads with what it is');
 const offlineGame = { ...fpkgGame, releases: [catalog[1]] };
 const offline = texts({ type: DownloadButton, props: { game: offlineGame, onDownloaded() {}, onRequestDialog() {} } });
-assert.ok(has(offline.out, /^slow\.example\.org isn't answering right now$/) && has(offline.out, /^13\.60 Ready · Disk image · USA v1 · Offline · slow\.example\.org/));
+assert.ok(has(offline.out, /^slow\.example\.org isn't answering right now$/) && has(offline.out, /^Disk image · USA v1 · Offline · slow\.example\.org/));
 // Every link of a game refused (Archive.org's 403 "Item not available"): the sheet still lists both, tagged,
 // and the button says what the check found while the download can still be tried.
 const GONE1 = 'https://archive.org/download/item-a/Game.ffpfsc', GONE2 = 'https://archive.org/download/item-b/Game.ffpfsc';
@@ -171,7 +171,7 @@ const keyedTorrent = torrentSheet(() => {});
 console.log(`--- source list with a torrent (TorBox key set)\n${keyedTorrent.join('\n')}`);
 assert.ok(has(keyedTorrent, /^Torrents · 1$/), 'its own section');
 assert.ok(has(keyedTorrent, /^Through your debrid service/), 'what happens');
-assert.deepEqual(rowBadges(keyedTorrent, 'Torrent'), ['.exfat Image', '13.60 Ready', 'TorBox Instant']);
+assert.deepEqual(rowBadges(keyedTorrent, 'Torrent'), ['.exfat Image', 'TorBox Instant']);
 assert.equal(keyedTorrent.filter((text) => text === 'TorBox').length, 0, 'no button beside a torrent: the row is the debrid download');
 debrid.setTorBoxKey('');
 const plainTorrent = torrentSheet(() => {});

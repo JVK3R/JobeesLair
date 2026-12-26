@@ -145,7 +145,7 @@ const bar = await screen('Announcements (0.5.2)', { type: AnnouncementBar, props
 assert.deepEqual(bar, ["FROM JOBEE'SLAIR", 'Do not update ShadowMount yet'], 'the first up, warnings first, under its label');
 const { SearchScreen } = await load('app/search/index.jsx');
 const search = await screen('Search', { type: SearchScreen, props: { onBack() {} } });
-assert.ok(search.includes('13.60 Ready') && search.includes('.exfat Image') && search.includes('Filters'), search.join('|'));
+assert.ok(!search.includes('13.60 Ready') && search.includes('.exfat Image') && search.includes('Filters'), search.join('|'));
 assert.ok(search.includes('Space'), 'the keyboard is up when the page opens');
 // 0.5.3: X on a carousel thumbnail opens its game; it only showed its slide, and the game was a trip back to View
 // game away.
