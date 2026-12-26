@@ -95,6 +95,8 @@ import { PS4 } from './ps4.js';
   }
   // 1.0: the catalog's edits, read once (state/feeds.js loadEdits): the games they hide go before anything else.
   var edits = loadEdits();
+  // 1.0: the games the maker pins to Discover (browse/featured.js, browse/Lanes.jsx).
+  var pins = edits.pins ?? { carousel: [], featured: [], new: [] };
   if (edits.hiddenGames.size) {
     const kept = (list2) => list2.filter((game) => !edits.hiddenGames.has(game.id));
     games.splice(0, games.length, ...kept(games));
@@ -395,4 +397,4 @@ import { PS4 } from './ps4.js';
   }
   var formatDate3 = (iso) => iso ? formatDate2(iso) : "\u2014";
 
-export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, bundledIndex, editionsOf, facetCounts, facetLabel, facetTitle, featureLabel, filterGames, formatDate3, fromArchive, genreLabel, genres, getGame, listedId, onCdn, oneEach, optionLabel, otherThan, ratingScore, relatedGames, sortGames, sortLabel, summaryOf, toggleValue, topRated, warmCovers };
+export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, bundledIndex, editionsOf, facetCounts, facetLabel, facetTitle, featureLabel, filterGames, formatDate3, fromArchive, genreLabel, genres, getGame, listedId, onCdn, oneEach, optionLabel, otherThan, pins, ratingScore, relatedGames, sortGames, sortLabel, summaryOf, toggleValue, topRated, warmCovers };

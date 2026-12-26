@@ -113,3 +113,12 @@ test('a hide on VikingFile matches whichever domain the hide or the catalog was 
     assert.deepEqual(withoutHidden(edits, [release]), [], 'and the catalog\'s pre-check drops it too');
   }
 });
+
+test('Discover pins: title IDs only, once each, capped; anything else left out (1.0)', () => {
+  const edits = parseEdits({ version: 1, pin: { carousel: ['ppsa38500', 'PPSA38500', 'nope', 7, 'CUSA00001'], featured: 'x', new: Array.from({ length: 30 }, (_, i) => `PPSA${String(i).padStart(5, '0')}`) } });
+  assert.deepEqual(edits.pins.carousel, ['PPSA38500', 'CUSA00001']);
+  assert.deepEqual(edits.pins.featured, []);
+  assert.equal(edits.pins.new.length, 20);
+  assert.deepEqual(parseEdits({ version: 1 }).pins, { carousel: [], featured: [], new: [] });
+  assert.deepEqual(NO_EDITS.pins, { carousel: [], featured: [], new: [] });
+});

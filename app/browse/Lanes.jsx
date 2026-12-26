@@ -11,7 +11,7 @@ import { GameRail } from './GameRail.jsx';
 import { featured } from './featured.js';
 import { games } from '../data/catalog.js';
 import { useT } from '../i18n/index.js';
-import { NO_FILTERS, fromArchive, oneEach, otherThan, ratingScore, sortGames, topRated } from '../state/catalog.js';
+import { NO_FILTERS, fromArchive, oneEach, otherThan, pins, ratingScore, sortGames, topRated } from '../state/catalog.js';
 import { isoDate } from '../state/clock.js';
 import { useNavActions } from '../state/nav.jsx';
 import { useStoreActions } from '../state/store.jsx';
@@ -30,14 +30,20 @@ import { useEffect, useState } from 'react';
   // Famous games with banner art, the ones Archive.org serves (fastest) first.
   // 0.5.1: each row shows a game once (state/catalog.js oneEach), not its PS4 and PS5 editions side by side.
   // 0.5.3: not the carousel's games (browse/featured.js), right above it, nor their other editions.
-  var FEATURED = oneEach(otherThan([...games].filter((game) => game.art.hero).sort((a, b) => fromArchive(b) - fromArchive(a) || b.recommendations - a.recommendations), featured)).slice(0, 12);
+  // 1.0: the games the maker pins to the row (state/catalog-edits.js pins.featured) first, in their order.
+  var byId = new Map(games.map((game) => [game.id, game]));
+  var pinnedOf = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
+  var PINNED_FEATURED = pinnedOf(pins.featured).filter((game) => game.art.hero);
+  var FEATURED = oneEach([...PINNED_FEATURED, ...otherThan([...games].filter((game) => game.art.hero).sort((a, b) => fromArchive(b) - fromArchive(a) || b.recommendations - a.recommendations), [...featured, ...PINNED_FEATURED])]).slice(0, 12);
   var RECENT = oneEach(sortGames(games.filter((game) => game.releaseDate), "newest")).slice(0, 15);
   // 0.5.1: by PlayStation Store rating, weighed by how many rated (state/catalog.js topRated), over every game.
   var TOP = topRated(games).slice(0, 20);
   // 0.5.1: the games the live catalog added in the last seven days (their addedAt, state/feed-format.js), the
   // newest first, then the best rated. Nothing new: no row.
   var WEEK_AGO = isoDate(Date.now() - 7 * 864e5);
-  var NEW_ALL = oneEach(games.filter((game) => game.addedAt && game.addedAt >= WEEK_AGO).sort((a, b) => b.addedAt.localeCompare(a.addedAt) || ratingScore(b) - ratingScore(a)));
+  // 1.0: the games the maker pins to New this week first, in their order, whenever the feed first listed them.
+  var PINNED_NEW = pinnedOf(pins.new);
+  var NEW_ALL = oneEach([...PINNED_NEW, ...otherThan(games.filter((game) => game.addedAt && game.addedAt >= WEEK_AGO).sort((a, b) => b.addedAt.localeCompare(a.addedAt) || ratingScore(b) - ratingScore(a)), PINNED_NEW)]);
   var NEW_WEEK = NEW_ALL.slice(0, 20);
   var DIRECT_ALL = games.filter((game) => game.direct);
   // 0.5.3: not the carousel's or the Featured row's games: they opened with the same Archive.org games (its See all

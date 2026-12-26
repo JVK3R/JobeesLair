@@ -3703,6 +3703,16 @@ test('the Discover carousel takes games with a banner alone when too few have a 
   assert.deepEqual(pickFeatured(banners.map((picked) => ({ ...picked, art: {} }))), []);
 });
 
+test('games the maker pins to the carousel come first, in order; one without a banner is skipped (1.0)', async () => {
+  const { SLIDES, pickFeatured } = await load('app/browse/featured.js');
+  const game = (id, hero = true) => ({ id, title: id, developer: id, genres: [], art: hero ? { hero: `https://example.com/${id}.jpg` } : {} });
+  const list = [...Array.from({ length: 8 }, (_, i) => game(`PPSA0000${i}`)), game('PPSA38500'), game('PPSA09999', false)];
+  const picked = pickFeatured(list, Math.random, ['PPSA38500', 'PPSA09999', 'PPSA00003']);
+  assert.equal(picked.length, SLIDES);
+  assert.deepEqual(picked.slice(0, 2).map((g) => g.id), ['PPSA38500', 'PPSA00003']);
+  assert.ok(!picked.some((g) => g.id === 'PPSA09999'), 'no banner, no slide');
+});
+
 // ---- 0.5.5 ----
 
 test('an archive holding another archive set is unpacked again, from its first volume, and the game placed (0.5.5)', async () => {

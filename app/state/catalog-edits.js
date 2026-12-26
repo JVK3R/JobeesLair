@@ -30,7 +30,9 @@ import { liveAddress } from './release-cache.js';
   var text = (value, max) => typeof value === "string" ? value.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, max) : "";
   var httpURL = (value) => typeof value === "string" && /^https?:\/\/[^\s]+$/i.test(value) && value.length <= 8192 ? value : "";
   var list = (value, max, map) => Array.isArray(value) ? value.slice(0, max).map(map).filter((item) => item != null && item !== "") : [];
-  var EMPTY = Object.freeze({ games: [], hiddenGames: new Set(), hiddenLinks: new Set(), touched: new Set(), changes: new Map(), name: "" });
+  // 1.0: games the maker pins to Discover: the carousel (up to 5 shown), the Featured row and New this week, in order.
+  var NO_PINS = Object.freeze({ carousel: [], featured: [], new: [] });
+  var EMPTY = Object.freeze({ games: [], hiddenGames: new Set(), hiddenLinks: new Set(), touched: new Set(), changes: new Map(), pins: NO_PINS, name: "" });
 
   // One game's changes, field by field: anything malformed is left out.
   function changeOf(raw) {
@@ -90,7 +92,10 @@ import { liveAddress } from './release-cache.js';
         if (change) changes.set(key, change);
       }
     }
-    return { games, hiddenGames, hiddenLinks, touched, changes, name: text(document2.name, 80) };
+    const pin = document2.pin && typeof document2.pin === "object" && !Array.isArray(document2.pin) ? document2.pin : {};
+    const pinned = (value, max) => [...new Set(list(value, max, titleId))];
+    const pins = { carousel: pinned(pin.carousel, 10), featured: pinned(pin.featured, 20), new: pinned(pin.new, 20) };
+    return { games, hiddenGames, hiddenLinks, touched, changes, pins, name: text(document2.name, 80) };
   }
 
   // Whether a release the bundled or live catalog lists is one the edits hide. The edits' own never are.
@@ -123,4 +128,4 @@ import { liveAddress } from './release-cache.js';
     return game;
   }
 
-export { EDITS_FEED, EDITS_KEY, EDITS_PATH, EMPTY as NO_EDITS, OWN_PREFIX, applyChange, hiddenRelease, isOwn, parseEdits, withoutHidden };
+export { EDITS_FEED, EDITS_KEY, EDITS_PATH, EMPTY as NO_EDITS, NO_PINS, OWN_PREFIX, applyChange, hiddenRelease, isOwn, parseEdits, withoutHidden };

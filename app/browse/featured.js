@@ -3,7 +3,7 @@
 // every launch. The Featured lane under it leaves these out (browse/Lanes.jsx).
 
 import { games } from '../data/catalog.js';
-import { oneEach, ratingScore, sortGames } from '../state/catalog.js';
+import { oneEach, pins, ratingScore, sortGames } from '../state/catalog.js';
 
   var SLIDES = 5;
   // The pool: games with a banner and a logo, the most rated on the PlayStation Store first, 4.3 stars or more
@@ -15,7 +15,9 @@ import { oneEach, ratingScore, sortGames } from '../state/catalog.js';
   var RECENT_POOL = 8;
   // One game a studio, as its name varies: "CAPCOM Co., Ltd." and "Capcom" are one.
   var studioOf = (game) => (game.developer || game.publisher || game.id).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ")[0];
-  function pickFeatured(list = games, random = Math.random) {
+  // 1.0: the games the maker pins (state/catalog-edits.js pins.carousel) come first, in their order, when they have a
+  // banner; the rest are picked as before and shuffled after them.
+  function pickFeatured(list = games, random = Math.random, pinned = pins.carousel) {
     const shuffle = (items) => {
       for (let i = items.length - 1; i > 0; i--) {
         const j = Math.floor(random() * (i + 1));
@@ -31,8 +33,10 @@ import { oneEach, ratingScore, sortGames } from '../state/catalog.js';
     const liked = showable.filter((game) => ratingScore(game) >= MIN_SCORE);
     const ranked = (liked.length >= SLIDES ? liked : showable).sort((a, b) => (b.ratingCount ?? 0) - (a.ratingCount ?? 0) || (b.recommendations ?? 0) - (a.recommendations ?? 0));
     const newest = new Set(sortGames(showable.filter((game) => game.releaseDate), "newest").slice(0, NEWEST));
-    const picks = [];
-    const studios = /* @__PURE__ */ new Set();
+    const byId = new Map(list.map((game) => [game.id, game]));
+    const first = oneEach(pinned.map((id) => byId.get(id)).filter((game) => game?.art?.hero)).slice(0, SLIDES);
+    const picks = [...first];
+    const studios = new Set(first.map(studioOf));
     const take = (game) => {
       if (picks.length >= SLIDES || picks.includes(game) || studios.has(studioOf(game))) return;
       picks.push(game);
@@ -42,7 +46,7 @@ import { oneEach, ratingScore, sortGames } from '../state/catalog.js';
     shuffle(ranked.slice(0, TOP_POOL)).forEach(take);
     // Too few studios among them: the next most rated, whoever made them.
     for (const game of ranked) if (picks.length < SLIDES && !picks.includes(game)) picks.push(game);
-    return shuffle(picks);
+    return [...first, ...shuffle(picks.slice(first.length))];
   }
   var featured = pickFeatured();
 
