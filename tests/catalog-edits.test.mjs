@@ -104,3 +104,12 @@ test('a VikingFile link on its dead domain is read at vikingfile.com, and hiding
   const kept = createReleaseCache(read, (release) => hiddenRelease(edits, release))('data/releases/PPSA00001.json');
   assert.deepEqual(kept.map((release) => release.id), ['b']);
 });
+
+test('a hide on VikingFile matches whichever domain the hide or the catalog was written with', () => {
+  const dead = { id: 'a', url: 'https://vik1ngfile.site/f/ABC' }, live = { id: 'b', url: 'https://vikingfile.com/f/ABC' };
+  for (const [hide, release] of [['https://vikingfile.com/f/ABC', dead], ['https://vik1ngfile.site/f/ABC', live], ['https://vik1ngfile.site/f/ABC', dead]]) {
+    const edits = parseEdits({ version: 1, hide: { links: [hide] } });
+    assert.equal(hiddenRelease(edits, release), true, `${hide} hides ${release.url}`);
+    assert.deepEqual(withoutHidden(edits, [release]), [], 'and the catalog\'s pre-check drops it too');
+  }
+});

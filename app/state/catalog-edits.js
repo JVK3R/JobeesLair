@@ -15,6 +15,7 @@
 // Pure: no console calls, so the PC app runs this same file to show what consoles will show.
 
 import { parseFeed, stableKey } from './feed-format.js';
+import { liveAddress } from './release-cache.js';
 
   // The edits' identity, as LIVE_FEED is the live catalog's: their links' ids (and the downloads started from them)
   // come from it, wherever the file is fetched from.
@@ -74,7 +75,11 @@ import { parseFeed, stableKey } from './feed-format.js';
       return TITLE_ID.test(value) ? value : null;
     };
     const hiddenGames = new Set(list(hide.games, MAX_HIDDEN, titleId));
-    const hiddenLinks = new Set(list(hide.links, MAX_HIDDEN, (url) => typeof url === "string" ? httpURL(url.trim()) || null : null));
+    // (a link on a host's dead domain is kept at its live address, so it matches however a catalog writes it)
+    const hiddenLinks = new Set(list(hide.links, MAX_HIDDEN, (url) => {
+      const checked = typeof url === "string" ? httpURL(url.trim()) : null;
+      return checked ? liveAddress(checked) : null;
+    }));
     const touched = new Set(list(hide.from, MAX_HIDDEN, titleId));
     for (const item of games) touched.add(item.game.id);
     const changes = new Map();
@@ -92,8 +97,8 @@ import { parseFeed, stableKey } from './feed-format.js';
   var isOwn = (release) => typeof release?.id === "string" && release.id.startsWith(OWN_PREFIX);
   function hiddenRelease(edits, release) {
     if (!edits.hiddenLinks.size || !release || isOwn(release)) return false;
-    // (1.0: a link read at a host's live domain is also found by the address the catalog listed; state/release-cache.js)
-    return [release.url, release.browserUrl, release.listedUrl, release.listedBrowserUrl].some((url) => url && edits.hiddenLinks.has(url));
+    // (1.0: both sides at a host's live domain, so a hide matches whichever address either side was written with)
+    return [release.url, release.browserUrl, release.listedUrl, release.listedBrowserUrl].some((url) => url && edits.hiddenLinks.has(liveAddress(url)));
   }
   var withoutHidden = (edits, releases) => edits.hiddenLinks.size ? releases.filter((release) => !hiddenRelease(edits, release)) : releases;
 

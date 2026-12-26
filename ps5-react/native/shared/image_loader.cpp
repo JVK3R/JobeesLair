@@ -185,10 +185,15 @@ std::string host_of(const std::string& url) {
   return url.substr(start + 3, end == std::string::npos ? std::string::npos : end - start - 3);
 }
 
-// Jobee'sLair 1.0: Sony's own hosts. A jailbroken console's network blocks them on purpose (so the console can't update
-// or be seen), so they are never looked up around the console's DNS and, once refused, not asked again: a picture
-// only Sony serves simply doesn't show. The catalog carries copies of its own for those (art.jobees.org).
-bool sony_host(const std::string& host) {
+// Jobee'sLair 1.0: Sony's own hosts are never looked up around the console's DNS (no DoH fallback) and, once refused,
+// not asked again. A picture only they serve doesn't show; the catalog carries its own copies (art.jobees.org).
+// The host is compared without case, a user part, a port or a trailing dot.
+bool sony_host(const std::string& raw) {
+  std::string host = raw;
+  if (const std::size_t at = host.rfind('@'); at != std::string::npos) host.erase(0, at + 1);
+  if (const std::size_t colon = host.find(':'); colon != std::string::npos) host.erase(colon);
+  while (!host.empty() && host.back() == '.') host.pop_back();
+  for (char& c : host) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
   static constexpr std::array<const char*, 7> kSony = {"playstation.net", "playstation.com", "playstation.org", "sony.com",
                                                        "sony.net", "sonyentertainmentnetwork.com", "scea.com"};
   for (const char* domain : kSony) {
@@ -1025,7 +1030,7 @@ private:
     const std::string host = host_of(t.url);
     const bool refusal = result == CURLE_COULDNT_CONNECT || result == CURLE_COULDNT_RESOLVE_HOST ||
       result == CURLE_SSL_CONNECT_ERROR || result == CURLE_PEER_FAILED_VERIFICATION || result == CURLE_GOT_NOTHING;
-    // (Jobee'sLair 1.0: never for Sony's own hosts, which the console's network blocks on purpose; see sony_host.)
+    // (Jobee'sLair 1.0: never for Sony's own hosts; see sony_host.)
     const bool sony = sony_host(host);
     const bool blocked = refusal && !sony;
     // Only a failure on the host's current route moves it on: the loads sent before a switch fail

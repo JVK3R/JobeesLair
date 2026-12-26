@@ -185,8 +185,10 @@ async function main() {
   console.log(`${listed.size} games listed, ${wanting.length} lack something`);
 
   const stale = (entry, days) => !entry || (now - Date.parse(entry.at || 0)) / DAY >= days;
-  // JL_META_OFFLINE=1: nothing asked (a dry run of the document from the record, as on the maker's PC).
-  const offline = process.env.JL_META_OFFLINE === '1';
+  // JL_META_OFFLINE=1: nothing asked (a dry run of the document from the record, as on the maker's PC). The store and
+  // Steam are only asked from GitHub Actions; anywhere else this runs offline whatever it is told.
+  const offline = process.env.JL_META_OFFLINE === '1' || process.env.GITHUB_ACTIONS !== 'true';
+  if (offline && process.env.JL_META_OFFLINE !== '1') console.log('meta: not on GitHub Actions, so nothing is asked online (offline run)');
   // 1. The store.
   let refused = null;
   const storeQueue = offline ? [] : wanting.filter(([id]) => stale(record[id]?.store, record[id]?.store?.none ? NONE_DAYS : STALE_DAYS)).slice(0, STORE_PER_RUN);

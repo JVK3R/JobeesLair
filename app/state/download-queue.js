@@ -981,27 +981,29 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
     // refuses any file whose server size differs. So when only the listing named the size, one ranged request reads
     // the server's own count, and one within a quarter of the listing's is taken instead. A size far off stays: a
     // host's stand-in page passed off as the game is still refused. Nothing changes when the server does not say.
+    // It is asked once per link, but only an answer counts as asked: a request that failed (a dropped connection)
+    // is asked again on the next Retry or Restart, else the listing's size would fail that link for good.
     async function takeServerSize(job2, signal) {
-      job2.sizeChecked = job2.options.url;
-      const listed = job2.options.expectedBytes;
-      let url = job2.options.url, server = null;
+      const listed = job2.options.expectedBytes, start = job2.options.url;
+      let url = start, server = null, answered = false;
       try {
-        for (let hops = 0; hops <= 5 && server === null; hops++) {
+        for (let hops = 0; hops <= 5 && !answered; hops++) {
           const response = await http.request(url, { headers: { ...job2.options.headers ?? {}, Range: "bytes=0-0" }, binary: true, maxBytes: 8192, followRedirects: false, signal });
           const location2 = response.headers?.location;
           if ([301, 302, 303, 307, 308].includes(response.status) && location2) {
-            url = location2.startsWith("/") && !location2.startsWith("//") ? webURL(url).origin + location2 : location2;
+            url = /^https?:/i.test(location2) ? location2 : location2.startsWith("//") ? `${url.split(":")[0]}:${location2}` : location2.startsWith("/") ? webURL(url).origin + location2 : url.split(/[?#]/)[0].replace(/[^/]*$/, "") + location2;
             continue;
           }
+          answered = true;
           const total = response.status === 206 ? /\/(\d+)\s*$/.exec(response.headers?.["content-range"] || "")?.[1] : null;
-          if (!total) break;
-          server = Number(total);
+          if (total) server = Number(total);
         }
       } catch (error2) {
         if (signal.aborted) return;
-        console.log(`[download-queue] ${job2.id}: the server's size not read (${error2.message}); the listing's kept`);
+        console.log(`[download-queue] ${job2.id}: the server's size not read (${error2.message}); the listing's kept, asked again on a retry`);
         return;
       }
+      if (answered) job2.sizeChecked = start;
       if (!Number.isSafeInteger(server) || server <= 0 || !listed || server === listed) return;
       if (Math.abs(server - listed) > listed / 4) {
         console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: too far apart, the listing's kept`);

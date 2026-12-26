@@ -221,6 +221,35 @@ test('a listed size a little off (GiB typed as GB) gives way to the server\'s ow
   assert.deepEqual(http.asked, [{ url: 'https://example.com/Game.exfat', range: 'bytes=0-0', follow: false }], 'one byte asked for, once');
 });
 
+test('a size read that failed is asked again on Retry, and a path-relative redirect is followed', async () => {
+  const fs = memoryFs();
+  // an engine that, like the console's, refuses any size but the server's
+  const downloads = { requests: [], enqueue(options) {
+    this.requests.push(options);
+    return task(() => {
+      if (options.expectedBytes && options.expectedBytes !== 1074) throw new Error('expectedBytes does not match the server file size');
+      fs.remove(`${options.destination}.part`); fs.file(options.destination, 1074); fs.file(`${options.destination}.complete`, 0, 'receipt');
+      return { written: 1074, total: 1074 };
+    });
+  } };
+  let fail = true;
+  const sized = sizedServer({ 'https://example.com/Game.exfat': { to: 'x/Game.exfat' }, 'https://example.com/x/Game.exfat': { size: 1074 } });
+  const http = { asked: sized.asked, async request(url, options) {
+    if (fail && url === 'https://example.com/Game.exfat') { sized.asked.push({ url }); throw new Error('SSL connect error'); }
+    return sized.request(url, options);
+  } };
+  const queue = queueWith({ fs, downloads, http });
+  const id = queue.enqueue(game, image('Game.exfat', 1000), '/data');
+  let job = await settle(queue, id);
+  assert.equal(job.state, 'failed', 'the listing\'s size fails on a strict engine');
+  fail = false;
+  queue.resume(id);
+  job = await settle(queue, id);
+  assert.equal(job.state, 'downloaded', 'Retry asks the server again');
+  assert.equal(downloads.requests.at(-1).expectedBytes, 1074);
+  assert.deepEqual(http.asked.map((a) => a.url), ['https://example.com/Game.exfat', 'https://example.com/Game.exfat', 'https://example.com/x/Game.exfat'], 'the relative redirect resolved against the link');
+});
+
 test('a server size far from the listing\'s is not taken (a host\'s stand-in stays refused)', async () => {
   const fs = memoryFs();
   const downloads = engine(fs);
