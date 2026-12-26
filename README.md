@@ -34,7 +34,7 @@
 
 > [!IMPORTANT]
 > **All official communications are here on Discord or Twitter:**
-> [Discord](https://discord.gg/jobees) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
+> [Discord](https://discord.gg/w5dtAMBVgZ) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
 
 > [!WARNING]
 > **You are responsible for what you download.** Only download content you legally own or have

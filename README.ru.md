@@ -34,7 +34,7 @@
 
 > [!IMPORTANT]
 > **Все официальные новости — только в Discord и Twitter:**
-> [Discord](https://discord.gg/jobees) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
+> [Discord](https://discord.gg/w5dtAMBVgZ) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
 
 > [!WARNING]
 > **Вы сами отвечаете за то, что скачиваете.** Скачивайте только то, чем вы законно владеете или на что у
