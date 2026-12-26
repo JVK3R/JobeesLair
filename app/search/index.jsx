@@ -1,7 +1,7 @@
 // The search page. MODIFIED (0.5.0 Pre Release 3): the store's own catalog grid with the keyboard as a sheet.
 // Under the island, the query in a wide field, with Games and Homebrew tabs (one search for both sides, each in
-// its own color). Under it a row of chips: "13.60 Ready" first (the games with a folder dump or disk image,
-// state/formats.js), then each kind of download, favorites, the filter sheet (genres, hosts, sizes ...) and
+// its own color). Under it a row of chips: each kind of download (state/formats.js; 1.0: no firmware chip any more),
+// favorites, the filter sheet (genres, hosts, sizes ...) and
 // the sort. Then the results as the store's cover grid. The keyboard (DockKeyboard.jsx) pops up over the
 // bottom of the grid when the page opens and whenever the field or Triangle asks for it, and closes when you
 // search (R2) or press Circle, so the results get the whole screen.
@@ -50,7 +50,6 @@ import { FocusScope, ScrollView, Text, View, motion } from '@ps5-react/core';
   var kept = null;
   // Homebrew results: nothing to favorite (Square was the games' Favorite).
   var APP_HINTS = [HINT.select, HINT.clear, HINT.back, HINT.sections];
-  var READY_GREEN = "#4ade80";
   var FORMAT = FACETS.find((facet) => facet.key === "format");
   var blink = { duration: 0.5, ease: "easeInOut", repeat: Infinity, repeatType: "reverse" };
   var text = (size, color, extra) => ({ fontFamily: "Exo2", fontSize: size, lineHeight: Math.round(size * 1.4), color, ...extra });
@@ -88,7 +87,7 @@ import { FocusScope, ScrollView, Text, View, motion } from '@ps5-react/core';
       jsx(Text, { style: text(21, selected ? "#ffffff" : colors.fg, { fontWeight: 600 }), children: label })
     ] });
   }
-  // ---- Chips: 13.60 Ready, each kind of download, favorites, the filter sheet ---------------------------------
+  // ---- Chips: each kind of download, favorites, the filter sheet ----------------------------------------------
   function Chip({ id, label, icon, tone = colors.accent, selected, onPress, count }) {
     return jsxs(View, { focusKey: `search:chip:${id}`, onPress, style: (state) => [{ position: "relative", height: 52, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: radius.md, paddingHorizontal: 20, backgroundColor: selected ? tone : colors.surface2 }, state.focused && !selected ? { backgroundColor: colors.surface3 } : null], children: [
       jsx(FocusRing, { round: "md", color: tone }),
@@ -104,8 +103,7 @@ import { FocusScope, ScrollView, Text, View, motion } from '@ps5-react/core';
       ...FORMAT.options.map((option) => jsx(Chip, {
         id: option.value,
         label: optionLabel(option),
-        icon: option.value === "ready" ? "check" : void 0,
-        tone: option.value === "ready" ? READY_GREEN : colors.accentHi,
+        tone: colors.accentHi,
         selected: filters.format.includes(option.value),
         onPress: () => onFormat(option.value)
       }, option.value)),
@@ -130,16 +128,12 @@ import { FocusScope, ScrollView, Text, View, motion } from '@ps5-react/core';
       jsx(Text, { style: text(19, colors.fg), children: term })
     ] }) }, term)) });
   }
-  function Heading({ title, count, note }) {
+  function Heading({ title, count }) {
     return jsxs(View, { style: { gap: 6 }, children: [
       jsxs(Text, { style: text(30, colors.fg, { fontWeight: 600, letterSpacing: 0.4 }), children: [
         fitBytes(title, SPAN_MAX),
         jsx(Text, { style: { fontWeight: 400, color: colors.subtle }, children: fitBytes(`  ${count}`, SPAN_MAX) })
-      ] }),
-      note ? jsxs(View, { style: { flexDirection: "row", alignItems: "center", gap: 10 }, children: [
-        jsx(Icon, { name: "check", size: 15, color: READY_GREEN }),
-        jsx(Text, { style: text(20, colors.muted), children: note })
-      ] }) : null
+      ] })
     ] });
   }
   function Empty({ text: message }) {
@@ -160,7 +154,7 @@ import { FocusScope, ScrollView, Text, View, motion } from '@ps5-react/core';
     const title = trimmed ? t2("search.resultsFor", { query: trimmed }) : filters.wishlist ? t2("catalog.favorites") : t2("catalog.library");
     const signature = JSON.stringify([trimmed, filters, sort]);
     return jsxs(View, { scrollAnchor: true, style: { gap: 4 }, children: [
-      jsx(Heading, { title, count: t2("catalog.gameCount", { count: list.length }), note: filters.format.includes("ready") ? t2("search.readyNote") : "" }),
+      jsx(Heading, { title, count: t2("catalog.gameCount", { count: list.length }) }),
       list.length ? jsx(GameGrid, { games: list, signature, enter: false }, signature) : jsx(Empty, { text: trimmed ? t2("search.noMatch", { query: trimmed }) : t2("search.noneFiltered") })
     ] });
   });

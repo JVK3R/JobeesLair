@@ -14,7 +14,7 @@ import { t } from '../i18n/core.js';
 import { archivePassword } from './archive-password.js';
 import { diagnoseLaunch, launchOutcomes } from './launch-diagnosis.js';
 import { fakelibState } from './fakelib.js';
-import { consoleFirmware, newerFirmware, ps5FakePackagesLaunch, titleRequirement } from './firmware.js';
+import { consoleFirmware, newerFirmware, titleRequirement } from './firmware.js';
 import { releaseType } from './release-sets.js';
 import { reportLink, reportOutcome } from './link-health.js';
 import { BrowserRequired, RESOLVED_KINDS, archiveRefusal, cancellation, createSourceResolver, sourceKind, webURL } from './download-sources.js';
@@ -732,18 +732,6 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
       if (job2.release.parts && /^Incomplete RAR archive or missing volume\.$/.test(reason)) return sharedLink(job2, job2.release.parts.at(-1)?.sources?.[0]);
       return null;
     }
-    // 0.5.5 (GitHub issue #2): a PS5 package from a source that never said it was one (so the game page gave no
-    // warning) installs whole on firmware above 11.60 and then won't start. Its install waits for the player, with
-    // the reason; Install still starts it.
-    function heldPackage(job2) {
-      if (ps5FakePackagesLaunch(firmware()) !== false || releaseType(job2.release, "ps5").dumpType === "fpkg") return false;
-      const names = (job2.packages ?? [job2.downloadDestination || job2.artifact.destination]).map((path) => path.slice(path.lastIndexOf("/") + 1));
-      const ps5 = names.some((name) => /PPSA\d{5}/i.test(name) || !/CUSA\d{5}/i.test(name) && /^PPSA/i.test(job2.titleId || ""));
-      if (!ps5) return false;
-      console.log(`[download-queue] ${job2.id}: a PS5 package on firmware ${firmware()}; its install waits for the player`);
-      job2.message = t("downloads.fpkgHeld");
-      return true;
-    }
     async function execute(job2) {
       let task;
       let unsubscribe;
@@ -791,6 +779,8 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
               expectedBytes: known === null ? void 0 : known ?? (job2.release.sizeBytes || void 0),
               sha256: repacked ? void 0 : job2.release.sha256 || void 0
             };
+            // 1.0: only the catalog named this size (typed by a person); the server is asked once before it downloads.
+            job2.listedSize = known === void 0 && Boolean(job2.release.sizeBytes) && !job2.options.sha256;
             delete job2.directURL;
           }
           job2.total = job2.options.expectedBytes || null;
@@ -805,6 +795,12 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
         const held = Math.max(job2.written, fs.stat(`${job2.downloadDestination}.part`)?.size || 0);
         if (!fs.exists(job2.downloadDestination) && fs.diskUsage(job2.root).free < stillNeeded({ ...job2, written: held }) + MARGIN2)
           throw new Error("Not enough space on the selected drive. Free space and retry.");
+        // (a job queued before 1.0 has no mark: its size is the listing's when it is the release's own)
+        const listedOnly = job2.listedSize ?? (Boolean(job2.options.expectedBytes) && job2.options.expectedBytes === job2.release?.sizeBytes && !job2.options.sha256);
+        if (listedOnly && job2.sizeChecked !== job2.options.url) {
+          await takeServerSize(job2, signal);
+          if (job2.state === "pausing" || signal.aborted) return;
+        }
         // 0.5.4: a 7z's end, read before it downloads (checkEnd), once per file link. Refused before a byte was
         // written, it fails over to the game's next source like a dead link.
         if (job2.endChecked !== job2.options.url && (!job2.inspected || job2.inspected === "7z") && ["extraction-required", "downloaded", "shadowmount"].includes(job2.artifact.nextAction)) {
@@ -895,7 +891,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
         if ((job2.artifact.nextAction === "extraction-required" || job2.output) && archives) await extract(job2, [job2.downloadDestination]);
         delete job2.reresolved;
         notifications.show(t("downloads.notice.complete"), job2.title);
-        if (job2.state === "installer-required" && canInstall() && !heldPackage(job2)) await install(job2);
+        if (job2.state === "installer-required" && canInstall()) await install(job2);
       } catch (error2) {
         if (noRoom) error2 = noRoom;
         console.log("[download-queue] transfer stopped:", error2.message);
@@ -981,6 +977,41 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
     // extraction's own check reads them. Before, not during: the runtime runs one network task at a time, and
     // a download holds it. Returns the refusal, or "" when it fits or could not be read (the extraction checks
     // it again then).
+    // 1.0: a catalog's size is typed by a person, often a GiB figure written as GB (7% short), and the download
+    // refuses any file whose server size differs. So when only the listing named the size, one ranged request reads
+    // the server's own count, and one within a quarter of the listing's is taken instead. A size far off stays: a
+    // host's stand-in page passed off as the game is still refused. Nothing changes when the server does not say.
+    async function takeServerSize(job2, signal) {
+      job2.sizeChecked = job2.options.url;
+      const listed = job2.options.expectedBytes;
+      let url = job2.options.url, server = null;
+      try {
+        for (let hops = 0; hops <= 5 && server === null; hops++) {
+          const response = await http.request(url, { headers: { ...job2.options.headers ?? {}, Range: "bytes=0-0" }, binary: true, maxBytes: 8192, followRedirects: false, signal });
+          const location2 = response.headers?.location;
+          if ([301, 302, 303, 307, 308].includes(response.status) && location2) {
+            url = location2.startsWith("/") && !location2.startsWith("//") ? webURL(url).origin + location2 : location2;
+            continue;
+          }
+          const total = response.status === 206 ? /\/(\d+)\s*$/.exec(response.headers?.["content-range"] || "")?.[1] : null;
+          if (!total) break;
+          server = Number(total);
+        }
+      } catch (error2) {
+        if (signal.aborted) return;
+        console.log(`[download-queue] ${job2.id}: the server's size not read (${error2.message}); the listing's kept`);
+        return;
+      }
+      if (!Number.isSafeInteger(server) || server <= 0 || !listed || server === listed) return;
+      if (Math.abs(server - listed) > listed / 4) {
+        console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: too far apart, the listing's kept`);
+        return;
+      }
+      console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: the server's taken`);
+      job2.options = { ...job2.options, expectedBytes: server };
+      job2.total = server;
+      change();
+    }
     async function checkEnd(job2, signal) {
       const options = job2.options;
       if (!archives?.inspectRanges || !options?.url || options.pieces) return "";
@@ -1651,7 +1682,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
       if (job2.state === "pausing") return;
       await extract(job2, job2.parts.map((part) => part.destination), streamed);
       notifications.show(t("downloads.notice.complete"), job2.title);
-      if (job2.state === "installer-required" && canInstall() && !heldPackage(job2)) await install(job2);
+      if (job2.state === "installer-required" && canInstall()) await install(job2);
     }
     function lostPartial(job2) {
       const kept = (path) => fs.exists(path) || fs.exists(`${path}.part`);

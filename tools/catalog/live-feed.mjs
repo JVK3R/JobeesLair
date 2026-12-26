@@ -51,8 +51,8 @@ function bundled() {
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.json')) continue;
     for (const release of JSON.parse(readJlx(readFileSync(join(dir, name), 'utf8')))) {
-      if (release.url) urls.add(release.url);
-      if (release.browserUrl) urls.add(release.browserUrl);
+      if (release.url) urls.add(liveAddress(release.url));
+      if (release.browserUrl) urls.add(liveAddress(release.browserUrl));
     }
   }
   return { ids, urls };
@@ -68,6 +68,14 @@ const slug = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const tag = (value) => { let h = 2166136261; for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 // "EUR 10.xx Base - 1fichier part 2": one volume of a set; its set is the label without the part.
 const PART = /\s*\bpart\s*(\d{1,3})\s*$/i;
+// A link on a host's dead domain, written at its live one: VikingFile's vik1ngfile.site stopped resolving in 2026-12, and
+// its file codes still open on vikingfile.com (which sends the browser on to its current domain).
+const DEAD_HOSTS = [[/^https?:\/\/(?:www\.)?vik1ngfile\.site\//i, 'https://vikingfile.com/']];
+const liveAddress = (url) => {
+  if (typeof url !== 'string') return url;
+  for (const [dead, live] of DEAD_HOSTS) if (dead.test(url)) return url.replace(dead, live);
+  return url;
+};
 const httpsURL = (value) => typeof value === 'string' && /^https:\/\/[^\s/]+\/\S*$/.test(value) && value.length <= 600;
 
 // A game's links as download sets: the volumes of one set together, in part order; any other link is a set
@@ -274,7 +282,7 @@ async function main() {
       if (!game.cover && httpsURL(cover)) game.cover = cover;
       if (!game.about.length) game.about = plain(item.description).split('\n').map((line) => clip(line, 300)).filter(Boolean).slice(0, 4);
       for (const link of item.downloadLinks) {
-        const url = link?.url;
+        const url = liveAddress(link?.url);
         if (!httpsURL(url) || game.seen.has(url) || bundledUrls.has(url)) continue;
         game.seen.add(url);
         const build = clip(link?.details?.buildKey, 16).toLowerCase() || 'game';

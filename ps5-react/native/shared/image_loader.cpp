@@ -185,6 +185,20 @@ std::string host_of(const std::string& url) {
   return url.substr(start + 3, end == std::string::npos ? std::string::npos : end - start - 3);
 }
 
+// Jobee'sLair 1.0: Sony's own hosts. A jailbroken console's network blocks them on purpose (so the console can't update
+// or be seen), so they are never looked up around the console's DNS and, once refused, not asked again: a picture
+// only Sony serves simply doesn't show. The catalog carries copies of its own for those (art.jobees.org).
+bool sony_host(const std::string& host) {
+  static constexpr std::array<const char*, 7> kSony = {"playstation.net", "playstation.com", "playstation.org", "sony.com",
+                                                       "sony.net", "sonyentertainmentnetwork.com", "scea.com"};
+  for (const char* domain : kSony) {
+    const std::string d(domain);
+    if (host == d || (host.size() > d.size() && host.compare(host.size() - d.size(), d.size(), d) == 0 && host[host.size() - d.size() - 1] == '.'))
+      return true;
+  }
+  return false;
+}
+
 void count_request(const std::string& url, const std::string& failure, std::uint64_t ms, std::size_t bytes) {
   std::string first;
   {
@@ -1009,8 +1023,11 @@ private:
     // the host's, or nothing at all. The host switches to DoH, then to the second DoH server, and the
     // load retries.
     const std::string host = host_of(t.url);
-    const bool blocked = result == CURLE_COULDNT_CONNECT || result == CURLE_COULDNT_RESOLVE_HOST ||
+    const bool refusal = result == CURLE_COULDNT_CONNECT || result == CURLE_COULDNT_RESOLVE_HOST ||
       result == CURLE_SSL_CONNECT_ERROR || result == CURLE_PEER_FAILED_VERIFICATION || result == CURLE_GOT_NOTHING;
+    // (Jobee'sLair 1.0: never for Sony's own hosts, which the console's network blocks on purpose; see sony_host.)
+    const bool sony = sony_host(host);
+    const bool blocked = refusal && !sony;
     // Only a failure on the host's current route moves it on: the loads sent before a switch fail
     // together, and one switch covers them all. A pinned address that stops answering is looked up
     // again on the same server first.
@@ -1040,9 +1057,9 @@ private:
         network::platform_log(("images: " + host + " pinned to " + ip + " from DoH").c_str());
       }
     }
-    const bool transient = t.out_of_memory || rerouted || result == CURLE_COULDNT_CONNECT || result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_OPERATION_TIMEDOUT ||
+    const bool transient = !(sony && refusal) && (t.out_of_memory || rerouted || result == CURLE_COULDNT_CONNECT || result == CURLE_COULDNT_RESOLVE_HOST || result == CURLE_OPERATION_TIMEDOUT ||
       result == CURLE_RECV_ERROR || result == CURLE_SEND_ERROR || result == CURLE_PARTIAL_FILE ||
-      status == 429 || status == 502 || status == 503 || status == 504;
+      status == 429 || status == 502 || status == 503 || status == 504);
     std::string reason;
     if (t.overflow) reason = "response exceeds " + std::to_string(kMaxEncodedBytes >> 20) + " MiB";
     else if (t.out_of_memory) reason = "out of memory for the response";

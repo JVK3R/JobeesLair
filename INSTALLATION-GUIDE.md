@@ -16,7 +16,9 @@ Jobee'sLair 0.5.0 · Title ID `PPSA99471` · created by JVK3R
 - **`JobeesLair.exfat`** from the [latest release](https://github.com/JVK3R/JobeesLair/releases/latest),
   and an exFAT USB drive, or an FTP client that can reach the console.
 
-Tested on firmware **13.60** with kstuff and ShadowMount+. Other setups may work but are unchecked.
+Tested on firmware **13.60** and **14.40** with kstuff and ShadowMount+. Fake packages (FPKG) install through the
+console's own installer and need kstuff running; images and folder dumps go through ShadowMount+. Other setups may
+work but are unchecked.
 
 ## Install
 

@@ -96,20 +96,22 @@ test('the live catalog: GitHub answers 404, api.jobees.org names the new home, a
   };
   try {
     await feeds.refreshFeeds();
-    assert.deepEqual(asked, [`${GITHUB}ps5/live.jlx`, WHERE, `${MOVED}ps5/live.jlx`]);
+    // 1.0: the catalog's edits and the details it lacks come after, from the same home (an absent file never asks where
+    // the lists are).
+    assert.deepEqual(asked, [`${GITHUB}ps5/live.jlx`, WHERE, `${MOVED}ps5/live.jlx`, `${MOVED}ps5/edits.jlx`, `${MOVED}ps5/meta.jlx`]);
     assert.equal(feeds.feedsSnapshot([feeds.LIVE_FEED])[0].state, 'ok');
     assert.equal(JSON.parse(globalThis.__stubFiles.get(SAVED)).base, MOVED);
     // The next refresh goes straight to the new home.
     asked.length = 0;
     await feeds.refreshFeeds();
-    assert.deepEqual(asked, [`${MOVED}ps5/live.jlx`]);
+    assert.deepEqual(asked, [`${MOVED}ps5/live.jlx`, `${MOVED}ps5/edits.jlx`, `${MOVED}ps5/meta.jlx`]);
     // GitHub having trouble (500) is not a move: api.jobees.org is not asked.
     globalThis.__stubFiles = new Map();
     home.forgetListsHome();
     githubAnswers = 500;
     asked.length = 0;
     await feeds.refreshFeeds();
-    assert.deepEqual(asked, [`${GITHUB}ps5/live.jlx`]);
+    assert.deepEqual(asked, [`${GITHUB}ps5/live.jlx`, `${GITHUB}ps5/edits.jlx`, `${GITHUB}ps5/meta.jlx`]);
     assert.equal(feeds.feedsSnapshot([feeds.LIVE_FEED])[0].state, 'failed');
   } finally {
     globalThis.__stubFiles = keptFiles;

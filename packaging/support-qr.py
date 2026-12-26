@@ -1,6 +1,6 @@
 """Makes app/assets/support-qr.png, the QR code on Settings → About → Support development, and checks it.
 
-The code is the Ko-fi page (0.5.6), black on white (the contrast every phone camera reads), with the standard
+The code is jobees.org's Support screen (1.0: donations are crypto only; 0.5.6 to 0.5.8 had the Ko-fi page), black on white (the contrast every phone camera reads), with the standard
 four-module quiet zone. It stays version 3, the size Settings draws, and the room the short address leaves goes to
 error correction (H) rather than a smaller code. It is made at exactly the size Settings
 draws it (MODULE_PX screen pixels per module, 1080p render): every module edge lands on a pixel, which a
@@ -18,7 +18,7 @@ import sys
 import segno
 from PIL import Image
 
-URL = "https://ko-fi.com/jvk3r"
+URL = "https://jobees.org/#support"
 OUT = Path(__file__).resolve().parent.parent / "app" / "assets" / "support-qr.png"
 # Settings → About draws the image at 222 x 222 (app/ui/Settings.jsx SupportPanel): 37 modules x 6.
 MODULE_PX = 6

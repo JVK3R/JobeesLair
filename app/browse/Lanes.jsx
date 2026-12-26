@@ -1,8 +1,8 @@
 // The library's swimlanes under the hero: Featured as wide banner cards, Recently Added and Top Rated as
 // portrait rows. Each "See all" opens the full library sorted to match. Homebrew has its own section since
 // 0.5.0: in its old place a banner, with the section's most-starred apps, opens it.
-// 0.5.0 Pre Release 3: "Ready for 13.60", the games with a folder dump or disk image (state/formats.js); its
-// See all opens the library with the Format filter on 13.60 Ready.
+// 1.0: "Downloads by itself" (the games with a source the app gets with no browser page, game.direct), in the place of
+// 0.5.0's "Ready for 13.60" (every kind of download runs now); its See all opens the library with that filter on.
 
 import '../assets/Exo2.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
@@ -11,7 +11,7 @@ import { GameRail } from './GameRail.jsx';
 import { featured } from './featured.js';
 import { games } from '../data/catalog.js';
 import { useT } from '../i18n/index.js';
-import { NO_FILTERS, fromArchive, oneEach, otherThan, ratingScore, readyHere, readyLabel, sortGames, topRated } from '../state/catalog.js';
+import { NO_FILTERS, fromArchive, oneEach, otherThan, ratingScore, sortGames, topRated } from '../state/catalog.js';
 import { isoDate } from '../state/clock.js';
 import { useNavActions } from '../state/nav.jsx';
 import { useStoreActions } from '../state/store.jsx';
@@ -39,11 +39,11 @@ import { useEffect, useState } from 'react';
   var WEEK_AGO = isoDate(Date.now() - 7 * 864e5);
   var NEW_ALL = oneEach(games.filter((game) => game.addedAt && game.addedAt >= WEEK_AGO).sort((a, b) => b.addedAt.localeCompare(a.addedAt) || ratingScore(b) - ratingScore(a)));
   var NEW_WEEK = NEW_ALL.slice(0, 20);
-  var READY_ALL = games.filter(readyHere);
+  var DIRECT_ALL = games.filter((game) => game.direct);
   // 0.5.3: not the carousel's or the Featured row's games: they opened with the same Archive.org games (its See all
   // has them all).
-  var READY = oneEach(otherThan(sortGames(READY_ALL, "relevance"), [...featured, ...FEATURED])).slice(0, 15);
-  var READY_GREEN = "#4ade80";
+  var DIRECT = oneEach(otherThan(sortGames(DIRECT_ALL, "relevance"), [...featured, ...FEATURED])).slice(0, 15);
+  var DIRECT_GREEN = "#4ade80";
   var FIRST_FEATURED = FEATURED.length ? `lane:featured:${FEATURED[0].id}` : void 0;
   function useSeeAll() {
     const { focusLater } = useNavActions();
@@ -114,17 +114,17 @@ import { useEffect, useState } from 'react';
     if (!shown || !shown.count) return null;
     return jsx(View, { scrollAnchor: true, focusKey: "lane:homebrew", onPress: () => push({ name: "homebrew" }, "lane:homebrew"), children: jsx(PromoFace, { apps: shown.apps, count: shown.count }) });
   });
-  var ReadyLane = (0, memo)(function ReadyLane2() {
+  var DirectLane = (0, memo)(function DirectLane2() {
     const t2 = useT();
     const { focusLater } = useNavActions();
     const { setFilters, setQuery, setSort } = useStoreActions();
     const seeAll = () => {
-      setFilters({ ...NO_FILTERS, format: ["ready"] });
+      setFilters({ ...NO_FILTERS, access: ["direct"] });
       setQuery("");
       setSort("relevance");
       focusLater("catalog:filters");
     };
-    return /* @__PURE__ */ (0, jsx)(Lane, { name: "ready", title: readyLabel(t2("browse.lane.ready")), list: READY, accent: READY_GREEN, count: READY_ALL.length, seeAll });
+    return /* @__PURE__ */ (0, jsx)(Lane, { name: "direct", title: t2("filters.access.direct"), list: DIRECT, accent: DIRECT_GREEN, count: DIRECT_ALL.length, seeAll });
   });
   var NewLane = (0, memo)(function NewLane2() {
     const t2 = useT();
@@ -135,4 +135,4 @@ import { useEffect, useState } from 'react';
     return /* @__PURE__ */ (0, jsx)(Lane, { name: "top", title: t2("browse.lane.top"), list: TOP, seeAll: useSeeAll()("rating") });
   });
 
-export { FEATURED, FIRST_FEATURED, FeaturedLane, HomebrewLane, NewLane, READY, ReadyLane, RecentLane, TOP, TopLane };
+export { DIRECT, DirectLane, FEATURED, FIRST_FEATURED, FeaturedLane, HomebrewLane, NewLane, RecentLane, TOP, TopLane };

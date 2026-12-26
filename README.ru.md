@@ -19,8 +19,8 @@
 <p align="center">
   <a href="https://github.com/JVK3R/JobeesLair/releases/latest"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Скачать последнюю версию"></a>
   <a href="https://github.com/JVK3R/JobeesLair/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Всего загрузок"></a>
-  <a href="https://ko-fi.com/jvk3r"><img src="https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white" alt="Поддержать Jobee'sLair на Ko-fi"></a>
-  <a href="https://discord.gg/w5dtAMBVgZ"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Наш Discord"></a>
+  <a href="https://jobees.org/#support"><img src="https://img.shields.io/badge/Support-Crypto-FF1E27?style=for-the-badge" alt="Поддержать Jobee'sLair криптовалютой"></a>
+  <a href="https://discord.gg/jobees"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Наш Discord"></a>
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@
 
 > [!IMPORTANT]
 > **Все официальные новости — только в Discord и Twitter:**
-> [Discord](https://discord.gg/w5dtAMBVgZ) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
+> [Discord](https://discord.gg/jobees) · [Twitter / X (@jvk3r_)](https://x.com/jvk3r_)
 
 > [!WARNING]
 > **Вы сами отвечаете за то, что скачиваете.** Скачивайте только то, чем вы законно владеете или на что у
@@ -46,8 +46,8 @@
 </p>
 
 > [!TIP]
-> **Jobee'sLair бесплатен, и его делает один человек.** Если он вам полезен, [поддержите его на Ko-fi](https://ko-fi.com/jvk3r)
-> или [криптовалютой](#поддержать-jobeeslair). Пожертвования оплачивают серверы и новые обновления.
+> **Jobee'sLair бесплатен, и его делает один разработчик.** Без рекламы, ничего не заблокировано, и так будет
+> всегда. Если он сэкономил вам время, [пожертвование](#поддержать-jobeeslair) помогает продолжать работу.
 
 Jobee'sLair — это обозреватель каталога и менеджер загрузок для PS5 с джейлбрейком и
 [ShadowMount+](https://github.com/drakmor/ShadowMountPlus). Код открыт, чтобы его нельзя было закрыть или
@@ -62,9 +62,9 @@ Jobee'sLair — это обозреватель каталога и менедж
 - **Каталог и загрузки:** встроенный каталог игр и до 4 собственных фидов (с зеркалами, чтобы
   фид пережил отключение домена). Загрузка идёт сразу во внутреннюю память или на USB-накопитель, а
   выбранный накопитель запоминается.
-- **Пометки у каждого источника:** что это (Folder Dump, .exfat Image, FFPKG, Backport), запустится ли на
-  прошивке 13.60 (**13.60 Ready**) и жива ли ссылка (**Broken link**, **Offline**). Ссылка, которая перестала
-  работать у других игроков, помечается и у вас. Ничего не скрывается, источники только ранжируются.
+- **Пометки у каждого источника:** что это (FPKG, .exfat Image, FFPFS Image, Folder Dump, Backport) и жива
+  ли ссылка (**Broken link**, **Offline**). Ссылка, которая перестала
+  работать у других игроков, помечается и у вас.
 - **Загрузки следят за собой сами:** прерванная загрузка повторяется сама, а архивы распаковываются за вас,
   даже архив внутри архива.
 - **Ссылки из браузера консоли ловятся сами:** вводить ссылки геймпадом не нужно. Приложение **запоминает,
@@ -95,30 +95,25 @@ Jobee'sLair — это обозреватель каталога и менедж
 
 ## Поддержать Jobee'sLair
 
-Jobee'sLair бесплатен и с открытым кодом, и его делает один человек. Пожертвования оплачивают то, на чём он
-держится: серверы живого каталога, проверки обновлений и отчёты об ошибках, а также время, которое уходит на
-каждый выпуск. В приложении ничего не заблокировано и не урезано, и так будет всегда. Пожертвование — это
-благодарность, а не обязанность.
+Jobee'sLair бесплатен, и его делает один разработчик. Без рекламы, ничего не заблокировано, и так будет всегда.
+Если он сэкономил вам время, пожертвование помогает продолжать работу. Пожертвования поддерживают все проекты
+JVK3R: Jobee'sLair, JoPlay, JoUI и инструменты для homebrew.
 
-<p align="center">
-  <a href="https://ko-fi.com/jvk3r"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Поддержать Jobee'sLair на Ko-fi" height="40"></a>
-</p>
+| Что отправить | Сеть | Адрес |
+| --- | --- | --- |
+| **USDT или USDC** | только Solana | `6iWHFuvmBgZtUsyF3GmrF2Ng4tAPnBaEJkD8tr7Hm3cX` |
+| **Bitcoin** | только Bitcoin | `3PeEqA8UTvCuLwR1K5NKP8k11dFAh14rqM` |
 
-| Способ | Куда |
-| --- | --- |
-| **Ko-fi** | [ko-fi.com/jvk3r](https://ko-fi.com/jvk3r): карта, Apple Pay или Google Pay, разово или ежемесячно |
-| **Bitcoin** | `3PeEqA8UTvCuLwR1K5NKP8k11dFAh14rqM` |
-| **USDC в сети Solana** | `6iWHFuvmBgZtUsyF3GmrF2Ng4tAPnBaEJkD8tr7Hm3cX` |
+**Как отправить:** с Binance, Bybit, OKX или любой другой биржи выведите USDT и выберите сеть **Solana (SOL)**.
+В Бразилии сначала купите USDT через Pix. В Европе многие приложения теперь предлагают только USDC: отправьте
+USDC так же.
 
-Имена поддержавших — на [jobees.org/#support](https://jobees.org/#support) (анонимный подарок остаётся
-анонимным), а в [Discord](https://discord.gg/w5dtAMBVgZ) они получают роль Supporter. Помогли криптовалютой?
-Создайте там тикет со ссылкой на транзакцию.
+> [!WARNING]
+> **Отправляйте только в указанной сети.** Монеты, отправленные в другой сети, вернуть нельзя.
 
-Начиная с 0.5.6 тот же код Ko-fi есть в приложении: **Настройки → О программе и благодарности → Поддержать разработку**:
-
-<p align="center">
-  <img src=".github/readme/ps5-support.webp" alt="Поддержка разработки в приложении: QR-код ko-fi.com/jvk3r" width="80%">
-</p>
+Кнопки копирования и QR-коды — на [jobees.org/#support](https://jobees.org/#support). Чтобы получить роль
+Supporter, создайте в [Discord](https://discord.gg/jobees) тикет **Supporter Role (crypto)** со ссылкой на
+транзакцию.
 
 ## Установка
 

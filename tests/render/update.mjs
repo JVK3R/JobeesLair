@@ -12,21 +12,21 @@ const load = (rel) => import(pathToFileURL(path.join(repo, rel)).href);
 const en = (await load('app/i18n/locales/en.json')).default;
 (await load('app/i18n/core.js')).configure(() => en, en);
 const { VERSION } = await load('app/version.js');
-// The fake release is 0.5.9, past this build's 0.5.8 (and its pre-releases), so it counts as an update. Move it one past
+// The fake release is 1.0.1, past this build's 1.0.0 (and its pre-releases), so it counts as an update. Move it one past
 // every version the build is given (it was the release trap at 0.5.4).
 
-const staging = '/mnt/usb0/JobeesLair/update_staging/0.5.9';
-const asset = (name, size) => ({ url: `https://github.com/JVK3R/JobeesLair/releases/download/v0.5.9/${name}`, size, sha256: 'a'.repeat(64) });
-const latest = { version: '0.5.9', url: 'https://github.com/JVK3R/JobeesLair/releases/tag/v0.5.9', notes: 'Fixes.', published: '', assets: which === 'none' ? null : { image: asset('JobeesLair.exfat', 466616320), zip: asset('update.zip', 21421243) } };
+const staging = '/mnt/usb0/JobeesLair/update_staging/1.0.1';
+const asset = (name, size) => ({ url: `https://github.com/JVK3R/JobeesLair/releases/download/v1.0.1/${name}`, size, sha256: 'a'.repeat(64) });
+const latest = { version: '1.0.1', url: 'https://github.com/JVK3R/JobeesLair/releases/tag/v1.0.1', notes: 'Fixes.', published: '', assets: which === 'none' ? null : { image: asset('JobeesLair.exfat', 466616320), zip: asset('update.zip', 21421243) } };
 const saved = {
-  ready: { phase: 'ready', version: '0.5.9', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
-  paused: { phase: 'downloading', version: '0.5.9', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
-  failed: { phase: 'armed', version: '0.5.9', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
+  ready: { phase: 'ready', version: '1.0.1', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
+  paused: { phase: 'downloading', version: '1.0.1', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
+  failed: { phase: 'armed', version: '1.0.1', staging, target: '/mnt/usb0/homebrew/JobeesLair.exfat', image: latest.assets?.image },
 }[which] ?? {};
 const files = new Map([
   ['/download0/JobeesLair/update-check.json', JSON.stringify({ checkedAt: Date.now(), latest })],
   ['/download0/JobeesLair/auto-update.json', JSON.stringify(saved)],
-  ['/data/JobeesLair/update/result.txt', which === 'failed' ? 'outcome=rolledback\nversion=0.5.9\nreason=the new version closed before it finished starting\n' : null],
+  ['/data/JobeesLair/update/result.txt', which === 'failed' ? 'outcome=rolledback\nversion=1.0.1\nreason=the new version closed before it finished starting\n' : null],
 ]);
 const sizes = new Map([[`${staging}/JobeesLair.exfat.staged`, 466616320]]);
 const writes = [];

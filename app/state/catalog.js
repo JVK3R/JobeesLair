@@ -8,47 +8,29 @@
 // the bundled games' from data/formats.js, a feed's releases sorted when the feeds load.
 // MODIFIED (0.5.1): each game carries its PlayStation Store star rating, `stars` and `ratingCount` (the live
 // catalog's when it has one, else data/ratings.js), and the rating sort and Top Rated go by ratingScore.
+// MODIFIED (1.0): the catalog's own edits (state/catalog-edits.js, made with the PC Catalog app) apply last: games and
+// links they hide are left out, their games and links come first, their changes go over each game's details and page.
 
 import { features, games, twins } from '../data/catalog.js';
 import { formats as bundledFormats } from '../data/formats.js';
 import { formatDate2, t } from '../i18n/core.js';
 import { createPageCache } from './page-cache.js';
-import { feedRatings, loadFeedGames } from './feeds.js';
+import { feedRatings, loadEdits, loadFeedGames, loadMeta } from './feeds.js';
+import { applyMeta } from './catalog-meta.js';
+import { applyChange, hiddenRelease, withoutHidden } from './catalog-edits.js';
+import { sourceKind } from './download-sources.js';
 import { ratings as bundledRatings } from '../data/ratings.js';
 import { createReleaseCache } from './release-cache.js';
 import { readJlx } from './jlx.js';
-import { KINDS, gameFormats, ready1360 } from './formats.js';
-import { deviceFacts } from './device.js';
-import { consoleFirmware, firmwareText, ps5FakePackagesLaunch } from './firmware.js';
+import { KINDS, gameFormats } from './formats.js';
 import { FileSystem, Image } from '@ps5-react/core';
 import { PS4 } from './ps4.js';
 
-  // 0.5.1: "Ready" is for this console's firmware. At 11.60 or lower PS5 fake packages start too, so a PS5 game
-  // with one is ready there, and the label names that firmware ("Ready for 9.60"); above, it is 13.60's rule and
-  // label, as before. Unknown firmware reads as 13.60.
-  // Read once the console has said its firmware (it cannot change while the app runs): readyHere asks for
-  // every game of every pass.
-  var lowKnown;
-  var lowFirmware = () => {
-    if (lowKnown !== void 0) return lowKnown;
-    try {
-      const text = deviceFacts().firmware;
-      if (!text) return null;
-      lowKnown = ps5FakePackagesLaunch(text) === true ? firmwareText(consoleFirmware(text)) : null;
-      return lowKnown;
-    } catch {
-      return null;
-    }
-  };
-  var readyHere = (game) => ready1360(game.formats ?? []) || Boolean(lowFirmware()) && game.platform === "ps5" && (game.formats ?? []).includes("fpkg");
-  var readyLabel = (text) => {
-    const low = lowFirmware();
-    return low ? text.replace("13.60", low) : text;
-  };
   var COVER_WIDTH = 440;
   var coverSize = (url) => url.startsWith("https://image.api.playstation.com/") ? url.replace(/([?&]w=)\d+/, `$1${COVER_WIDTH}`) : url;
   // 0.5.7: the bundled release files are JLX1 (state/jlx.js).
-  var releaseCache = createReleaseCache((path) => readJlx(FileSystem.readFile(`/app0/${path}`)));
+  // 1.0: the edits' hidden links leave the list once its sets are grouped (a set goes when any part is hidden).
+  var releaseCache = createReleaseCache((path) => readJlx(FileSystem.readFile(`/app0/${path}`)), (release) => hiddenRelease(edits, release));
   var pageCache = createPageCache((path) => FileSystem.readFile(`/app0/${path}`));
   var NO_PAGE = { about: [], shots: [], summary: "" };
   var SYNONYMS = {
@@ -66,6 +48,8 @@ import { PS4 } from './ps4.js';
       return NO_PAGE;
     }
   };
+  // 1.0: the edits' page text first (state/catalog-edits.js applyChange), then the game's own.
+  var edited = (game, key, own) => game.pageEdit?.[key] ?? own();
   var Entry = {
     get releases() {
       try {
@@ -75,13 +59,13 @@ import { PS4 } from './ps4.js';
       }
     },
     get about() {
-      return pageOf(this).about;
+      return edited(this, "about", () => pageOf(this).about);
     },
     get shots() {
       return pageOf(this).shots;
     },
     get shortDescription() {
-      return pageOf(this).summary;
+      return edited(this, "summary", () => pageOf(this).summary || this.metaSummary || "");
     },
     get titleId() {
       return this.id;
@@ -90,13 +74,13 @@ import { PS4 } from './ps4.js';
   // A game only a feed lists: its page comes from the feed, its releases from the feed alone.
   var FeedEntry = Object.create(Entry, {
     about: { get() {
-      return this.feedPage.about;
+      return edited(this, "about", () => this.feedPage.about);
     } },
     shots: { get() {
       return this.feedPage.shots;
     } },
     shortDescription: { get() {
-      return this.feedPage.summary;
+      return edited(this, "summary", () => this.feedPage.summary || this.metaSummary || "");
     } }
   });
   // Feed releases join the catalog game they name (the same id); a game the catalog lacks is listed with
@@ -109,12 +93,25 @@ import { PS4 } from './ps4.js';
     games.splice(0, games.length, ...own);
     twins.splice(0, twins.length);
   }
+  // 1.0: the catalog's edits, read once (state/feeds.js loadEdits): the games they hide go before anything else.
+  var edits = loadEdits();
+  if (edits.hiddenGames.size) {
+    const kept = (list2) => list2.filter((game) => !edits.hiddenGames.has(game.id));
+    games.splice(0, games.length, ...kept(games));
+    twins.splice(0, twins.length, ...kept(twins));
+  }
   // The bundled titles as [id, direct] pairs, taken before any feed is merged in: the live game counter
   // (state/library-count.js) adds the feeds' own lists to these.
   var bundledIndex = games.map((game) => [game.id, game.direct ? 1 : 0]);
   var catalogIds = new Map([...games, ...twins].map((game) => [game.id, game]));
-  for (const { game: feedGame, page, releases } of loadFeedGames()) {
+  // 1.0: the edits' games first, so a game they add has their details when a feed lists it too.
+  for (const { game: feedGame, page, releases: listed2 } of [...edits.games, ...loadFeedGames()]) {
     if (PS4 && feedGame.platform !== "ps4") continue;
+    if (edits.hiddenGames.has(feedGame.id)) continue;
+    // (the hidden ones are left out by the release cache, once sets are grouped; a game only a feed lists with every
+    // link hidden is not listed)
+    if (!withoutHidden(edits, listed2).length && !catalogIds.has(feedGame.id)) continue;
+    const releases = listed2;
     feedReleases.set(feedGame.id, [...feedReleases.get(feedGame.id) ?? [], ...releases]);
     const known = catalogIds.get(feedGame.id);
     if (known) {
@@ -128,7 +125,11 @@ import { PS4 } from './ps4.js';
   }
   var entries = [...games, ...twins];
   var _a;
+  // 1.0: the details the catalog lacks (state/catalog-meta.js) fill each game first; the edits correct after them.
+  var meta = PS4 ? null : loadMeta();
   for (const game of entries) {
+    if (meta) applyMeta(game, meta.games.get(game.id));
+    applyChange(game, edits.changes.get(game.id));
     Object.setPrototypeOf(game, game.feedPage ? FeedEntry : Entry);
     game.genres = [...new Set(game.genres.flatMap((genre) => genre.split(" / ")).map((genre) => SYNONYMS[genre] ?? genre))];
     (_a = game.art).cover && (_a.cover = coverSize(game.art.cover));
@@ -139,6 +140,20 @@ import { PS4 } from './ps4.js';
     const fed = feedReleases.get(game.id);
     const fromFeed = fed?.length ? gameFormats(fed, game.platform) : [];
     game.formats = fromFeed.length ? KINDS.filter((kind) => bundled.includes(kind) || fromFeed.includes(kind)) : bundled;
+    // 1.0: a game whose links the edits hide or add to: its kinds, hosts and "direct download" from what it lists now.
+    if (edits.touched.has(game.id)) {
+      const releases = game.releases;
+      game.formats = gameFormats(releases, game.platform);
+      const first = (release) => release.parts?.[0]?.sources[0] ?? release;
+      game.providers = [...new Set(releases.map((release) => String(first(release).provider || "").toLowerCase().replace(/^www\./, "").replace(/\.[a-z]+$/, "")).filter(Boolean))];
+      game.direct = releases.some((release) => {
+        try {
+          return !release.unavailableReason && sourceKind(first(release)) === "direct";
+        } catch {
+          return false;
+        }
+      });
+    }
     // The PS4 installs packages; the disk images and folders are the PS5's ShadowMount's.
     if (PS4) game.formats = game.formats.filter((kind) => kind === "fpkg");
   }
@@ -270,16 +285,13 @@ import { PS4 } from './ps4.js';
       options: [{ value: "ps5", name: "PS5" }, { value: "ps4", name: "PS4" }],
       has: (game, value) => game.platform === value
     },
-    // What kind of download a game has. "13.60 Ready" first: a folder dump or a disk image, what ShadowMount+
-    // runs on 13.60. Only the kinds at least MIN_KIND_GAMES games have are offered.
+    // What kind of download a game has. Only the kinds at least MIN_KIND_GAMES games have are offered. (1.0: the
+    // firmware "ready" choice is gone: every kind runs.)
     {
       key: "format",
       any: true,
-      options: [
-        { value: "ready", label: "release.compat.ready", name: "13.60 Ready" },
-        ...KINDS.filter((kind) => games.filter((game) => game.formats.includes(kind)).length >= MIN_KIND_GAMES).map((kind) => ({ value: kind, label: `release.type.${kind}`, name: kind }))
-      ],
-      has: (game, value) => value === "ready" ? readyHere(game) : game.formats.includes(value)
+      options: KINDS.filter((kind) => games.filter((game) => game.formats.includes(kind)).length >= MIN_KIND_GAMES).map((kind) => ({ value: kind, label: `release.type.${kind}`, name: kind })),
+      has: (game, value) => game.formats.includes(value)
     },
     // A source the app downloads by itself, with no CAPTCHA page to pass in a browser.
     { key: "access", options: [{ value: "direct", label: "filters.access.direct" }], has: (game) => Boolean(game.direct) },
@@ -307,7 +319,7 @@ import { PS4 } from './ps4.js';
   function optionLabel(option) {
     if (!option.label) return option.name;
     const text = t(option.label);
-    return readyLabel(text === option.label ? option.name : text);
+    return text === option.label ? option.name : text;
   }
   var facetLabel = (key, value) => {
     const option = FACETS.find((facet) => facet.key === key).options.find((candidate) => candidate.value === value);
@@ -383,4 +395,4 @@ import { PS4 } from './ps4.js';
   }
   var formatDate3 = (iso) => iso ? formatDate2(iso) : "\u2014";
 
-export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, bundledIndex, editionsOf, facetCounts, facetLabel, facetTitle, featureLabel, filterGames, formatDate3, fromArchive, genreLabel, genres, getGame, listedId, onCdn, oneEach, optionLabel, otherThan, ratingScore, readyHere, readyLabel, relatedGames, sortGames, sortLabel, summaryOf, toggleValue, topRated, warmCovers };
+export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, bundledIndex, editionsOf, facetCounts, facetLabel, facetTitle, featureLabel, filterGames, formatDate3, fromArchive, genreLabel, genres, getGame, listedId, onCdn, oneEach, optionLabel, otherThan, ratingScore, relatedGames, sortGames, sortLabel, summaryOf, toggleValue, topRated, warmCovers };

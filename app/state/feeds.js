@@ -10,13 +10,15 @@
 // kept. Nothing here touches the download handlers: a feed only ever supplies catalog records.
 
 import { useEffect, useState } from 'react';
-import { MAX_MIRRORS, feedDocumentText, parseFeed, parseFeedAsync, stableKey, stableKeyAsync } from './feed-format.js';
+import { MAX_MIRRORS, feedDocumentTextAsync, parseFeed, parseFeedTextAsync, stableKey, stableKeyAsync } from './feed-format.js';
 import { isoStamp } from './clock.js';
 import { readJlxAsync } from './jlx.js';
 import { askListsHome, listsAddress, listsGone } from './lists-home.js';
 import { DATA_DIR, LEGACY_DATA_DIR } from './data-dir.js';
 import { webURL } from './download-sources.js';
 import { savedList } from './saved.js';
+import { EDITS_PATH, NO_EDITS, parseEdits } from './catalog-edits.js';
+import { META_PATH, NO_META, parseMeta } from './catalog-meta.js';
 import { FileSystem, Http } from '@ps5-react/core';
 
   // The JS heap is 64 MiB for everything (ps5-react js_heap.hpp kJsMemoryLimit): a few modest feeds, each read whole.
@@ -166,21 +168,21 @@ import { FileSystem, Http } from '@ps5-react/core';
     const etag = answer.etag;
     const known = meta.get(url);
     if (etag && known?.etag === etag && known.from === source) return { unchanged: true };
-    let document2;
+    let feed;
     try {
       // 0.5.7: a JLX1 feed (state/jlx.js) is decoded first, a few slices a frame; a plain one is read as it is.
       // 0.5.8: the response and its text go as soon as the decoded text is made, before it is parsed.
+      // 1.0: the text is read a game at a time (feed-format.js parseFeedTextAsync), never parsed whole in one piece.
       let raw = await answer.read();
       answer = null;
       let decoded = await readJlxAsync(raw, nextFrame);
       raw = null;
-      document2 = JSON.parse(decoded);
+      feed = await parseFeedTextAsync(decoded, url, nextFrame);
       decoded = null;
     } catch (error2) {
-      throw new Error(/memory/i.test(error2?.message ?? "") ? error2.message : "Not JSON.");
+      if (error2 instanceof SyntaxError) throw new Error("Not JSON.");
+      throw error2;
     }
-    const feed = await parseFeedAsync(document2, url, nextFrame, { consume: true });
-    document2 = null; // the raw document can go before the normalized copy is built
     if (!feed.games.length) throw new Error("No usable games in this feed.");
     feed.etag = etag;
     return feed;
@@ -231,7 +233,7 @@ import { FileSystem, Http } from '@ps5-react/core';
       // write held the feed, its text and the text's copy, 27 MB of the 64 MiB heap).
       const facts = { etag: feed.etag, name: feed.name, games: feed.games.length, skipped: feed.skipped, mirrors: feed.mirrors };
       const index = feed.games.map(({ game: game2 }) => [game2.id, game2.direct ? 1 : 0]);
-      let text = feedDocumentText(feed);
+      let text = await feedDocumentTextAsync(feed, nextFrame);
       feed = null;
       await nextFrame();
       const hash = await stableKeyAsync(text, nextFrame);
@@ -256,12 +258,106 @@ import { FileSystem, Http } from '@ps5-react/core';
       if (listed(url)) setStatus(url, { state: "failed", error: error2.message });
     }
   }
+  // 1.0: the catalog's own edits (state/catalog-edits.js), ps5/edits.jlx under the lists' home: a small file, cached as
+  // its JSON text, read once as the catalog loads (like the feeds, a refresh shows from the next launch). A failed
+  // refresh keeps the copy the console has; an absent file is not a reason to ask where the lists are now (only the
+  // live catalog's absence is).
+  var EDITS_CACHE = `${DIR}/edits.json`;
+  var EDITS_MAX_BYTES = 1024 * 1024;
+  var editsKnown = null;
+  function readEditsCache() {
+    try {
+      const cache = JSON.parse(FileSystem.readFile(EDITS_CACHE));
+      return cache && typeof cache.text === "string" ? cache : null;
+    } catch {
+      return null;
+    }
+  }
+  function loadEdits() {
+    const cache = readEditsCache();
+    editsKnown = cache ? { etag: cache.etag ?? null, from: cache.from ?? null, hash: cache.hash ?? null } : null;
+    if (!cache) return NO_EDITS;
+    try {
+      return parseEdits(JSON.parse(cache.text));
+    } catch (error2) {
+      console.log(`feeds: cached edits unreadable: ${error2.message}`);
+      return NO_EDITS;
+    }
+  }
+  async function refreshEdits() {
+    const from = listsAddress(EDITS_PATH);
+    try {
+      const response = await Http.request(from, { maxBytes: EDITS_MAX_BYTES });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const etag = strongTag(response.headers?.etag);
+      if (etag && editsKnown?.etag === etag && editsKnown.from === from) return;
+      const text = await readJlxAsync(await response.text(), nextFrame);
+      const document2 = JSON.parse(text);
+      if (!document2 || document2.version !== 1) throw new Error("Not catalog edits.");
+      const hash = stableKey(text);
+      if (hash === editsKnown?.hash) return;
+      FileSystem.mkdir(DIR, { recursive: true });
+      FileSystem.writeFile(`${EDITS_CACHE}.tmp`, JSON.stringify({ from, etag, hash, fetchedAt: isoStamp(Date.now()), text }));
+      FileSystem.rename(`${EDITS_CACHE}.tmp`, EDITS_CACHE);
+      editsKnown = { etag, from, hash };
+      console.log(`feeds: catalog edits refreshed (${text.length} characters)`);
+    } catch (error2) {
+      console.log(`feeds: catalog edits not refreshed: ${error2.message}`);
+    }
+  }
+  // 1.0: the details the catalog lacks (state/catalog-meta.js), ps5/meta.jlx under the lists' home, kept as the edits
+  // are: its JSON text cached, read once as the catalog loads, a failed refresh keeping the console's copy.
+  var META_CACHE = `${DIR}/meta.json`;
+  var META_MAX_BYTES = 2 * 1024 * 1024;
+  var metaKnown = null;
+  function loadMeta() {
+    let cache = null;
+    try {
+      cache = JSON.parse(FileSystem.readFile(META_CACHE));
+    } catch {
+    }
+    if (!cache || typeof cache.text !== "string") {
+      metaKnown = null;
+      return NO_META;
+    }
+    metaKnown = { etag: cache.etag ?? null, from: cache.from ?? null, hash: cache.hash ?? null };
+    try {
+      return parseMeta(JSON.parse(cache.text));
+    } catch (error2) {
+      console.log(`feeds: cached catalog details unreadable: ${error2.message}`);
+      return NO_META;
+    }
+  }
+  async function refreshMeta() {
+    const from = listsAddress(META_PATH);
+    try {
+      const response = await Http.request(from, { maxBytes: META_MAX_BYTES });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const etag = strongTag(response.headers?.etag);
+      if (etag && metaKnown?.etag === etag && metaKnown.from === from) return;
+      const text = await readJlxAsync(await response.text(), nextFrame);
+      const hash = stableKey(text);
+      if (hash === metaKnown?.hash) return;
+      const document2 = JSON.parse(text);
+      if (!document2 || document2.version !== 1 || !document2.games) throw new Error("Not catalog details.");
+      FileSystem.mkdir(DIR, { recursive: true });
+      FileSystem.writeFile(`${META_CACHE}.tmp`, JSON.stringify({ from, etag, hash, fetchedAt: isoStamp(Date.now()), text }));
+      FileSystem.rename(`${META_CACHE}.tmp`, META_CACHE);
+      metaKnown = { etag, from, hash };
+      console.log(`feeds: catalog details refreshed (${text.length} characters)`);
+    } catch (error2) {
+      console.log(`feeds: catalog details not refreshed: ${error2.message}`);
+    }
+  }
   var refreshing = null;
-  // One refresh at a time, feed by feed: they share the console's connection with downloads.
+  // One refresh at a time, feed by feed: they share the console's connection with downloads. 1.0: the catalog's edits
+  // last, then the details it lacks.
   function refreshFeeds() {
     return refreshing ?? (refreshing = (async () => {
       try {
         for (const url of allFeeds()) await refreshFeed(url);
+        await refreshEdits();
+        await refreshMeta();
       } finally {
         refreshing = null;
       }
@@ -384,4 +480,4 @@ import { FileSystem, Http } from '@ps5-react/core';
     return feedsSnapshot(urls);
   }
 
-export { LIVE_FEED, MAX_FEEDS, MAX_MIRRORS, addFeed, addMirror, feedIndexVersion, feedIndexes, feedRatings, feedsSnapshot, loadFeedGames, refreshFeeds, removeFeed, removeMirror, replaceFeed, subscribeFeeds, useFeeds };
+export { LIVE_FEED, MAX_FEEDS, MAX_MIRRORS, addFeed, addMirror, feedIndexVersion, feedIndexes, feedRatings, feedsSnapshot, loadEdits, loadFeedGames, loadMeta, refreshFeeds, removeFeed, removeMirror, replaceFeed, subscribeFeeds, useFeeds };

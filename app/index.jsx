@@ -12,7 +12,7 @@
 // Settings redraws the store in its accent when Settings closes (the store is keyed on the theme epoch).
 
 import { jsx, jsxs } from 'react/jsx-runtime';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { AppRegistry, FocusScope, ReleaseImages, View, motion } from '@ps5-react/core';
 // First of the app's own imports: the earlier version's files are carried over before any module reads one.
 import { migrationLog } from './state/title-migration-run.js';
@@ -103,6 +103,17 @@ import './state/picture-route.js';
     const y = immersive ? 0 : glide.y;
     return jsx(motion.View, { initial: { x: 56, y }, animate: { x: 0, y }, transition: { ...SCREEN_FADE, y: glide.transition }, style: immersive ? { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } : { position: "absolute", left: 0, right: 0, top: PAGE_TOP + glide.top, bottom: PAGE_BOTTOM }, children });
   }
+  // 1.0: the root re-renders on every push and pop (it reads the navigation's top), and each of these re-rendered with it:
+  // the whole Browse layer behind a game page, the legend, the bar, the dialogs and the screen saver, none of which
+  // takes anything from the root but `shown` / `screen`. Each reads what it shows through its own hooks, so it still
+  // updates when that changes.
+  var BrowseLayerShown = memo(BrowseLayer);
+  var LegendShown = memo(Legend);
+  var AnnouncementBarShown = memo(AnnouncementBar);
+  var UpdateDialogShown = memo(UpdateDialog);
+  var AutoReportAskShown = memo(AutoReportAsk);
+  var WhatsNewShown = memo(WhatsNew);
+  var ScreenSaverShown = memo(ScreenSaver);
   var WARM_DELAY_MS = 3e3;
   // After the covers warm: a feed's new copy is only read at the next launch, so nothing here waits on it.
   var FEEDS_DELAY_MS = 8e3;
@@ -158,20 +169,20 @@ import './state/picture-route.js';
       // Arabic and Urdu mirror every row and right-align every paragraph from here.
       /* @__PURE__ */ (0, jsxs)(View, { style: [{ width: 1920, height: 1080, backgroundColor: colors.canvas }, { direction: rtl ? "rtl" : "ltr" }], children: [
         /* @__PURE__ */ (0, jsxs)(Header, { children: [
-          HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(BrowseLayer, { shown: onBrowse }),
+          HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(BrowseLayerShown, { shown: onBrowse }),
           onBrowse ? null : (
             // No background of its own: the root's canvas shows through, so a screen change does not
             // fill the whole screen twice. `screen` lets the header's Down return to where it was left.
             jsx(ScreenFrame, { immersive, children: /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "screen", children: /* @__PURE__ */ (0, jsx)(Screen, { screen: top }) }) }, key)
           ),
-          immersive ? null : /* @__PURE__ */ (0, jsx)(Legend, { screen: top.name }),
-          immersive ? null : jsx(AnnouncementBar, {}),
-          /* @__PURE__ */ (0, jsx)(UpdateDialog, {}),
-          HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(AutoReportAsk, {})
+          immersive ? null : /* @__PURE__ */ (0, jsx)(LegendShown, { screen: top.name }),
+          immersive ? null : jsx(AnnouncementBarShown, {}),
+          /* @__PURE__ */ (0, jsx)(UpdateDialogShown, {}),
+          HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(AutoReportAskShown, {})
         ] }),
         // 0.5.0 Pre Release 4: the one-time What's new, and the screen saver over everything.
-        HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(WhatsNew, {}),
-        HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(ScreenSaver, {})
+        HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(WhatsNewShown, {}),
+        HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(ScreenSaverShown, {})
       ] })
     );
   }

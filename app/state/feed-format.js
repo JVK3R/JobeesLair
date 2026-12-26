@@ -97,8 +97,13 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     const browserUrl = magnet || raw.browserUrl == null ? null : httpURL(raw.browserUrl);
     const named = text(raw.filename, 160);
     const fromLink = magnet ? magnetName(magnet) : lastSegment(url);
-    const filename = usableFilename(named) ? named : usableFilename(fromLink) ? fromLink : `${gameId}-${index + 1}`;
-    const extension = /\.([a-z0-9]+)$/i.exec(filename)?.[1].toLowerCase();
+    const given = usableFilename(named) ? named : usableFilename(fromLink) ? fromLink : `${gameId}-${index + 1}`;
+    const extension = /\.([a-z0-9]+)$/i.exec(given)?.[1].toLowerCase();
+    // 1.0: a file named without its kind's ending (a host's share code, as "1WsobI" from a Rootz link) gets it: the
+    // console's installer takes a package only by a .pkg name, and the queue and Files read a file's kind by its name.
+    const kind = FORMATS.has(raw.format) && raw.format !== "binary" ? raw.format : null;
+    const same = extension === kind || /^f?pkg$/.test(extension) && /^f?pkg$/.test(kind);
+    const filename = kind && !same && given.length + kind.length < 160 ? `${given}.${kind}` : given;
     const provider = text(raw.provider, 40) || (magnet ? "Torrent" : hostName(url));
     const label = text(raw.label) || provider;
     const record = {
@@ -245,7 +250,7 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
   // The feed at `url`, validated: its name, games, and how many entries were dropped. Throws when the
   // document is not a feed at all.
   // As steps, yielding after every `batch` games (parseFeedAsync paces them; parseFeed does not).
-  function* feedSteps(document2, url, batch, consume = false) {
+  function* feedSteps(document2, url, batch, consume = false, spanText = null) {
     if (document2 && typeof document2 === "object" && !Array.isArray(document2.games) && Array.isArray(document2.packages))
       document2 = fromPackages(document2);
     if (!document2 || typeof document2 !== "object" || document2.version !== 1 || !Array.isArray(document2.games))
@@ -262,8 +267,16 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     let done = 0;
     for (let index = 0; index < total; index++) {
       if (releases >= MAX_TOTAL_RELEASES) break; // the rest count as skipped
-      const raw = offered[index];
+      let raw = offered[index];
       if (consume) offered[index] = null;
+      // 1.0 (feedTextSteps): a game still as its place in the feed's text, parsed only now, on its own.
+      if (spanText !== null && Array.isArray(raw)) {
+        try {
+          raw = JSON.parse(spanText.slice(raw[0], raw[1]));
+        } catch {
+          raw = null;
+        }
+      }
       const item = game(raw, key);
       if (item && !seen.has(item.game.id)) {
         seen.add(item.game.id);
@@ -295,11 +308,88 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     }
     return out;
   }
+  // 1.0: a feed's TEXT read a game at a time. JSON.parse of the 2 MB live catalog held the console for about a second
+  // in one piece (no frame in between) every time a new copy came. The text is walked once for the top-level "games"
+  // array (from one structural character to the next: strings skipped whole with indexOf), the rest of the document
+  // parsed on its own, and each game parsed only as feedSteps reaches it, with the screen's frames in between. A text
+  // with no top-level "games" array (a Pegasus catalog, say) is parsed whole, as before.
+  var STRUCTURE = /["{}[\],]/g;
+  var NOT_SPACE = /\S/g;
+  var TOKENS_PER_STEP = 4096;
+  // Each entry of the games list, as [start, end) in the text: what lies between its commas (an object, or anything
+  // else a feed put there, which then counts as skipped as before). Null when there is no top-level "games" list.
+  function* gameSpans(text) {
+    let depth = 0, at = 0, tokens = 0;
+    let arrayStart = -1, arrayEnd = -1, elementStart = -1, key = null, keyEnd = -1;
+    const spans = [];
+    const entry = (end) => {
+      NOT_SPACE.lastIndex = elementStart;
+      const first = NOT_SPACE.exec(text);
+      if (first && first.index < end) spans.push([elementStart, end]);
+    };
+    for (; ; ) {
+      STRUCTURE.lastIndex = at;
+      const match = STRUCTURE.exec(text);
+      if (!match) break;
+      const index = match.index;
+      const c = text.charCodeAt(index);
+      const inList = arrayStart >= 0 && arrayEnd < 0;
+      if (c === 34) {
+        let end = index;
+        for (; ; ) {
+          end = text.indexOf('"', end + 1);
+          if (end < 0) return null;
+          let backslashes = 0;
+          for (let b = end - 1; text.charCodeAt(b) === 92; b--) backslashes++;
+          if (backslashes % 2 === 0) break;
+        }
+        if (depth === 1 && arrayStart < 0) {
+          key = text.slice(index + 1, end);
+          keyEnd = end;
+        }
+        at = end + 1;
+      } else if (c === 44) {
+        if (inList && depth === 2) {
+          entry(index);
+          elementStart = index + 1;
+        }
+        at = index + 1;
+      } else if (c === 123 || c === 91) {
+        if (depth === 1 && c === 91 && arrayStart < 0 && key === "games" && /^\s*:\s*$/.test(text.slice(keyEnd + 1, index))) {
+          arrayStart = index;
+          elementStart = index + 1;
+        }
+        depth++;
+        at = index + 1;
+      } else {
+        depth--;
+        if (inList && depth === 1 && c === 93) {
+          entry(index);
+          arrayEnd = index + 1;
+        }
+        at = index + 1;
+      }
+      if (++tokens % TOKENS_PER_STEP === 0) yield;
+    }
+    return arrayStart >= 0 && arrayEnd > arrayStart && depth === 0 ? { arrayStart, arrayEnd, spans } : null;
+  }
+  function* feedTextSteps(text, url, batch) {
+    const found = yield* gameSpans(text);
+    if (!found) return yield* feedSteps(JSON.parse(text), url, batch, true);
+    const head = JSON.parse(`${text.slice(0, found.arrayStart)}[]${text.slice(found.arrayEnd)}`);
+    if (!head || typeof head !== "object" || Array.isArray(head)) throw new Error("Not a catalog feed: expected version 1 with a games list.");
+    head.games = found.spans;
+    return yield* feedSteps(head, url, batch, true, text);
+  }
   var PARSE_BATCH = 4;
   // `consume` (0.5.8): the document's games are emptied as they are read (the caller drops it after).
   var parseFeed = (document2, url, { consume = false } = {}) => finish(feedSteps(document2, url, Infinity, consume));
   // The same, with the screen's frames in between: a refresh while the store or Settings is open.
   var parseFeedAsync = (document2, url, pause, { consume = false } = {}) => finishPaced(feedSteps(document2, url, PARSE_BATCH, consume), pause);
+  // 1.0: the same from the feed's text (JSON), a game at a time (feedTextSteps); throws a SyntaxError for text that is
+  // not JSON. `parseFeedText` does it at once (tests, the PC).
+  var parseFeedTextAsync = (text, url, pause) => finishPaced(feedTextSteps(text, url, PARSE_BATCH), pause);
+  var parseFeedText = (text, url) => finish(feedTextSteps(text, url, Infinity));
   // A parsed feed back in feed form, as the cache stores it: what parseFeed gives for it is the same feed.
   var gameDocument = ({ game: record, page, releases }) => ({
     ...record,
@@ -321,11 +411,17 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
   // catalog have one), and reading the cache back at launch held 21 MB instead of 14 (QA 2026-12-03).
   var WIDE = /[Ā-￿]/g;
   var narrow = (json) => json.replace(WIDE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-  function feedDocumentText({ name, games: games2, mirrors = [], ratings = {} }) {
+  function* documentTextSteps({ name, games: games2, mirrors = [], ratings = {} }) {
     const head = narrow(JSON.stringify({ version: 1, name, mirrors, ...Object.keys(ratings).length ? { ratings } : {} }));
     const pieces = new Array(games2.length);
-    for (let index = 0; index < games2.length; index++) pieces[index] = narrow(JSON.stringify(gameDocument(games2[index])));
+    for (let index = 0; index < games2.length; index++) {
+      pieces[index] = narrow(JSON.stringify(gameDocument(games2[index])));
+      if (index % PARSE_BATCH === PARSE_BATCH - 1) yield;
+    }
     return `${head.slice(0, -1)},"games":[${pieces.join(",")}]}`;
   }
+  var feedDocumentText = (feed) => finish(documentTextSteps(feed));
+  // 1.0: the same with the screen's frames in between (a feed's cache was made in one piece: ~370 ms on the console).
+  var feedDocumentTextAsync = (feed, pause) => finishPaced(documentTextSteps(feed), pause);
 
-export { MAX_GAMES, MAX_MIRRORS, feedDocument, feedDocumentText, parseFeed, parseFeedAsync, stableKey, stableKeyAsync };
+export { MAX_GAMES, MAX_MIRRORS, feedTextSteps as _feedTextSteps, documentTextSteps as _documentTextSteps, feedDocument, feedDocumentText, feedDocumentTextAsync, parseFeed, parseFeedAsync, parseFeedText, parseFeedTextAsync, stableKey, stableKeyAsync };

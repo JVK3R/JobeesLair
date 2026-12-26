@@ -11,7 +11,11 @@ var MARK = "JLX1:";
 var SEED = 0x4a4c5831;
 var SPAN = 95;  // printable ASCII, 0x20 to 0x7e
 var CHUNK = 8192;
-var SLICE = 65536;
+// 1.0: readJlxAsync works in steps of STEP characters and gives the screen a frame once BUDGET_MS have gone by. Its
+// 64K-character slices took the console about 18 ms each, so the 2 MB live catalog held the screen at 30 fps for a
+// second or two after every launch that brought a new copy.
+var STEP = 8192;
+var BUDGET_MS = 4;
 
 // A pass over text[from, to) with the step stream at `state`: +1 encodes, -1 decodes. Returns the next state.
 // Codes are built in chunks and joined (fast in QuickJS).
@@ -65,9 +69,13 @@ async function readJlxAsync(text, pause) {
   const out = [];
   const end = bodyEnd(text);
   let state = SEED | 0;
-  for (let from = MARK.length; from < end; from += SLICE) {
-    state = shift(text, from, Math.min(end, from + SLICE), -1, state, out);
-    if (pause && from + SLICE < end) await pause();
+  let since = Date.now();
+  for (let from = MARK.length; from < end; from += STEP) {
+    state = shift(text, from, Math.min(end, from + STEP), -1, state, out);
+    if (pause && from + STEP < end && Date.now() - since >= BUDGET_MS) {
+      await pause();
+      since = Date.now();
+    }
   }
   return out.join("");
 }

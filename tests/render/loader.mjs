@@ -43,6 +43,7 @@ export const AppRegistry = {}, Archives = {}, LayoutAnimation = {}, Linking = {}
 export const VirtualList = 'VirtualList', ReleaseImages = 'ReleaseImages';
 // 0.5.4: no console keyboard here, so search and the link dialog use the store's own keys.
 export const Keyboard = { available: false, isOpen: false, open: () => Promise.resolve(null), close() {} };
+export const setLightMotion = () => {};
 export const useFocus = () => ({});
 export const useNavigationEvents = () => {};
 export default {};

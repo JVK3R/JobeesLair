@@ -138,6 +138,24 @@ test('Rootz: its page is resolved to the CDN file without the browser; a missing
   assert.equal(hostStanding(release), 'works', 'no capture history counts against a host that needs none');
 });
 
+test('Rootz (1.0): a file on R2 behind a GET-only signed link is read with one byte, not refused as a HEAD', async () => {
+  const FILE = 'https://rootz-files.abc.r2.cloudflarestorage.com/users/u/1-Game-PPSA38500.pkg?X-Amz-Signature=s';
+  const asked = [];
+  const http = {
+    async request(url, options = {}) {
+      asked.push([options.method || 'GET', url, options.headers?.Range]);
+      if (url === 'https://www.rootz.so/api/files/proxy-download/1WsobI') return { status: 302, ok: false, url, headers: { location: FILE } };
+      if (url === FILE && options.method === 'HEAD') return { status: 403, ok: false, url, headers: { 'content-type': 'text/plain' } };
+      if (url === FILE && options.headers?.Range === 'bytes=0-0') return { status: 206, ok: true, url, headers: { 'content-type': 'application/octet-stream', 'content-range': 'bytes 0-0/212316615613' } };
+      return { status: 404, ok: false, url, headers: {} };
+    },
+  };
+  const out = await createSourceResolver({ http }).resolve({ url: 'https://www.rootz.so/d/1WsobI', requiresBrowser: true }, {});
+  assert.equal(out.url, FILE);
+  assert.equal(out.expectedBytes, 212316615613, 'the exact size from the range');
+  assert.ok(!asked.some(([method]) => method === 'HEAD'), 'no HEAD asked of the file');
+});
+
 test('store ratings: a feed carries them for any title, checked, and its cache keeps them', { skip: noLive }, () => {
   const feed = parseFeed({ version: 1, games: [], ratings: { PPSA21564: [4.77, 76635], CUSA00001: [6, 10], PPSA00002: [4, 1.5], bad: [4, 10] } }, 'https://example.com/feed.json');
   assert.deepEqual(feed.ratings, { PPSA21564: [4.77, 76635] });

@@ -11,3 +11,6 @@ export const PS5_NAMES = join(LISTS_DIR, 'ps5', 'names.jlx');
 export const PS5_RATINGS = join(LISTS_DIR, 'ps5', 'ratings.json');
 export const PS5_FIRST_SEEN = join(LISTS_DIR, 'ps5', 'first-seen.json');
 export const PS5_ART = join(LISTS_DIR, 'ps5', 'art.json');
+// 1.0: the details the catalog lacks (tools/catalog/meta.mjs): what the app reads, and the builder's record of answers.
+export const PS5_META = join(LISTS_DIR, 'ps5', 'meta.jlx');
+export const PS5_META_RECORD = join(LISTS_DIR, 'ps5', 'meta-record.json');

@@ -114,10 +114,12 @@
       console.log("[sources] rootz", id, "answered HTTP", next.status, location2 ? `with ${webURL(absolute(location2, url)).host}` : "without a file");
       if (!location2) throw new BrowserRequired(url);
       const file = absolute(location2, url);
-      const head = await request(file, { method: "HEAD", signal });
-      if (htmlResponse(head) || head.status >= 300) throw new BrowserRequired(url);
-      const bytes = Number(head.headers?.["content-length"]);
-      return { url: webURL(head.url || file).url, rejectHtml: true, ...Number.isSafeInteger(bytes) && bytes > 0 ? { expectedBytes: bytes } : {} };
+      // 1.0: Rootz's files are on Cloudflare R2 now, behind links signed for GET alone: a HEAD is refused (403), which
+      // read as "needs the browser". One byte is asked for instead, and its range names the file's exact size.
+      const first = await request(file, { headers: { Range: "bytes=0-0" }, binary: true, maxBytes: 8192, signal });
+      if (htmlResponse(first) || first.status >= 300) throw new BrowserRequired(url);
+      const bytes = Number(first.status === 206 ? /\/(\d+)\s*$/.exec(first.headers?.["content-range"] || "")?.[1] : first.headers?.["content-length"]);
+      return { url: webURL(first.url || file).url, rejectHtml: true, ...Number.isSafeInteger(bytes) && bytes > 0 ? { expectedBytes: bytes } : {} };
     }
     async function resolve2(release, { signal, directURL } = {}) {
       if (directURL) return direct(directURL, signal);

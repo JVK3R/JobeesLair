@@ -70,7 +70,7 @@ import { Text, View, motion } from '@ps5-react/core';
     // link is caught again; before, this went to the game page, whose words asked for the link to be typed in.
     if (state === "awaiting-browser") return { icon: "external", label: "download.button.awaiting-browser", onPress: () => run("openBrowser") };
     if (state === "downloaded") return { icon: "circleCheck", label: "downloads.action.install", onPress: () => run("register") };
-    // 0.5.5: a package waiting on the player (download-queue.js heldPackage, or the console refused it) installs from here.
+    // 0.5.5: a package the console refused installs from here again.
     if (state === "installer-required") return { icon: "download", label: "downloads.action.install", onPress: () => run("install") };
     // 0.5.1: extracted, but its game folder was not found then: look again and install.
     if (state === "extracted") return { icon: "circleCheck", label: "downloads.action.install", onPress: () => run("installExtracted") };

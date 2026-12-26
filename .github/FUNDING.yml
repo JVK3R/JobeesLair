@@ -1,4 +1,3 @@
-# The "Sponsor" button on the repository page. Donations are optional: nothing in Jobee'sLair is locked
-# behind them. Ko-fi, and jobees.org's Support screen (crypto, the names of supporters).
-ko_fi: jvk3r
+# The "Sponsor" button on the repository page. Donations are crypto only (USDT or USDC on Solana, Bitcoin) and
+# optional: nothing in Jobee'sLair is locked behind them. They back the development of all of JVK3R's projects.
 custom: ["https://jobees.org/#support"]

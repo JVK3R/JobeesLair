@@ -29,6 +29,7 @@ import { lightGame, unlight } from '../ui/lightBar.js';
 import { playNotify } from '../ui/sounds.js';
 import { AnimatePresence, FocusScope, ScrollView, Text, View } from '@ps5-react/core';
 import { colors, radius } from '../ui/colors.js';
+import { Later } from '../ui/later.js';
 
   var CARD_WIDTH2 = 189;
   function Features({ features: features2 }) {
@@ -49,13 +50,17 @@ import { colors, radius } from '../ui/colors.js';
       ) })
     ] });
   }
+  // The related games, worked out when their turn comes (relatedGames walks the whole catalog the first time).
+  function RelatedPart({ game, onOpenGame }) {
+    const related = relatedGames(game);
+    return related.length > 0 ? jsx(Related, { games: related, onOpenGame }) : null;
+  }
   function GameScreen({ game, download, onBack, onOpenGame }) {
     const [dialog, setDialog] = (0, useState)(null);
     const [toast, setToast] = (0, useState)(null);
     const [viewing, setViewing] = (0, useState)(null);
     const { focusLater } = useNavActions();
     const Dialog = { source: SourcePicker, options: OptionsSheet, version: VersionSheet, diagnosis: DiagnosisSheet, makeRoom: MakeRoomSheet }[dialog?.kind] ?? URLDialog;
-    const related = relatedGames(game);
     const about = game.about.filter((text) => text.trim());
     // Its download links checked in the background while the page is open (state/links.js).
     useLinkWatch(game.id, game);
@@ -96,14 +101,16 @@ import { colors, radius } from '../ui/colors.js';
         /* @__PURE__ */ (0, jsx)(GameHero, { onRequestDialog: setDialog, game, download, onBack, onDownloaded: () => setToast("complete") }),
         /* @__PURE__ */ (0, jsxs)(View, { style: { paddingHorizontal: 48, paddingTop: 60, paddingBottom: 96 }, children: [
           /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 84 }, children: [
+            // 1.0: what is below the first screenful comes a part a frame after it (ui/later.js), so the frame that slides
+            // the page in builds the hero and the download button only (the whole page took the console 100 to 300 ms).
             /* @__PURE__ */ (0, jsxs)(View, { style: { width: 1308, gap: 84 }, children: [
-              game.shots.length > 0 ? /* @__PURE__ */ (0, jsx)(MediaGallery, { shots: game.shots, nextDown: about.length > 0 ? "game:about" : void 0, onOpen: setViewing }) : null,
-              about.length > 0 ? /* @__PURE__ */ (0, jsx)(About, { paragraphs: about }) : null,
-              game.features.length > 0 ? /* @__PURE__ */ (0, jsx)(Features, { features: game.features }) : null
+              game.shots.length > 0 ? /* @__PURE__ */ (0, jsx)(Later, { turn: 1, children: jsx(MediaGallery, { shots: game.shots, nextDown: about.length > 0 ? "game:about" : void 0, onOpen: setViewing }) }) : null,
+              about.length > 0 ? /* @__PURE__ */ (0, jsx)(Later, { turn: 2, children: jsx(About, { paragraphs: about }) }) : null,
+              game.features.length > 0 ? /* @__PURE__ */ (0, jsx)(Later, { turn: 3, children: jsx(Features, { features: game.features }) }) : null
             ] }),
-            /* @__PURE__ */ (0, jsx)(GameFacts, { game })
+            /* @__PURE__ */ (0, jsx)(Later, { turn: 2, children: jsx(GameFacts, { game }) })
           ] }),
-          related.length > 0 ? /* @__PURE__ */ (0, jsx)(Related, { games: related, onOpenGame }) : null
+          /* @__PURE__ */ (0, jsx)(Later, { turn: 4, children: jsx(RelatedPart, { game, onOpenGame }) })
         ] })
       ] }),
       viewing === null ? null : /* @__PURE__ */ (0, jsx)(ShotViewer, { shots: game.shots, start: viewing, onClose: (index) => {
