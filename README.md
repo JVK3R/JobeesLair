@@ -20,7 +20,7 @@
   <a href="https://github.com/JVK3R/JobeesLair/releases/latest"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Download the newest release"></a>
   <a href="https://github.com/JVK3R/JobeesLair/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Total downloads"></a>
   <a href="https://jobees.org/#support"><img src="https://img.shields.io/badge/Support-Crypto-FF1E27?style=for-the-badge" alt="Support Jobee'sLair with crypto"></a>
-  <a href="https://discord.gg/jobees"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
+  <a href="https://discord.gg/w5dtAMBVgZ"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
 </p>
 
 <p align="center">
@@ -109,7 +109,7 @@ Brazil, buy USDT with Pix first. In Europe most apps only offer USDC now, so sen
 > **Send only on the network named.** Coins sent on any other network can't be recovered.
 
 Copy buttons and QR codes are on [jobees.org/#support](https://jobees.org/#support). For the Supporter role, open a
-**Supporter Role (crypto)** ticket on [Discord](https://discord.gg/jobees) with the transaction link.
+**Supporter Role (crypto)** ticket on [Discord](https://discord.gg/w5dtAMBVgZ) with the transaction link.
 
 ## Install
 

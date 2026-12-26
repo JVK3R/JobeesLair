@@ -20,7 +20,7 @@
   <a href="https://github.com/JVK3R/JobeesLair/releases/latest"><img src="https://img.shields.io/github/v/release/JVK3R/JobeesLair?style=for-the-badge&label=Download&color=e5322d" alt="Скачать последнюю версию"></a>
   <a href="https://github.com/JVK3R/JobeesLair/releases"><img src="https://img.shields.io/github/downloads/JVK3R/JobeesLair/total?style=for-the-badge&label=Downloads&color=2b3240" alt="Всего загрузок"></a>
   <a href="https://jobees.org/#support"><img src="https://img.shields.io/badge/Support-Crypto-FF1E27?style=for-the-badge" alt="Поддержать Jobee'sLair криптовалютой"></a>
-  <a href="https://discord.gg/jobees"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Наш Discord"></a>
+  <a href="https://discord.gg/w5dtAMBVgZ"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Наш Discord"></a>
 </p>
 
 <p align="center">
@@ -112,7 +112,7 @@ USDC так же.
 > **Отправляйте только в указанной сети.** Монеты, отправленные в другой сети, вернуть нельзя.
 
 Кнопки копирования и QR-коды — на [jobees.org/#support](https://jobees.org/#support). Чтобы получить роль
-Supporter, создайте в [Discord](https://discord.gg/jobees) тикет **Supporter Role (crypto)** со ссылкой на
+Supporter, создайте в [Discord](https://discord.gg/w5dtAMBVgZ) тикет **Supporter Role (crypto)** со ссылкой на
 транзакцию.
 
 ## Установка
