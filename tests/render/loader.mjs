@@ -29,6 +29,7 @@ export const Platform = { get OS() { return globalThis.__fake?.os ?? 'desktop'; 
 export const SelfUpdate = { arm: (dir) => (globalThis.__fake?.arms?.push(dir), globalThis.__fake?.armResult ?? true) };
 export const BackHandler = { exitApp: () => globalThis.__fake?.exits?.push(true), addEventListener: () => ({ remove() {} }) };
 export const DeviceInfo = { utcOffset: () => 0, get: () => ({ language: 'en-US' }) };
+export const Memory = { stats: () => null };
 export const Fonts = { setLanguage() {} };
 export const Http = {};
 export const Downloads = {};

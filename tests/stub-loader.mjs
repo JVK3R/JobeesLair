@@ -39,6 +39,7 @@ export const Downloads = {};
 export const Payloads = { send: () => ({ ok: false, error: 'stub' }) };
 export const LocalServer = { token() { throw new Error('no server here'); } };
 export const DeviceInfo = { utcOffset: () => 0, get: () => ({}) };
+export const Memory = { stats: () => null };
 export default {};
 `;
 register(`data:text/javascript,${encodeURIComponent(`

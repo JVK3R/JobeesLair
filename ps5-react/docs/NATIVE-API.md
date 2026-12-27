@@ -686,6 +686,15 @@ backing the per-app sandbox.
 System Explorer caches these queries when its Files page opens. Navigate to a
 directory or select **Refresh** to query again; focus changes do not query storage.
 
+## Memory (ABI v25)
+
+`Memory.stats()` returns `{live, limit, counted, refused}` in bytes: what the script heap holds, its limit (64 MiB),
+what QuickJS counts against that limit, and the size of the last allocation the system refused (`0`: none). QuickJS
+says only `out of memory` both at its own limit and when the system refuses an allocation; `refused` tells them
+apart. Counting walks the heap, so call it when something has failed, not every frame. `null` on a host without it.
+The PS5 host also writes these, with the title heap's own figures, to its log on the frame after any script line
+that says `out of memory`, as the PS4 host does.
+
 ## Not yet available
 
 - Global `fetch`, raw sockets, multicast and WebSocket (UDP broadcast queries: `LocalNetwork`).
