@@ -16,7 +16,7 @@ import { formats as bundledFormats } from '../data/formats.js';
 import { formatDate2, t } from '../i18n/core.js';
 import { createPageCache } from './page-cache.js';
 import { feedRatings, loadEdits, loadFeedGames, loadMeta } from './feeds.js';
-import { applyMeta } from './catalog-meta.js';
+import { applyMeta, withShotCopies } from './catalog-meta.js';
 import { applyChange, hiddenRelease, withoutHidden } from './catalog-edits.js';
 import { sourceKind } from './download-sources.js';
 import { ratings as bundledRatings } from '../data/ratings.js';
@@ -50,6 +50,13 @@ import { PS4 } from './ps4.js';
   };
   // 1.0: the edits' page text first (state/catalog-edits.js applyChange), then the game's own.
   var edited = (game, key, own) => game.pageEdit?.[key] ?? own();
+  var shotLists = /* @__PURE__ */ new WeakMap();
+  var shotsOf = (game, shots) => {
+    if (!game.shotCopies || !Array.isArray(shots)) return shots;
+    let kept = shotLists.get(shots);
+    if (!kept) shotLists.set(shots, kept = withShotCopies(game, shots));
+    return kept;
+  };
   var Entry = {
     get releases() {
       try {
@@ -61,8 +68,9 @@ import { PS4 } from './ps4.js';
     get about() {
       return edited(this, "about", () => pageOf(this).about);
     },
+    // 1.0.1: a screenshot only Sony serves shows the builder's copy (state/catalog-meta.js); worked out once a page.
     get shots() {
-      return pageOf(this).shots;
+      return shotsOf(this, pageOf(this).shots);
     },
     get shortDescription() {
       return edited(this, "summary", () => pageOf(this).summary || this.metaSummary || "");
@@ -77,7 +85,7 @@ import { PS4 } from './ps4.js';
       return edited(this, "about", () => this.feedPage.about);
     } },
     shots: { get() {
-      return this.feedPage.shots;
+      return shotsOf(this, this.feedPage.shots);
     } },
     shortDescription: { get() {
       return edited(this, "summary", () => this.feedPage.summary || this.metaSummary || "");

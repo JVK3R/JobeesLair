@@ -1981,7 +1981,7 @@ test('versions: 0.2.0 is newer than every 0.1.1 beta and 0.1.1, and the app now 
   assert.equal(newer('v0.2.0', '0.1.1'), true);
   assert.equal(newer('0.1.1-beta.4', '0.2.0'), false);
   const { VERSION, VERSION_LABEL } = await load('app/version.js');
-  assert.deepEqual([VERSION, VERSION_LABEL], ['1.0.0', '1.0']);
+  assert.deepEqual([VERSION, VERSION_LABEL], ['1.0.1', '1.0.1']);
 });
 
 
@@ -2001,12 +2001,13 @@ const releaseJson = (overrides = {}) => ({
 });
 
 test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older than 0.5.1; 1.0 is newer than 0.5.7, every 0.5.8 pre-release and 1.0 Pre Release 1', () => {
-  assert.equal(VERSION, '1.0.0');
+  assert.equal(VERSION, '1.0.1');
   assert.equal(newer(VERSION, '0.5.7'), true, 'it is newer than 0.5.7');
   assert.equal(newer('v0.5.7', VERSION), false, 'so 0.5.7 is not offered to it');
-  assert.equal(newer('v1.0.1', VERSION), true, 'a 1.0.1 will be offered to it');
+  assert.equal(newer('v1.0.1', '1.0.0'), true, '1.0.1 is offered to 1.0');
+  assert.equal(newer('v1.0.0', VERSION), false, '1.0 is never offered to it');
   assert.equal(newer('v0.5.8', VERSION), false, 'an old 0.5.8 never is');
-  assert.equal(newer('v1.0.0', VERSION), false, 'not to itself');
+  assert.equal(newer('v1.0.1', VERSION), false, 'not to itself');
   assert.equal(newer('v1.0.0', '1.0.0-pre.1'), true, '1.0 is offered to 1.0 Pre Release 1 testers');
   assert.equal(newer('v1.0.0-pre.1', '0.5.8-pre.1'), true, '1.0 Pre Release 1 is offered to 0.5.8 Pre Release 1 testers');
   assert.equal(newer(VERSION, '0.5.6'), true, 'it is newer than 0.5.6');
@@ -2021,7 +2022,7 @@ test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older
   assert.equal(newer('v0.5.3', VERSION), false, 'so 0.5.3 is not offered to it');
   assert.equal(newer('v0.5.3', '0.5.3-pre.1'), true, '0.5.3 was offered to its testers');
   assert.equal(newer('v0.5.4', '0.5.4-pre.1'), true, '0.5.4 was offered to its testers');
-  assert.equal(contentVersionOf(VERSION), '02.000.000', 'the package version leaves the pre-release part out');
+  assert.equal(contentVersionOf(VERSION), '02.000.001', 'the package version leaves the pre-release part out');
   assert.equal(newer('v0.5.2', '0.5.2-pre.1'), true, '0.5.2 was offered to its pre-release testers');
   assert.equal(newer('0.5.2', '0.5.1'), true, 'and to 0.5.1');
   assert.equal(newer(VERSION, '0.5.0'), true, 'it is newer than 0.5.0');
@@ -3196,6 +3197,52 @@ test("capture: Vikingfile by its file's exact name; a failed capture leaves the 
   await until(queue2, id2, (job) => job.state === 'downloaded');
 });
 
+// 1.0.1: Akirabox answered HTTP 416 partway through links that passed every check (12-27). The same link goes again
+// on one connection, then the page is asked for a fresh link once, then it is a failure like any other.
+function refusingEngine(fs, refusals) {
+  const inner = engine(fs);
+  return {
+    requests: inner.requests,
+    enqueue(options) {
+      if (refusals-- > 0) {
+        inner.requests.push(options);
+        return task(() => { throw new Error(`Downloads.enqueue ${options.destination}: server answered HTTP 416`); });
+      }
+      return inner.enqueue(options);
+    },
+  };
+}
+test('capture: an HTTP 416 tries one connection, then a fresh link, and finishes', async () => {
+  const fs = memoryFs();
+  const FILE = 'https://cdn.example.com/f/PPSA01234-Game.exfat', FRESH = 'https://cdn.example.com/f2/PPSA01234-Game.exfat';
+  const downloads = refusingEngine(fs, 2);
+  const browserCapture = capturer([FILE, FRESH]);
+  const queue = captureQueue({ fs, downloads, http: probe({ [FILE]: 5e9, [FRESH]: 5e9 }), browserCapture, opened: [] });
+  const id = queue.enqueue(game, hosted, '/data');
+  await until(queue, id, (job) => job.state === 'awaiting-browser');
+  queue.openBrowser(id);
+  const again = await until(queue, id, (job) => job.state === 'awaiting-browser' && browserCapture.asked.length === 1 && downloads.requests.length === 2);
+  assert.deepEqual(downloads.requests.map((request) => [request.url, request.connections]), [[FILE, 64], [FILE, 1]], 'the same link, then on one connection');
+  assert.ok(again.oneConnection && again.rangeRecaptured);
+  queue.openBrowser(id);
+  await until(queue, id, (job) => job.state === 'downloaded');
+  assert.deepEqual(downloads.requests.at(-1).url, FRESH);
+  assert.equal(downloads.requests.at(-1).connections, 1, 'still one connection');
+  // A third 416 in a row is a failure, not a loop.
+  const fs2 = memoryFs();
+  const downloads2 = refusingEngine(fs2, 9);
+  const capture2 = capturer([FILE, FRESH, FILE, FRESH]);
+  const queue2 = captureQueue({ fs: fs2, downloads: downloads2, http: probe({ [FILE]: 5e9, [FRESH]: 5e9 }), browserCapture: capture2, opened: [] });
+  const id2 = queue2.enqueue(game, hosted, '/data');
+  await until(queue2, id2, (job) => job.state === 'awaiting-browser');
+  queue2.openBrowser(id2);
+  await until(queue2, id2, (job) => job.state === 'awaiting-browser' && downloads2.requests.length === 2);
+  queue2.openBrowser(id2);
+  const failed = await until(queue2, id2, (job) => job.state === 'failed');
+  assert.equal(downloads2.requests.length, 3);
+  assert.match(failed.error, /HTTP 416/);
+});
+
 test("capture: without the runtime's capture (the desktop preview), the browser opens as before", async () => {
   const fs = memoryFs();
   const opened = [];
@@ -3592,7 +3639,8 @@ test('pages glide with the announcement bar: the layout only moves where it look
 });
 
 // The console's installer (Packages.install). `refusals` names, per package file, the errors its next installs fail with.
-function installer(refusals = {}) {
+// `status`: what the console said once it took the package ("completed": every byte in; "playable": still copying).
+function installer(refusals = {}, status) {
   return {
     installed: [],
     install({ path }) {
@@ -3600,7 +3648,7 @@ function installer(refusals = {}) {
       const why = refusals[path.slice(path.lastIndexOf('/') + 1)]?.shift();
       return task(() => {
         if (why) throw new Error(why);
-        return {};
+        return status ? { status } : {};
       });
     },
   };
@@ -3608,12 +3656,12 @@ function installer(refusals = {}) {
 
 test("a PKG downloads to downloads/packages and goes to the console's installer; refused, it waits on Install, which tries again", async () => {
   const fs = memoryFs();
-  const packages = installer({ 'Game.pkg': ['The package could not be installed (0x80990085).'] });
+  const packages = installer({ 'PPSA01234-Game.pkg': ['The package could not be installed (0x80990085).'] });
   const queue = queueWith({ fs, downloads: engine(fs), packages });
   assert.equal(queue.installs, true);
-  const id = queue.enqueue(game, image('Game.pkg'), '/data');
+  const id = queue.enqueue(game, image('PPSA01234-Game.pkg'), '/data');
   let job = await settle(queue, id);
-  assert.deepEqual(packages.installed, ['/data/downloads/packages/Game.pkg']);
+  assert.deepEqual(packages.installed, ['/data/downloads/packages/PPSA01234-Game.pkg']);
   assert.equal(job.state, 'installer-required');
   assert.match(job.error, /0x80990085/);
   assert.equal(job.message, en['downloads.installFailed']);
@@ -3622,7 +3670,114 @@ test("a PKG downloads to downloads/packages and goes to the console's installer;
   assert.equal(job.state, 'installed', job.error);
   assert.equal(job.message, en['downloads.installed']);
   assert.equal(packages.installed.length, 2);
-  assert.ok(fs.exists('/data/downloads/packages/Game.pkg'), 'the package stays where it downloaded');
+  assert.ok(fs.exists('/data/downloads/packages/PPSA01234-Game.pkg'), 'the package stays where it downloaded');
+});
+
+test('1.0.1: a package the console took in whole is deleted after its install; one only playable yet stays', async () => {
+  const fs = memoryFs();
+  const queue = queueWith({ fs, downloads: engine(fs), packages: installer({}, 'completed') });
+  const job = await settle(queue, queue.enqueue(game, image('PPSA01234-Game.pkg', 5e9), '/data'));
+  assert.equal(job.state, 'installed', job.error);
+  assert.ok(!fs.exists('/data/downloads/packages/PPSA01234-Game.pkg'), 'the package is gone');
+  assert.ok(!fs.exists('/data/downloads/packages/PPSA01234-Game.pkg.complete'));
+  assert.equal(job.message, en['downloads.installedFreed'].replace('{size}', '5 GB'));
+  // Still copying in the console's Downloads: its package must stay until the console has every byte.
+  const fs2 = memoryFs();
+  const queue2 = queueWith({ fs: fs2, downloads: engine(fs2), packages: installer({}, 'playable') });
+  const job2 = await settle(queue2, queue2.enqueue(game, image('PPSA01234-Game.pkg'), '/data'));
+  assert.equal(job2.state, 'installed');
+  assert.ok(fs2.exists('/data/downloads/packages/PPSA01234-Game.pkg'), 'kept while the console copies it');
+  assert.equal(job2.message, en['downloads.installed']);
+});
+
+test('1.0.1: a refused package whose game the player then installs another way counts as installed; one refused for a game already there does not', async () => {
+  const fs = memoryFs();
+  const packages = installer({ 'PPSA01234-Game.pkg': ['The console refused the package.'] });
+  const queue = queueWith({ fs, downloads: engine(fs), packages });
+  const id = queue.enqueue(game, image('PPSA01234-Game.pkg'), '/data');
+  let job = await settle(queue, id);
+  assert.equal(job.state, 'installer-required');
+  await queue.syncInstalls();
+  assert.equal(queue.snapshot()[0].state, 'installer-required', 'not installed yet: still waiting');
+  fs.mkdir('/user/app/PPSA01234', { recursive: true });
+  await queue.syncInstalls();
+  job = queue.snapshot()[0];
+  assert.equal(job.state, 'installed');
+  assert.equal(job.error, '');
+  assert.equal(job.message, en['downloads.installed']);
+
+  // An update of a game the console has, refused: the game being there says nothing of the update.
+  const fs2 = memoryFs();
+  fs2.mkdir('/user/app/PPSA01234', { recursive: true });
+  const queue2 = queueWith({ fs: fs2, downloads: engine(fs2), packages: installer({ 'PPSA01234-Game.pkg': ['The console refused the package.'] }) });
+  await settle(queue2, queue2.enqueue(game, image('PPSA01234-Game.pkg'), '/data'));
+  await queue2.syncInstalls();
+  assert.equal(queue2.snapshot()[0].state, 'installer-required');
+});
+
+test('1.0.1: a package refused while the console is short of room says so, with what it needs; with room, the code alone', async () => {
+  for (const [free, says] of [[1e9, true], [1e12, false]]) {
+    const fs = memoryFs();
+    fs.diskUsage = (root) => (root === '/user' ? { total: 1e12, free } : { total: 1e12, free: 1e12 });
+    const queue = queueWith({ fs, downloads: engine(fs), packages: installer({ 'PPSA01234-Game.pkg': ['The console refused the package. (0x80b21104)'] }) });
+    const job = await settle(queue, queue.enqueue(game, image('PPSA01234-Game.pkg'), '/data'));
+    assert.equal(job.state, 'installer-required');
+    assert.equal(/^Not enough space to install: needs .+, .+ free$/.test(job.error), says, job.error);
+    if (!says) assert.match(job.error, /0x80b21104/, 'with room, the console\'s own code');
+  }
+});
+
+test('1.0.1: a package renamed or moved before Install says where it went, and the console is not asked', async () => {
+  const fs = memoryFs();
+  const packages = installer({ 'PPSA01234-Game.pkg': ['The console refused the package. (0x80b21104)'] });
+  const queue = queueWith({ fs, downloads: engine(fs), packages });
+  const id = queue.enqueue(game, image('PPSA01234-Game.pkg'), '/data');
+  await settle(queue, id);
+  fs.rename('/data/downloads/packages/PPSA01234-Game.pkg', '/data/downloads/packages/Elsewhere.pkg');
+  queue.install(id);
+  const job = await settle(queue, id);
+  assert.equal(job.state, 'installer-required');
+  assert.match(job.error, /^The package was moved or renamed\.$/);
+  assert.equal(packages.installed.length, 1, 'only the first try reached the console');
+});
+
+test('1.0.1: a package downloaded under a name without its title ID takes it in front before the console sees it', async () => {
+  const fs = memoryFs();
+  const packages = installer();
+  const queue = queueWith({ fs, downloads: engine(fs), packages });
+  const job = await settle(queue, queue.enqueue(game, image('1WsobI.pkg'), '/data'));
+  assert.equal(job.state, 'installed', job.error);
+  assert.deepEqual(packages.installed, ['/data/downloads/packages/PPSA01234-1WsobI.pkg']);
+  assert.ok(fs.exists('/data/downloads/packages/PPSA01234-1WsobI.pkg') && !fs.exists('/data/downloads/packages/1WsobI.pkg'));
+  assert.equal(job.downloadDestination || job.artifact.destination, '/data/downloads/packages/PPSA01234-1WsobI.pkg', 'the download follows the file');
+});
+
+test('1.0.1: an update or DLC refused for a game the console has, or an install cut off by closing the app, never counts as installed', async () => {
+  const fs = memoryFs();
+  fs.mkdir('/user/app/PPSA01234', { recursive: true });
+  const first = queueWith({ fs, downloads: engine(fs), packages: { install: () => ({ subscribe: () => () => {}, done: new Promise(() => {}), cancel() {} }) } });
+  const id = first.enqueue(game, image('PPSA01234-Game.pkg'), '/data');
+  for (let i = 0; i < 200 && first.snapshot()[0].state !== 'installing'; i++) await new Promise((resolve) => setImmediate(resolve));
+  const next = queueWith({ fs, downloads: engine(fs), packages: installer() });
+  await next.syncInstalls();
+  assert.equal(next.snapshot()[0].state, 'installer-required', 'cut off mid-install: its folder proves nothing');
+  const fs2 = memoryFs();
+  const queue = queueWith({ fs: fs2, downloads: engine(fs2), packages: installer({ 'PPSA01234-Patch.pkg': ['The console refused the package.'] }) });
+  const patch = { ...image('PPSA01234-Patch.pkg'), category: 'update' };
+  await settle(queue, queue.enqueue(game, patch, '/data'));
+  fs2.mkdir('/user/app/PPSA01234', { recursive: true });
+  await queue.syncInstalls();
+  assert.equal(queue.snapshot()[0].state, 'installer-required', 'an update: the game being there says nothing of it');
+  void id;
+});
+
+test('1.0.1: the install messages are told in the player\'s words, with the sizes; a game\'s name never picks the advice', async () => {
+  const { explainError } = await load('app/downloads/errors.js');
+  const room = explainError('Not enough space to install: needs 202 GB, 31 GB free');
+  assert.equal(room.title, en['errors.installNoSpace'].replace('{need}', '202 GB').replace('{free}', '31 GB'));
+  assert.equal(room.action, en['errors.action.freeThenInstall']);
+  const moved = explainError('The package was moved or renamed.');
+  assert.deepEqual([moved.title, moved.action], [en['errors.packageMoved'], en['errors.action.installFromFiles']]);
 });
 
 test("an archive of packages installs the game's first and its backport's last; a backport the console refuses does not fail the game", async () => {
@@ -3653,7 +3808,7 @@ test('an install cut off by closing the app waits on Install at the next launch,
   const fs = memoryFs();
   const stuck = { install: () => ({ subscribe: () => () => {}, done: new Promise(() => {}), cancel() {} }) };
   const first = queueWith({ fs, downloads: engine(fs), packages: stuck });
-  const id = first.enqueue(game, image('Game.pkg'), '/data');
+  const id = first.enqueue(game, image('PPSA01234-Game.pkg'), '/data');
   for (let i = 0; i < 200 && first.snapshot()[0].state !== 'installing'; i++) await new Promise((resolve) => setImmediate(resolve));
   assert.equal(first.snapshot()[0].state, 'installing');
   // The app closes during the install; the next launch reads the queue it left.
@@ -3663,7 +3818,7 @@ test('an install cut off by closing the app waits on Install at the next launch,
   next.install(id);
   const job = await settle(next, id);
   assert.equal(job.state, 'installed', job.error);
-  assert.deepEqual(packages.installed, ['/data/downloads/packages/Game.pkg']);
+  assert.deepEqual(packages.installed, ['/data/downloads/packages/PPSA01234-Game.pkg']);
 });
 
 // 0.5.4: a Text node keeps 255 bytes (ps5-react docs/TEXT.md); a longer paragraph goes in pieces (ui/LongText.jsx).

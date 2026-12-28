@@ -109,6 +109,10 @@ assert.ok(library.includes('Fix it'), "0.5.2: a game that won't start offers Fix
 const { DiagnosisSheet } = await load('app/game/DiagnosisSheet.jsx');
 const why = await screen("Why won't it start? (a Homebrew app, by its title ID)", { type: DiagnosisSheet, props: { title: 'PS5X360', titleId: 'PPSA50011', folders: ['/data/homebrew/PPSA50011'], root: '/data', onClose() {} } });
 assert.ok(why.some((text) => /^Reading ShadowMount's logs/.test(text)), why.join('|'));
+const { SubmitSheet } = await load('app/homebrew/HomebrewScreen.jsx');
+const submit = await screen('Submit your app (Homebrew)', { type: SubmitSheet, props: { onClose() {} } });
+assert.ok(submit.some((text) => text.includes('jobees.org/submit')), 'the address is there to type too');
+
 const { RemoveSheet } = await load('app/homebrew/RemoveSheet.jsx');
 const ask = await screen('Remove an app that saved things (0.5.2)', { type: RemoveSheet, props: { name: 'PS5X360', saved: { whole: false, keptAt: '/data/homebrew-saves/brinootk__ps5x360', paths: ['saves'] }, onClose() {}, onChoose() {} } });
 assert.ok(ask.includes('Remove PS5X360?') && ask.includes('Keep what it saved') && ask.includes('Delete everything'), ask.join('|'));

@@ -11,8 +11,8 @@
 
 import { useEffect, useState } from 'react';
 import { MAX_MIRRORS, feedDocumentTextAsync, parseFeed, parseFeedTextAsync, stableKey, stableKeyAsync } from './feed-format.js';
-import { isoStamp } from './clock.js';
-import { readJlxAsync } from './jlx.js';
+import { isoStamp, parseStamp } from './clock.js';
+import { readJlx, readJlxAsync } from './jlx.js';
 import { askListsHome, listsAddress, listsGone } from './lists-home.js';
 import { DATA_DIR, LEGACY_DATA_DIR } from './data-dir.js';
 import { webURL } from './download-sources.js';
@@ -259,7 +259,8 @@ import { FileSystem, Http } from '@ps5-react/core';
     }
   }
   // 1.0: the catalog's own edits (state/catalog-edits.js), ps5/edits.jlx under the lists' home: a small file, cached as
-  // its JSON text, read once as the catalog loads (like the feeds, a refresh shows from the next launch). A failed
+  // its JSON text, read once as the catalog loads (like the feeds, a refresh shows from the next launch; 1.0.1: a fresh
+  // install starts from the build's copy). A failed
   // refresh keeps the copy the console has; an absent file is not a reason to ask where the lists are now (only the
   // live catalog's absence is).
   var EDITS_CACHE = `${DIR}/edits.json`;
@@ -273,12 +274,37 @@ import { FileSystem, Http } from '@ps5-react/core';
       return null;
     }
   }
-  function loadEdits() {
-    const cache = readEditsCache();
-    editsKnown = cache ? { etag: cache.etag ?? null, from: cache.from ?? null, hash: cache.hash ?? null } : null;
-    if (!cache) return NO_EDITS;
+  // 1.0.1: a console with no copy yet (a fresh install) reads the one the build carries (app/data/lists, made by
+  // tools/catalog/snapshot.mjs), so its first launch already shows the Discover pins, the details and the copied pictures.
+  // Nothing is known of it, so the first refresh writes the console's own copy over it.
+  function bundledText(name) {
     try {
-      return parseEdits(JSON.parse(cache.text));
+      return readJlx(FileSystem.readFile(`/app0/data/lists/${name}`)) || null;
+    } catch {
+      return null;
+    }
+  }
+  // When the build's copies were made (tools/catalog/snapshot.mjs): a console's copy fetched before that is older than
+  // them, and they are read instead (the next refresh writes the console's own over it). 0 when unknown.
+  var bundledAt = (() => {
+    try {
+      return parseStamp(JSON.parse(FileSystem.readFile("/app0/data/lists/stamp.json")).at) || 0;
+    } catch {
+      return 0;
+    }
+  })();
+  var olderThanBuild = (cache) => Boolean(bundledAt && cache && (parseStamp(cache.fetchedAt) || 0) < bundledAt);
+  function loadEdits() {
+    let cache = readEditsCache();
+    if (olderThanBuild(cache) && bundledText("edits.jlx")) {
+      console.log("feeds: the build's catalog edits are newer than the console's");
+      cache = null;
+    }
+    editsKnown = cache ? { etag: cache.etag ?? null, from: cache.from ?? null, hash: cache.hash ?? null } : null;
+    const text = cache?.text ?? bundledText("edits.jlx");
+    if (!text) return NO_EDITS;
+    try {
+      return parseEdits(JSON.parse(text));
     } catch (error2) {
       console.log(`feeds: cached edits unreadable: ${error2.message}`);
       return NO_EDITS;
@@ -316,9 +342,20 @@ import { FileSystem, Http } from '@ps5-react/core';
       cache = JSON.parse(FileSystem.readFile(META_CACHE));
     } catch {
     }
+    if (olderThanBuild(cache) && bundledText("meta.jlx")) {
+      console.log("feeds: the build's catalog details are newer than the console's");
+      cache = null;
+    }
     if (!cache || typeof cache.text !== "string") {
       metaKnown = null;
-      return NO_META;
+      const bundled = bundledText("meta.jlx");
+      if (!bundled) return NO_META;
+      try {
+        return parseMeta(JSON.parse(bundled));
+      } catch (error2) {
+        console.log(`feeds: the build's catalog details unreadable: ${error2.message}`);
+        return NO_META;
+      }
     }
     metaKnown = { etag: cache.etag ?? null, from: cache.from ?? null, hash: cache.hash ?? null };
     try {

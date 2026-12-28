@@ -709,7 +709,8 @@ shipped in the app folder, to the payload loader on `127.0.0.1:9021`; a jailbrok
 console without that loader fails with an error naming the port. The snapshot
 carries the console's install `status` (`transferring`, `promoting`,
 `playable`), `written`/`total` bytes and the package's `contentId`; the task
-completes once the title is playable. One install runs at a time. `cancel()`
+completes once the title is playable, with `status` `completed` when the console
+had every byte by then and `playable` when it was still copying. One install runs at a time. `cancel()`
 stops reporting only: the console finishes an install it accepted. The preview
 fails each request. Fake packages need a kernel that accepts them (kstuff); on
 firmware above 11.60, PS5 fake game packages install but do not launch.

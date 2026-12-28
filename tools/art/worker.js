@@ -6,10 +6,11 @@
 //
 //   GET|HEAD /ps5/<title id>/cover            anyone: the picture, cached a week
 //   PUT      /ps5/<title id>/cover            the builder only (Authorization: Bearer <ART_KEY>): a PNG or JPEG, 3 MiB at most
+//   (and the same for /hero, the backdrop, and 1.0.1: /shot0 to /shot3, a game page's screenshots)
 //
 // Nothing else is answered. ART_KEY is a Worker secret (wrangler secret put ART_KEY) and the Lists repository's
 // Actions secret of the same name.
-const PATH = /^\/ps5\/((?:CUSA|PPSA)\d{5})\/(cover|hero)$/;
+const PATH = /^\/ps5\/((?:CUSA|PPSA)\d{5})\/(cover|hero|shot[0-3])$/;
 const MAX_BYTES = 3 * 1024 * 1024;
 const WEEK = 7 * 24 * 3600;
 

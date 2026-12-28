@@ -1018,3 +1018,11 @@ test("0.5.3: search finds an app by its maker and its category (its name in the 
   assert.deepEqual(searchApps(index.apps, 'emulatoren', (a) => (a.category === 'emulators' ? 'Emulatoren' : 'Systemwerkzeuge')).map((a) => a.id), ['swordpdf/ps5sx2'], 'by its category in German');
   assert.deepEqual(searchApps(index.apps, 'system tools').map((a) => a.id), ['other/tool']);
 });
+
+test('the firmware a maker gave is shown as a fact, and not a second time as the note', () => {
+  const app = (more) => normalizeIndex({ version: 1, categories: [], apps: [{ repo: 'a/b', name: 'B', files: [{ name: 'b.elf', kind: 'payload', size: 1, url: 'https://github.com/a/b/releases/download/v1/b.elf' }], ...more }] }).apps[0];
+  const note = 'Works on PS5 firmware 4.00 to 12.00, says its maker.';
+  assert.deepEqual([app({ worksOn: '4.00-12.00', note }).worksOn, app({ worksOn: '4.00-12.00', note }).note], [['4.00', '12.00'], null]);
+  assert.deepEqual([app({ worksOn: '12.00', note: 'Needs a USB drive.' }).worksOn, app({ worksOn: '12.00', note: 'Needs a USB drive.' }).note], [['12.00'], 'Needs a USB drive.']);
+  for (const bad of [undefined, 'all', '4.00-', { a: 1 }, '<b>4.00</b>']) assert.equal(app({ worksOn: bad }).worksOn, null);
+});

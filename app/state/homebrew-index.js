@@ -45,6 +45,7 @@ import { PS4 } from './ps4.js';
     }
     return out;
   }
+  var worksOn = (app) => /^(\d{1,2}\.\d{2})(?:-(\d{1,2}\.\d{2}))?$/.exec(str(app.worksOn, 20))?.slice(1).filter(Boolean) ?? null;
   function normalizeApp(app, categories, categoryNames = /* @__PURE__ */ new Map()) {
     if (!app || typeof app !== "object" || typeof app.repo !== "string" || !REPO.test(app.repo)) return null;
     const name = str(app.name, 60).trim();
@@ -80,7 +81,10 @@ import { PS4 } from './ps4.js';
         downloads: num(release.downloads) ?? 0
       },
       files,
-      note: str(app.note, 300) || null,
+      // The firmware its maker says it works on (jobees.org/submit): [lowest, highest], or null. The index says it in the
+      // note too, for 1.0, which has no other place for it: that one is not shown twice.
+      worksOn: worksOn(app),
+      note: worksOn(app) && /^Works on PS5 firmware /.test(app.note) ? null : str(app.note, 300) || null,
       // Payloads installed with the app (its helper), by file name; only names the release really has.
       with: (Array.isArray(app.with) ? app.with : []).map((name2) => str(name2, 120)).filter((name2) => files.some((file) => file.name === name2)).slice(0, 3),
       // Lowercased words for search, built once. 0.5.3: its maker and its category's name too ("emulator" found

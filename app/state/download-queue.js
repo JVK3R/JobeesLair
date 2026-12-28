@@ -27,6 +27,7 @@ import { readJSON } from './read-json.js';
 import { STAGING_SUFFIXES } from './extraction-staging.js';
 import { busyWhileOpen, mountedImages, shadowRequest, within2 } from './shadowmount.js';
 import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
+import { formatBytes } from './size.js';
 
   var ACTIVE = ["resolving", "connecting", "downloading", "verifying", "extracting", "installing", "pausing"];
   var BUSY = ["queued", ...ACTIVE];
@@ -91,7 +92,8 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
   // on the archive's headers before anything is written ("RAR archive password is missing.",
   // "Incorrect RAR archive password.", "Incorrect RAR5 archive password."), and a failed attempt leaves
   // no staging behind, so each one costs a moment. They are checked on the console: nothing counts them.
-  var KNOWN_PASSWORDS = ["DLPSGAME.COM", "[DLPSGAME.COM]", "www.DLPSGAME.COM", "SuperPSX", "downloadgameps3.com", "hako"];
+  // 1.0.1: "(DLPSGAME.COM)" and "pspkg.com", the two other site-wide ones those sites publish.
+  var KNOWN_PASSWORDS = ["DLPSGAME.COM", "[DLPSGAME.COM]", "www.DLPSGAME.COM", "(DLPSGAME.COM)", "SuperPSX", "downloadgameps3.com", "hako", "pspkg.com"];
   var PASSWORD_FAILURE = /archive password|passphrase/i;
   function durable(fs, stateDir2) {
     try {
@@ -129,7 +131,8 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
       delete job2.aheadPart;
       delete job2.retryAt;
       delete job2.autoRetries;
-      if (job2.state === "installing") return { ...job2, state: "installer-required" };
+      // 1.0.1: cut off mid-install, the console may have made its folder before failing: that is never "installed".
+      if (job2.state === "installing") return { ...job2, state: "installer-required", appBefore: true };
       // An earlier build counted a title at rest (whose runtime ShadowMount mounts only at launch) as not
       // mounted; it is checked again.
       if (job2.state === "unmounted") return { ...job2, state: "downloaded", error: "", message: "" };
@@ -653,7 +656,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
         job2.release = { ...next };
         job2.artifact = artifact2;
         job2.total = next.sizeBytes || null;
-        for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink"]) delete job2[key];
+        for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink", "oneConnection", "rangeRecaptured"]) delete job2[key];
         job2.error = "";
         job2.state = "queued";
         return true;
@@ -670,11 +673,63 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
       job2.state = "queued";
       return true;
     }
+    // 1.0.1: the console installs a package onto its own storage, as big again as the package. Free space there, or
+    // null when it can't be read (then nothing is said of it).
+    function installRoom() {
+      for (const place of ["/user", "/data"]) {
+        try {
+          const free = fs.diskUsage(place)?.free;
+          if (Number.isFinite(free) && free > 0) return free;
+        } catch {
+        }
+      }
+      return null;
+    }
+    // 1.0.1: GTA VI's 0x80b21104 went away for players once they freed space; a refusal while the console is short of
+    // room says that, never only a code. A package is never held back on this guess: the console decides.
+    const INSTALL_MARGIN = 2e9;
+    function roomFor(path, error2) {
+      const size = fs.stat(path)?.size || 0, free = installRoom();
+      if (!size || free === null || free >= size + INSTALL_MARGIN) return error2;
+      console.log(`[download-queue] ${path}: refused with ${formatBytes(free)} free for ${formatBytes(size)}: ${cause(error2.message)}`);
+      return new Error(`Not enough space to install: needs ${formatBytes(size + INSTALL_MARGIN)}, ${formatBytes(free)} free`);
+    }
+    // 1.0.1: a package downloaded under a name without its title ID (GTA VI's "1WsobI.pkg" on 1.0) takes it in front
+    // before the console sees it, as new downloads are named (state/feed-format.js); the download follows the file.
+    function titledPackage(job2, path) {
+      const title = [job2.consoleTitleId, job2.titleId].find((id) => /^(?:PPSA|CUSA)\d{5}$/.test(id ?? ""));
+      const slash = path.lastIndexOf("/"), name = path.slice(slash + 1);
+      if (!title || !/\.f?pkg$/i.test(name) || name.toUpperCase().includes(title)) return path;
+      const to = `${path.slice(0, slash)}/${title}-${name}`;
+      if (fs.exists(to)) return path;
+      try {
+        fs.rename(path, to);
+      } catch (error2) {
+        console.log(`[download-queue] ${path} kept its name: ${error2.message}`);
+        return path;
+      }
+      if (job2.downloadDestination === path) job2.downloadDestination = to;
+      if (job2.artifact.destination === path) job2.artifact = { ...job2.artifact, destination: to };
+      console.log(`[download-queue] ${path} renamed ${to} for the console's installer`);
+      change();
+      return to;
+    }
     async function install(job2) {
       const paths = job2.packages ?? [job2.downloadDestination || job2.artifact.destination];
       const backport = (path) => /backport/i.test(path);
+      // 1.0.1: packages the console took in whole ("twice the space": GTA VI's 200 GB stayed beside the installed game).
+      const copied = [];
       try {
-        for (const path of [...paths.filter((path2) => !backport(path2)), ...paths.filter(backport)]) {
+        for (let path of [...paths.filter((path2) => !backport(path2)), ...paths.filter(backport)]) {
+          // 1.0.1: renamed or moved over FTP (the 1.0 GTA VI workaround), the package is not where the download put it.
+          if (fs.exists(path) && !job2.packages) path = titledPackage(job2, path);
+          if (!fs.exists(path)) {
+            if (backport(path) && !paths.every(backport)) continue;
+            console.log(`[download-queue] install: ${path} is gone (moved or renamed)`);
+            throw new Error("The package was moved or renamed.");
+          }
+          const free = installRoom();
+          console.log(`[download-queue] installing ${path} (${formatBytes(fs.stat(path)?.size || 0)}, ${free === null ? "free space unknown" : `${formatBytes(free)} free`})`);
           job2.state = "installing";
           job2.written = 0;
           job2.total = null;
@@ -683,33 +738,97 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
           change();
           const task = packages.install({ path, name: job2.title });
           active2.task = task;
+          // 1.0.1: each stage the console names, with its byte counts, for the package delete below (logged, not shown).
+          let stage = "";
           const off = task.subscribe((progress) => {
             job2.written = progress.written || 0;
             job2.total = progress.total ?? null;
+            if (progress.status && progress.status !== stage) {
+              stage = progress.status;
+              console.log(`[download-queue] install ${path}: ${stage} ${progress.written || 0}/${progress.total ?? "?"}`);
+            }
             emit2();
           });
           try {
-            await task.done;
+            const result = await task.done;
+            console.log(`[download-queue] install ${path} done: ${result?.status || "no status"} ${result?.written ?? "?"}/${result?.total ?? "?"}`);
+            if (result?.status === "completed") copied.push(path);
+            else console.log(`[download-queue] ${path}: the console reported it ${result?.status || "done"} before every byte was in; the package stays`);
           } catch (error2) {
             console.log(`[download-queue] install refused ${path}:`, error2.message);
-            if (!backport(path) || paths.every(backport)) throw error2;
+            if (!backport(path) || paths.every(backport)) throw roomFor(path, error2);
           } finally {
             off();
           }
         }
         job2.state = "installed";
         job2.message = t("downloads.installed");
+        // Saved before any delete: cut off mid-delete, the download comes back installed, not waiting on a package gone.
+        change();
+        const freed = await dropPackages(job2, copied);
+        job2.message = freed ? t("downloads.installedFreed", { size: formatBytes(freed) }) : t("downloads.installed");
         notifications.show(t("downloads.notice.installed"), job2.title);
       } catch (error2) {
         job2.state = "installer-required";
         job2.error = error2.message;
         job2.message = t("downloads.installFailed");
+        // 1.0.1: whether the title was on the console already, so one installed afterwards another way (handInstalls) is told
+        // from one that was there before this package was refused (a refused update of a game the player has).
+        job2.appBefore = appInstalled(job2);
       }
       job2.bytesPerSecond = 0;
       delete job2.install;
       change();
     }
+    // 1.0.1: once installed, the console keeps its own copy, so the package the download left is deleted, as on PS4: only
+    // one the console reported complete, and only from this app's own downloads folder. Returns the bytes freed.
+    async function dropPackages(job2, paths) {
+      let freed = 0;
+      for (const path of paths) {
+        if (!path.startsWith(`${job2.root}/downloads/`) || !fs.exists(path)) continue;
+        const size = fs.stat(path)?.size || 0;
+        try {
+          await fs.removeAsync(path);
+          if (fs.exists(`${path}.complete`)) await fs.removeAsync(`${path}.complete`);
+          freed += size;
+          console.log(`[download-queue] ${path} deleted after its install (${formatBytes(size)} freed)`);
+        } catch (error2) {
+          console.log(`[download-queue] ${path} kept after its install: ${error2.message}`);
+        }
+      }
+      return freed;
+    }
     const canInstall = () => Boolean(packages) && platform === "ps5";
+    // 1.0.1: the title a package installs is in /user/app once the console has it (files/useFiles.js reads the same).
+    function appInstalled(job2) {
+      return [job2.consoleTitleId, job2.titleId].filter((title) => /^(?:PPSA|CUSA)\d{5}$/.test(title ?? "")).some((title) => {
+        try {
+          return fs.exists(`/user/app/${title}`);
+        } catch {
+          return false;
+        }
+      });
+    }
+    // 1.0.1: a package the player installed another way (from Files, or renamed and installed by hand, as GTA VI's was
+    // on 1.0) left its download waiting on "Install" for good. Once its title is on the console, and was not when this
+    // package was refused, the download counts as installed. 1.0 never noted that, so its waiting ones count too.
+    function handInstalls() {
+      if (platform !== "ps5") return false;
+      let found = false;
+      for (const job2 of jobs) {
+        // A game's own package only: an update's or a DLC's title is there with the game, installed or not.
+        const own = !job2.release?.category || job2.release.category === "game";
+        if (job2.state !== "installer-required" || job2.install || job2.appBefore === true || !own || !appInstalled(job2)) continue;
+        console.log(`[download-queue] ${job2.id}: ${job2.consoleTitleId ?? job2.titleId} is installed on the console; the download counts as installed`);
+        job2.state = "installed";
+        job2.message = t("downloads.installed");
+        job2.error = "";
+        delete job2.appBefore;
+        found = true;
+      }
+      if (found) change();
+      return found;
+    }
     // 0.5.5: the catalog link a download's outcome speaks for (state/shared-links.js), or null: never a link the player
     // gave, a debrid service's or a torrent's.
     function sharedLink(job2, source2) {
@@ -812,7 +931,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
         fs.mkdir(job2.artifact.directory, { recursive: true });
         fs.mkdir(job2.downloadDestination.slice(0, job2.downloadDestination.lastIndexOf("/")), { recursive: true });
         active2.transferring = true;
-        task = downloads.enqueue({ ...job2.options, rejectHtml: true, mirrors: void 0, connections: connectionsFor(job2.options.url), adaptive: true, rangeBytes: 16 * 1024 * 1024, destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true });
+        task = downloads.enqueue({ ...job2.options, rejectHtml: true, mirrors: void 0, connections: job2.oneConnection ? 1 : connectionsFor(job2.options.url), adaptive: true, rangeBytes: 16 * 1024 * 1024, destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true });
         active2.task = task;
         // Most catalog releases do not say their size, so the check above had nothing to go on: once the
         // server does, the rest is checked against the drive once, before it fills (the partial file counts
@@ -917,10 +1036,27 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
         const unusable = !gone && !job2.cancelling && unusableLink(job2, error2);
         if (unusable) reportOutcome(unusable, false);
         if (expired) console.log("[download-queue] the captured link expired while queued; asking for the check again");
-        const browser = !refused && (expired || error2 instanceof BrowserRequired || /browser verification required/i.test(cause(error2.message)));
-        const retried = job2.state !== "pausing" && !job2.cancelling && browser && active2.transferring && reresolve(job2);
-        const switched = !retried && !expired && job2.state !== "pausing" && !job2.cancelling && failOver(job2, error2);
-        if (!retried && !switched && job2.state !== "pausing") {
+        // 1.0.1: from 12-27 Akirabox answered HTTP 416 partway through, after its link passed every check (50 reports
+        // from 34 consoles in a day), while one-stream download managers kept going. The first 416 tries the same link
+        // again on one connection, with what is written kept; another asks the page for a fresh link once; after that
+        // it fails as any download does (to the game's next source only if nothing was written yet).
+        const rangeRefused = !refused && !gone && !job2.cancelling && job2.state !== "pausing" && /HTTP 416\b/.test(cause(error2.message));
+        const narrowed = rangeRefused && !job2.oneConnection;
+        if (narrowed) {
+          console.log(`[download-queue] ${job2.id}: the server refused a byte range (HTTP 416); again on one connection`);
+          job2.oneConnection = true;
+          job2.error = "";
+          job2.state = "queued";
+        }
+        const recapture = rangeRefused && !narrowed && job2.capturedLink && !job2.rangeRecaptured;
+        if (recapture) {
+          console.log(`[download-queue] ${job2.id}: HTTP 416 on one connection too; asking the page for a fresh link`);
+          job2.rangeRecaptured = true;
+        }
+        const browser = !narrowed && !refused && (expired || recapture || error2 instanceof BrowserRequired || /browser verification required/i.test(cause(error2.message)));
+        const retried = !narrowed && job2.state !== "pausing" && !job2.cancelling && browser && active2.transferring && reresolve(job2);
+        const switched = !narrowed && !retried && !expired && job2.state !== "pausing" && !job2.cancelling && failOver(job2, error2);
+        if (!narrowed && !retried && !switched && job2.state !== "pausing") {
           job2.state = browser ? "awaiting-browser" : "failed";
           job2.error || (job2.error = job2.adopted && STALE_PARTIAL.test(cause(error2.message)) ? ADOPTED : error2.message);
           if (browser) {
@@ -1613,7 +1749,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
           const task = downloads.enqueue({
             ...part.options,
             rejectHtml: true,
-            connections: connectionsFor(part.options.url),
+            connections: job2.oneConnection ? 1 : connectionsFor(part.options.url),
             adaptive: true,
             destination: part.destination,
             storageRoot: job2.root,
@@ -2239,7 +2375,7 @@ import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
     // behind its whole file); they run again when the gamer next opens a page, or when it finishes.
     const syncInstalls = (id) => transferring() ? Promise.resolve(false) : syncing ?? (syncing = (platform === "ps5" ? adoptMoved().catch((error2) => {
       console.log(`[download-queue] moved games not checked: ${error2.message}`);
-    }) : Promise.resolve()).then(() => checkInstalls(id)).then((found) => refreshLaunches().then(() => found)).finally(() => {
+    }) : Promise.resolve()).then(() => checkInstalls(id)).then((found) => handInstalls() || found).then((found) => refreshLaunches().then(() => found)).finally(() => {
       syncing = null;
     }));
     let running;

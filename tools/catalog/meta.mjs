@@ -28,7 +28,19 @@ const STEAM_SEARCH = (name) => `https://store.steampowered.com/api/storesearch/?
 const STEAM_APP = (app) => `https://store.steampowered.com/api/appdetails?appids=${app}&l=english&cc=US`;
 export const ART_BASE = 'https://art.jobees.org';
 const STALE_DAYS = 30, NONE_DAYS = 14, STORE_PER_RUN = 800, STEAM_PER_RUN = 120, ART_PER_RUN = 1500, SUMMARY = 220;
-const COVER_WIDTH = 440, HERO_WIDTH = 1280;
+const COVER_WIDTH = 440, HERO_WIDTH = 1280, SHOT_WIDTH = 960;
+// 1.0.1: a game page's screenshots only Sony serves, at most SHOTS a game, copied as /ps5/<id>/shot0.. in the order first
+// copied. The meta entry's `x` names each copy by its picture's key (shotKey), so the app matches a screenshot by its own
+// address and a page whose screenshots change never shows a wrong one.
+const SHOTS = 4;
+// A picture's key: the last 24 letters and digits of its folder and file name (the store's hashed names, the older
+// ".../FREE_CONTENT<id>/PREVIEW_SCREENSHOT1_49519.jpg" and ".../1.jpg" ones alike); a key only has to differ from the
+// same game's other screenshots.
+export function shotKey(url) {
+  if (typeof url !== 'string' || !SONY.test(url)) return null;
+  const key = url.split(/[?#]/)[0].split('/').slice(-2).join('').replace(/[^A-Za-z0-9]/g, '').slice(-24);
+  return key.length >= 8 ? key : null;
+}
 const TITLE_ID = /^(?:CUSA|PPSA)\d{5}$/;
 const SONY = /^https:\/\/(?:image\.api\.playstation\.com|[a-z0-9-]+\.dl\.playstation\.net)\//i;
 const STORE_IMAGE = /^https:\/\/image\.api\.playstation\.com\/[^?#\s"]+$/;
@@ -91,7 +103,9 @@ export function fromSteam(app, body) {
   return out;
 }
 
-const sure = (url) => Boolean(url) && !SONY.test(url);
+// A picture from a host that answers no more (the app's state/catalog-meta.js DEAD_PICTURE) is no picture.
+const DEAD = /^https:\/\/(?:cover\.spectrumlibrary\.online\/|archive\.org\/download\/ps4-fpkg-collection-english-icons\/)/i;
+const sure = (url) => Boolean(url) && !SONY.test(url) && !DEAD.test(url);
 /** What a catalog game lacks: { p, r, g, s, c, h } flags. */
 export function lacks(game, summary) {
   const art = game.art ?? {};
@@ -101,8 +115,9 @@ export function lacks(game, summary) {
   };
 }
 
-/** One game's meta entry: what it lacks, from its record (store first, Steam after; art.jobees.org's copy for a cover). */
-export function entryFor(need, record) {
+/** One game's meta entry: what it lacks, from its record (store first, Steam after; art.jobees.org's copy for a cover).
+ *  `shots`: the keys of the game's Sony-only screenshots now; the copies of those listed in `x` by slot. */
+export function entryFor(need, record, shots = []) {
   const store = record?.store && !record.store.none ? record.store : {}, steam = record?.steam && !record.steam.none ? record.steam : {};
   const out = {};
   for (const key of ['p', 'r', 'g', 's']) if (need[key] && (store[key] ?? steam[key])) out[key] = store[key] ?? steam[key];
@@ -115,7 +130,14 @@ export function entryFor(need, record) {
     const copy = record?.art?.hero && `${ART_BASE}/ps5/${record.art.hero.id}/hero`;
     if (steam.h || copy) out.h = steam.h || copy;
   }
+  const slots = (record?.shots ?? []).map((shot) => shot?.key ?? null);
+  if (shots.some((key) => slots.includes(key))) out.x = slots.map((key) => (key && shots.includes(key) ? key : ''));
   return out;
+}
+
+/** The keys of a page's screenshots that only Sony serves, in page order. */
+export function sonyShots(shots) {
+  return [...new Set((Array.isArray(shots) ? shots : []).map((shot) => shotKey(shot?.url ?? shot)).filter(Boolean))];
 }
 
 // ---- asking -------------------------------------------------------------------------------------------------------
@@ -147,7 +169,7 @@ async function pool(items, workers, work) {
 /** A picture only Sony serves, resized by the store, handed to art.jobees.org as the game's cover or hero (backdrop).
  *  True when it is there. Run only on GitHub Actions (main's `offline`). */
 async function copyPicture(id, kind, url, key) {
-  const width = kind === 'hero' ? HERO_WIDTH : COVER_WIDTH;
+  const width = kind === 'hero' ? HERO_WIDTH : kind.startsWith('shot') ? SHOT_WIDTH : COVER_WIDTH;
   const response = await fetch(`${url.split('?')[0]}?w=${width}&thumb=false`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(30000) });
   if (!response.ok) return false;
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -170,18 +192,22 @@ async function main() {
 
   // Every game the app lists, and what each lacks.
   const listed = new Map();
-  const pageSummary = (id) => {
+  const pageOf = (id) => {
     try {
-      return JSON.parse(readFileSync(join(ROOT, 'app', 'data', 'pages', `${encodeURIComponent(id)}.json`), 'utf8')).summary || '';
+      return JSON.parse(readFileSync(join(ROOT, 'app', 'data', 'pages', `${encodeURIComponent(id)}.json`), 'utf8'));
     } catch {
-      return '';
+      return {};
     }
   };
-  for (const game of [...bundled, ...twins]) if (TITLE_ID.test(game.id)) listed.set(game.id, { game, need: lacks(game, pageSummary(game.id)) });
+  for (const game of [...bundled, ...twins]) {
+    if (!TITLE_ID.test(game.id)) continue;
+    const page = pageOf(game.id);
+    listed.set(game.id, { game, need: lacks(game, page.summary || ''), shots: sonyShots(page.shots) });
+  }
   try {
     for (const game of JSON.parse(readJlx(readFileSync(PS5_LIVE, 'utf8'))).games) {
       if (!TITLE_ID.test(game.id) || listed.has(game.id)) continue;
-      listed.set(game.id, { game, need: lacks(game, game.summary || game.page?.summary || '') });
+      listed.set(game.id, { game, need: lacks(game, game.summary || game.page?.summary || ''), shots: sonyShots(game.page?.shots ?? game.shots) });
     }
   } catch (error) {
     console.log(`the live catalog not read: ${error.message}`);
@@ -191,7 +217,7 @@ async function main() {
     const editsPath = join(LISTS_DIR, 'ps5', 'edits.jlx');
     if (existsSync(editsPath)) for (const game of JSON.parse(readJlx(readFileSync(editsPath, 'utf8'))).games ?? []) {
       if (!TITLE_ID.test(game?.id) || listed.has(game.id)) continue;
-      listed.set(game.id, { game, need: lacks(game, game.summary || game.page?.summary || '') });
+      listed.set(game.id, { game, need: lacks(game, game.summary || game.page?.summary || ''), shots: sonyShots(game.page?.shots ?? game.shots) });
     }
   } catch (error) {
     console.log(`the edits not read: ${error.message}`);
@@ -253,13 +279,33 @@ async function main() {
       const hero = need.h && !steamHero && sonyOf(art.hero);
       if (hero && have.hero?.src !== hero) jobs.push([id, 'hero', hero]);
     }
+    // 1.0.1: screenshots after every cover and backdrop; a game's free slots in page order, SHOTS at most.
+    for (const [id, { game, shots }] of listed) {
+      const taken = (record[id]?.shots ?? []).map((shot) => shot?.key);
+      const page = game.page?.shots ?? game.shots ?? [];
+      const urls = new Map();
+      for (const shot of Array.isArray(page) && page.length ? page : []) { const url = shot?.url ?? shot; const key = shotKey(url); if (key && !urls.has(key)) urls.set(key, url); }
+      if (!urls.size) {
+        try {
+          for (const shot of JSON.parse(readFileSync(join(ROOT, 'app', 'data', 'pages', `${encodeURIComponent(id)}.json`), 'utf8')).shots ?? []) { const key = shotKey(shot?.url); if (key && !urls.has(key)) urls.set(key, shot.url); }
+        } catch {}
+      }
+      const free = [...Array(SHOTS).keys()].filter((slot) => !taken[slot]);
+      for (const key of shots) {
+        if (taken.includes(key) || !free.length || !urls.has(key)) continue;
+        jobs.push([id, `shot${free.shift()}`, urls.get(key), key]);
+      }
+    }
     const artQueue = jobs.slice(0, ART_PER_RUN);
     let copied = 0;
-    await pool(artQueue, 4, async ([id, kind, src]) => {
+    await pool(artQueue, 4, async ([id, kind, src, shot]) => {
       try {
         if (await copyPicture(id, kind, src, key)) {
           record[id] ??= {};
-          record[id].art = { ...record[id].art ?? {}, [kind]: { id, src, at: today } };
+          if (shot) {
+            const slots = record[id].shots ??= [];
+            slots[Number(kind.slice(4))] = { key: shot, src, at: today };
+          } else record[id].art = { ...record[id].art ?? {}, [kind]: { id, src, at: today } };
           copied++;
         }
       } catch {}
@@ -271,8 +317,8 @@ async function main() {
 
   // The document: what each game lacks and its record has.
   const games = {};
-  for (const [id, { need }] of [...listed].sort(([a], [b]) => a.localeCompare(b))) {
-    const entry = entryFor(need, record[id]);
+  for (const [id, { need, shots }] of [...listed].sort(([a], [b]) => a.localeCompare(b))) {
+    const entry = entryFor(need, record[id], shots);
     if (Object.keys(entry).length) games[id] = entry;
   }
   const text = encodeJlx({ version: 1, games });

@@ -103,7 +103,13 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
     // console's installer takes a package only by a .pkg name, and the queue and Files read a file's kind by its name.
     const kind = FORMATS.has(raw.format) && raw.format !== "binary" ? raw.format : null;
     const same = extension === kind || /^f?pkg$/.test(extension) && /^f?pkg$/.test(kind);
-    const filename = kind && !same && given.length + kind.length < 160 ? `${given}.${kind}` : given;
+    const ended = kind && !same && given.length + kind.length < 160 ? `${given}.${kind}` : given;
+    // 1.0.1: a package whose name doesn't carry its title ID gets it in front ("PPSA38500-1WsobI.pkg"), as the console's
+    // own packages are named. GTA VI's Rootz file, saved as 1WsobI.pkg, was refused (0x80b21104) on 1.0; renamed to start
+    // with PPSA38500 it installed for some players, while others also had to free space, so the name is a likely cause,
+    // not a proven one. A name with the content ID ("EP1004-PPSA38500_00-...") already has it.
+    const titled = /^(PPSA|CUSA)\d{5}$/.test(gameId) && /\.f?pkg$/i.test(ended) && !ended.toUpperCase().includes(gameId) && ended.length + gameId.length < 160;
+    const filename = titled ? `${gameId}-${ended}` : ended;
     const provider = text(raw.provider, 40) || (magnet ? "Torrent" : hostName(url));
     const label = text(raw.label) || provider;
     const record = {
