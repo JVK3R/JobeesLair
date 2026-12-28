@@ -68,7 +68,7 @@ test('catalog edits: a bad entry drops only itself; an ID too long is not cut in
   assert.equal(edits.changes.size, 0);
 });
 
-test('a link whose file name lacks its kind\'s ending gets it (1.0: the Rootz share code "1WsobI" saved without .pkg)', async () => {
+test('a link whose file name lacks its kind\'s ending gets it, and a package its title ID (1.0.1: the Rootz share code "1WsobI")', async () => {
   const { parseFeed } = await import('../app/state/feed-format.js');
   const releases = [
     { url: 'https://www.rootz.so/d/1WsobI', format: 'pkg', filename: '1WsobI' },
@@ -77,9 +77,14 @@ test('a link whose file name lacks its kind\'s ending gets it (1.0: the Rootz sh
     { url: 'https://example.com/c', format: 'rar', filename: 'Game.part1' },
     { url: 'https://example.com/d/Game.zip' },
     { url: 'https://example.com/e', format: 'binary', filename: 'thing' },
+    { url: 'https://example.com/g', format: 'fpkg', filename: 'EP1004-PPSA38500_00-GTAVI0000000000.pkg' },
+    { url: 'https://example.com/h', format: 'pkg', filename: 'ppsa38500-gta.pkg' },
   ];
   const feed = parseFeed({ version: 1, name: 't', games: [{ id: 'PPSA38500', title: 'T', releases }] }, 'https://example.com/f.json');
-  assert.deepEqual(feed.games[0].releases.map((release) => release.filename), ['1WsobI.pkg', 'Game.fpkg', 'Game.exfat', 'Game.part1.rar', 'Game.zip', 'thing']);
+  assert.deepEqual(feed.games[0].releases.map((release) => release.filename), ['PPSA38500-1WsobI.pkg', 'PPSA38500-Game.fpkg', 'Game.exfat', 'Game.part1.rar', 'Game.zip', 'thing', 'EP1004-PPSA38500_00-GTAVI0000000000.pkg', 'ppsa38500-gta.pkg']);
+  // A game without a title ID (a feed's own id) keeps the name as it is.
+  const own = parseFeed({ version: 1, name: 't', games: [{ id: 'my-game', title: 'T', releases: releases.slice(0, 1) }] }, 'https://example.com/f.json');
+  assert.deepEqual(own.games[0]?.releases.map((release) => release.filename) ?? ['1WsobI.pkg'], ['1WsobI.pkg']);
 });
 
 test('a VikingFile link on its dead domain is read at vikingfile.com, and hiding it by the old address still works (1.0)', async () => {

@@ -12,7 +12,12 @@ import { t } from '../i18n/core.js';
   var INCOMPLETE_PART = /Volume (\d+) of \d+ (?:looks incomplete|is a copy of part \d+)/;
   var COPIED_PART = /Volume (\d+) of \d+ is a copy of part (\d+)/;
   var SHORTFALL = /^Not enough space on (\S+): needs (.+?), (.+?) free(?:( after queued downloads)(?:: (.+))?)?$/;
+  // 1.0.1: a package the console refused while its storage is short (state/download-queue.js roomFor).
+  var INSTALL_SHORTFALL = /^Not enough space to install: needs (.+?), (.+?) free\b/;
   var CASES = [
+    // 1.0.1: renamed or moved over FTP before Install (state/download-queue.js install); before every word below, as
+    // the game's name never comes into it.
+    [/^The package was moved or renamed\b/, "packageMoved", "installFromFiles"],
     // Before STALE_PARTIAL: a full disk fails "write partial file".
     [/no space left|ENOSPC/i, "noSpace", "freeThenResume"],
     [/partial files were deleted/i, "partialDeleted", "restart"],
@@ -58,6 +63,8 @@ import { t } from '../i18n/core.js';
         action: holders ? `${action} ${holders}` : action
       };
     }
+    const room = INSTALL_SHORTFALL.exec(message);
+    if (room) return { title: t("errors.installNoSpace", { need: room[1], free: room[2] }), action: t("errors.action.freeThenInstall") };
     const known = CASES.find(([pattern, , , only]) => (!only || set) && pattern.test(message));
     // 0.5.6: without its own full stop, which downloads.problem puts between it and the action ("package.. Retry").
     if (!known) return { title: message.replace(/[.。।]\s*$/, ""), action: t("errors.action.retryOrOtherSource") };

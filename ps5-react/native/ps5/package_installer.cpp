@@ -5,6 +5,7 @@
 #include "payload_loader.hpp"
 #include "worker_thread.hpp"
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -36,8 +37,13 @@ void finish(Job& job, const char* state, const std::string& error = {}) {
 }
 
 // The payload reports once a second; half a minute of silence means it is gone.
+// MODIFIED (Jobee'sLair 1.0.1): except between "ready" and "started": the console's install call can take minutes to
+// answer for a big package (GTA VI, about 200 GB), and that silence cut the install off ("stopped answering"). That
+// wait is kept in short naps, so a cancel or the app closing is still seen within seconds.
+constexpr int SILENCE_US = 30'000'000, NAP_US = 2'000'000;
+constexpr auto ACCEPTING = std::chrono::minutes(15);
 int submit(Job& job, std::string& error) {
-  return payload_loader::send("pkg-installer.elf", "PKI1\n" + job.path + "\n" + job.name + "\n", 30'000'000, "Packages.install", error);
+  return payload_loader::send("pkg-installer.elf", "PKI1\n" + job.path + "\n" + job.name + "\n", SILENCE_US, "Packages.install", error);
 }
 
 // Lines: "ready", "started <content ID>", "p <written> <total> <status>", "ok", "fail <hex code> <reason>".
@@ -50,7 +56,13 @@ bool handle(Job& job, const std::string& line) {
     char status[32] = {};
     unsigned long long written = 0, total = 0;
     if (std::sscanf(line.c_str() + 2, "%llu %llu %31s", &written, &total, status) >= 2) { s.written = written; s.total = total; s.status = status; }
-  } else if (line == "ok") { s.state = "completed"; s.written = s.total; s.status = "playable"; return true; }
+  } else if (line == "ok") {
+    // MODIFIED (Jobee'sLair 1.0.1): the status says whether the console had every byte ("completed") or only enough to
+    // start the game ("playable", still copying in its Downloads). The app deletes its copy of the package only after
+    // a completed one.
+    s.status = s.status == "completed" || (s.total && s.written >= s.total) ? "completed" : "playable";
+    s.state = "completed"; s.written = s.total; return true;
+  }
   else if (line.starts_with("fail ")) {
     s.state = job.cancelled ? "cancelled" : "failed";
     // MODIFIED (Jobee'sLair 0.5.3): the reason and the code alone. The JavaScript task names the call and the
@@ -70,12 +82,17 @@ void run(std::shared_ptr<Job> job) {
   std::string line;
   char buffer[1024];
   bool ended = false;
+  bool accepting = false;
+  auto accept_until = std::chrono::steady_clock::now();
   while (!ended && !job->cancelled) {
     const int count = payload_loader::receive(socket, buffer, sizeof buffer);
+    if (count < 0 && accepting && !job->cancelled && std::chrono::steady_clock::now() < accept_until) continue;
     if (count <= 0) break;
     for (int i = 0; i < count && !ended; ++i) {
       if (buffer[i] != '\n') { if (line.size() < 2048) line.push_back(buffer[i]); continue; }
       ended = handle(*job, line);
+      if (line == "ready") { accepting = true; accept_until = std::chrono::steady_clock::now() + ACCEPTING; payload_loader::receive_timeout(socket, NAP_US); }
+      else if (line.starts_with("started ")) { accepting = false; payload_loader::receive_timeout(socket, SILENCE_US); }
       line.clear();
     }
   }

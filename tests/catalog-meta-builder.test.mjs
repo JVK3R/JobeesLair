@@ -2,7 +2,7 @@
 // as they come (the store's shape as recorded in public tests of its API), what a game lacks, and what it is given.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ART_BASE, entryFor, fromConcept, fromSteam, lacks, steamMatch, summaryOf } from '../tools/catalog/meta.mjs';
+import { ART_BASE, entryFor, fromConcept, fromSteam, lacks, shotKey, sonyShots, steamMatch, summaryOf } from '../tools/catalog/meta.mjs';
 
 const concept = [{
   id: 201930, name: 'Grand Theft Auto V (PlayStation®5)', publisherName: 'Rockstar Games',
@@ -46,6 +46,12 @@ test('Steam: only an exact name is taken; its details and pictures', () => {
   assert.deepEqual(fromSteam(5, { 5: { success: false } }), { none: true });
 });
 
+test('1.0.1: a cover only from a host that answers no more counts as none, so the builder copies one', () => {
+  const sony = 'https://image.api.playstation.com/vulcan/ap/rnd/202407/0401/x.png';
+  assert.equal(lacks({ art: { cover: sony, coverFallbacks: ['https://archive.org/download/ps4-fpkg-collection-english-icons/CUSA01163.png', 'https://cover.spectrumlibrary.online/COVER/PPSA17221.png'] } }, '').c, true);
+  assert.equal(lacks({ art: { cover: sony, coverFallbacks: ['https://archive.org/download/other-item/x.png'] } }, '').c, false, 'another archive.org item still counts');
+});
+
 test('what a game lacks, and what it is given: the store first, Steam after, the copy for a Sony-only cover', () => {
   const game = { id: 'PPSA00001', publisher: 'Own', genres: [], art: { cover: 'https://image.api.playstation.com/x.png', hero: 'https://cdn.cloudflare.steamstatic.com/h.jpg' } };
   const need = lacks(game, '');
@@ -63,4 +69,19 @@ test('a backdrop only Sony serves: the Steam one when it has one, else the copy;
   assert.equal(entryFor(need, { art: { hero: { id: 'PPSA00002' } } }).h, `${ART_BASE}/ps5/PPSA00002/hero`);
   assert.equal(entryFor(need, { steam: { h: 'https://cdn.cloudflare.steamstatic.com/h.jpg' }, art: { hero: { id: 'PPSA00002' } } }).h, 'https://cdn.cloudflare.steamstatic.com/h.jpg');
   assert.equal(entryFor(need, {}).h, undefined, 'nothing without a copy');
+});
+
+test('1.0.1: screenshots only Sony serves: keyed by their picture, listed by the copy\'s slot, only while the page still shows them', () => {
+  const a = 'https://image.api.playstation.com/vulcan/ap/rnd/202409/1107/6eca11bf1cbeda40d7fbff267f42565b2030b6ca10a4f4c2.jpg?w=1920&thumb=false';
+  const b = 'https://image.api.playstation.com/vulcan/ap/rnd/202409/1107/f653040b97ae0e2203bcc6291c2c904f72f08768d01ca125.jpg?w=1920';
+  const steam = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1/ss_0123456789abcdef.jpg';
+  assert.equal(shotKey(a), '2565b2030b6ca10a4f4c2jpg');
+  assert.equal(shotKey(steam), null, 'a picture the console can load is never copied');
+  assert.equal(shotKey('https://image.api.playstation.com/cdn/UP0001/CUSA00010_00/FREE_CONTENTabc/PREVIEW_SCREENSHOT1_49519.jpg'), 'EVIEWSCREENSHOT149519jpg', 'the older addresses too');
+  assert.notEqual(shotKey('https://image.api.playstation.com/cdn/UP0001/CUSA00010_00/FREE_CONTENTabc/PREVIEW_SCREENSHOT2_49519.jpg'), 'EVIEWSCREENSHOT149519jpg');
+  assert.deepEqual(sonyShots([{ url: a }, { url: steam }, { url: b }, { url: a }]), ['2565b2030b6ca10a4f4c2jpg', 'c904f72f08768d01ca125jpg']);
+  const record = { shots: [{ key: 'c904f72f08768d01ca125jpg', src: b }, null, { key: 'gone00000000', src: 'x' }] };
+  assert.deepEqual(entryFor({}, record, ['2565b2030b6ca10a4f4c2jpg', 'c904f72f08768d01ca125jpg']).x, ['c904f72f08768d01ca125jpg', '', '']);
+  assert.equal(entryFor({}, record, ['2565b2030b6ca10a4f4c2jpg']).x, undefined, 'no copy the page still shows: nothing listed');
+  assert.equal(entryFor({}, {}, ['2565b2030b6ca10a4f4c2jpg']).x, undefined);
 });

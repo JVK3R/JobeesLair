@@ -26,13 +26,15 @@ import { ButtonGlyph } from '../ui/ButtonHints.jsx';
 import { FocusRing } from '../ui/FocusRing.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { HINT, useHints } from '../ui/Legend.jsx';
+import { QRCode } from '../ui/QRCode.jsx';
+import { SideSheet } from '../ui/SideSheet.jsx';
 import { colors, radius } from '../ui/colors.js';
 import { EASE_OUT } from '../ui/ease.js';
 import { logical } from '../ui/scale.js';
 import { HomebrewArt, gradientOf } from './HomebrewArt.jsx';
 import { HomebrewTile, TILE, TILE_HEIGHT } from './HomebrewTile.jsx';
 import { hb, hbTint } from './palette.js';
-import { FocusScope, Image, ScrollView, Text, View, VirtualList, motion, useFocusActions, useIsFocused } from '@ps5-react/core';
+import { AnimatePresence, FocusScope, Image, ScrollView, Text, View, VirtualList, motion, useFocusActions, useIsFocused } from '@ps5-react/core';
 
   var SPOT_HEIGHT = 400;
   // One row: its title (42 tall, 24 under it) over a row of tiles (GameRail).
@@ -264,9 +266,22 @@ import { FocusScope, Image, ScrollView, Text, View, VirtualList, motion, useFocu
       ] })
     ] });
   }
-  function Credits() {
+  // Where makers send in their app (jobees.org/submit): on their phone or PC, where typing is easy. The page asks which
+  // console it is for and the firmware it works on; one that is approved comes with the next index.
+  var SUBMIT_URL = "https://jobees.org/submit";
+  function SubmitSheet({ onClose }) {
     const t2 = useT();
-    return jsxs(View, { style: { marginTop: 84, marginHorizontal: -48, borderTopWidth: 2, borderColor: colors.line, paddingHorizontal: 48, paddingVertical: 42, gap: 8 }, children: [
+    return jsx(SideSheet, { title: t2("homebrew.submit"), onClose, children: jsxs(View, { focusKey: "hb:submit:page", onPress: onClose, style: { gap: 30, padding: 18, borderRadius: radius.lg }, children: [
+      jsx(Text, { style: { fontFamily: "Exo2", fontSize: 23, lineHeight: 36, color: colors.fg }, children: t2("homebrew.submitDetail") }),
+      jsx(QRCode, { text: SUBMIT_URL, size: 330 }),
+      jsx(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 24, lineHeight: 34, color: hb().hi }, children: "jobees.org/submit" }),
+      jsx(Text, { style: { fontFamily: "Exo2", fontSize: 21, lineHeight: 32, color: colors.muted }, children: t2("homebrew.submitNext") })
+    ] }) });
+  }
+  function Credits({ onSubmit }) {
+    const t2 = useT();
+    return jsxs(View, { scrollAnchor: true, style: { marginTop: 84, marginHorizontal: -48, borderTopWidth: 2, borderColor: colors.line, paddingHorizontal: 48, paddingVertical: 42, gap: 8 }, children: [
+      jsx(View, { style: { flexDirection: "row", marginBottom: 18 }, children: jsx(Button2, { focusKey: "hb:submit", variant: "outline", tint: hbTint(), label: t2("homebrew.submit"), icon: "package", onPress: onSubmit }) }),
       jsx(Text, { style: { fontFamily: "Exo2", fontSize: 21, lineHeight: 30, color: colors.muted }, children: t2("homebrew.credits") }),
       jsx(Text, { style: { fontFamily: "Exo2", fontSize: 19, lineHeight: 28, color: colors.subtle }, children: t2("homebrew.creditsList") })
     ] });
@@ -281,6 +296,7 @@ import { FocusScope, Image, ScrollView, Text, View, VirtualList, motion, useFocu
     // Back from an app's page or the search: the section as it was left (its entry has the key focus left from).
     const [back] = useState(() => top.from ?? null);
     const [filter, setFilterNow] = useState(() => back ? view.filter : "all");
+    const [submitting, setSubmitting] = useState(false);
     const [sort, setSortNow] = useState(() => back ? view.sort : "popular");
     const setFilter = (next) => {
       view.filter = next;
@@ -358,7 +374,7 @@ import { FocusScope, Image, ScrollView, Text, View, VirtualList, motion, useFocu
       return true;
     };
     if (!index.apps.length) return jsx(View, { style: { flex: 1, alignItems: "center", justifyContent: "center" }, children: jsx(Text, { style: { fontFamily: "Exo2", fontSize: 26, color: colors.muted }, children: t2("homebrew.noIndex") }) });
-    return jsx(FocusScope, { trap: true, autoFocus: true, onBack: goBack, onAction, children: jsx(View, { style: { flex: 1 }, children: jsxs(ScrollView, { style: { flex: 1, gap: 42, paddingHorizontal: 48, paddingBottom: 48 }, children: [
+    return jsx(FocusScope, { trap: true, autoFocus: true, onBack: goBack, onAction, children: jsxs(View, { style: { flex: 1 }, children: [jsxs(ScrollView, { style: { flex: 1, gap: 42, paddingHorizontal: 48, paddingBottom: 48 }, children: [
       jsx(SectionHeader, { counts, onSearch: () => openSearch("hb:search") }),
       filter === "all" ? jsx(Spotlight, { apps: lists.spotlight, onOpen, autoFocus: !back }) : null,
       jsx(Filters, { filter: filter === "every" ? "all" : filter, onFilter: choose, onSearch: () => openSearch("hb:chip:search"), counts }),
@@ -366,8 +382,11 @@ import { FocusScope, Image, ScrollView, Text, View, VirtualList, motion, useFocu
         jsx(GridHeader, { title: gridTitle, count: shown.length, sort, onSort: cycleSort }),
         jsx(Grid, { apps: shown, onOpen, name: filter, focusId: grid }, `${filter}:${sort}`)
       ] }) : jsx(Rails, { lists, onOpen, onFilter: choose, focusTile: tile }),
-      jsx(Credits, {})
-    ] }) }) });
+      jsx(Credits, { onSubmit: () => setSubmitting(true) })
+    ] }), jsx(AnimatePresence, { children: submitting ? jsx(SubmitSheet, { onClose: () => {
+      setSubmitting(false);
+      focusLater("hb:submit");
+    } }, "submit") : null })] }) });
   }
 
-export { Grid as HomebrewGrid, HomebrewScreen };
+export { Grid as HomebrewGrid, HomebrewScreen, SubmitSheet };

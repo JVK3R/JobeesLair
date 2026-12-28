@@ -231,6 +231,7 @@ import { AnimatePresence, FocusScope, Image, Linking, Platform, ScrollView, Text
       [t2("homebrew.facts.released"), when(t2, app.release.date)],
       [t2("homebrew.facts.downloads"), String(app.release.downloads)]
     ];
+    if (app.worksOn) rows.unshift([t2("homebrew.facts.worksOn"), app.worksOn.join(" – ")]);
     if (status.record) rows.push([t2("homebrew.facts.installedTo"), status.record.paths?.[0] || ""]);
     return jsxs(View, { style: { width: 432, gap: 18 }, children: [
       jsx(Text, { style: HEADING, children: t2("homebrew.facts") }),

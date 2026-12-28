@@ -15,3 +15,6 @@ tools/*/.dev.vars
 
 # wrangler run at the repository root (its cache names the Cloudflare account)
 /.wrangler/
+
+# Editor settings: they name local paths
+.vscode/
