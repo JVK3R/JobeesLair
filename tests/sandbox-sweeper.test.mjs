@@ -146,6 +146,42 @@ test('clears what an earlier launch left as it starts, never the running app\'s 
   assert.match(ps5.log(), /all clear/);
 });
 
+test('1.0.1: opens the app\'s download folders another program made with its own permissions, and never touches a file', { skip }, async (t) => {
+  assert.equal(build().status, 0, build().stderr);
+  const ps5 = console_('downloads');
+  const { chmodSync, statSync } = await import('node:fs');
+  const at = (...p) => path.join(ps5.root, 'data', 'downloads', ...p);
+  mkdirSync(at('packages'), { recursive: true }); writeFileSync(at('packages', 'game.pkg'), 'x');
+  chmodSync(at('packages', 'game.pkg'), 0o600); chmodSync(at('packages'), 0o700); chmodSync(at(), 0o755);
+  ps5.launch('PPSA99471_000');
+  const sweeper = ps5.start();
+  t.after(() => sweeper.child.kill());
+  assert.equal(await sweeper.answer, 'ready');
+  await until(() => /downloads\/packages opened for the app \(it was 700\)/.test(ps5.log()), 'the folder to be opened');
+  assert.equal(statSync(at()).mode & 0o777, 0o777);
+  assert.equal(statSync(at('packages')).mode & 0o777, 0o777);
+  assert.equal(statSync(at('packages', 'game.pkg')).mode & 0o777, 0o600, 'a file is never touched');
+  ps5.close('PPSA99471_000');
+  await sweeper.exited;
+});
+
+test('1.0.1: never goes through a link to open folders', { skip }, async (t) => {
+  assert.equal(build().status, 0, build().stderr);
+  const ps5 = console_('downloads-link');
+  const { chmodSync, statSync, symlinkSync } = await import('node:fs');
+  const elsewhere = path.join(ps5.root, 'elsewhere');
+  mkdirSync(path.join(elsewhere, 'packages'), { recursive: true }); chmodSync(path.join(elsewhere, 'packages'), 0o700); chmodSync(elsewhere, 0o755);
+  mkdirSync(path.join(ps5.root, 'data'), { recursive: true }); symlinkSync(elsewhere, path.join(ps5.root, 'data', 'downloads'));
+  ps5.launch('PPSA99471_000');
+  const sweeper = ps5.start();
+  t.after(() => sweeper.child.kill());
+  assert.equal(await sweeper.answer, 'ready');
+  ps5.close('PPSA99471_000');
+  await sweeper.exited;
+  assert.equal(statSync(elsewhere).mode & 0o777, 0o755);
+  assert.equal(statSync(path.join(elsewhere, 'packages')).mode & 0o777, 0o700, 'the link was not gone through');
+});
+
 test('keeps clearing the closed app\'s folder when the app opens again, and never touches the new launch\'s', { skip }, async (t) => {
   assert.equal(build().status, 0, build().stderr);
   const ps5 = console_('reopen');

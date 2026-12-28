@@ -450,6 +450,43 @@ static int clear(sandbox_dir* boxes, int count, int wait_in_use) {
 
 // What earlier launches left. The app that sent this runs from one of the folders; unless exactly one is in use,
 // which one is the app's is unclear, and none is touched.
+// 1.0.1: the app's download folders, writable again. Another store or tool that made /data/downloads (or one of the
+// folders in it) first, with its own permissions, left the app unable to make its folders there ("fs.mkdir
+// /data/downloads/packages: Permission denied", three consoles). This runs as root, so it opens them: folders only,
+// the app's own names under each place it downloads to, never a file, never through a link.
+static void open_downloads(void) {
+  static const char* const places[] = {"/data", "/mnt/ext0", "/mnt/ext1", "/mnt/usb0", "/mnt/usb1", "/mnt/usb2", "/mnt/usb3"};
+  static const char* const folders[] = {"images", "archives", "sets", "extracted", "files", "packages", "homebrew"};
+#ifdef SWEEPER_HOST_TEST
+  const char* prefix = sandbox_root();
+#else
+  const char* prefix = "";
+#endif
+  for (size_t i = 0; i < sizeof places / sizeof *places; ++i) {
+    char path[512];
+    snprintf(path, sizeof path, "%s%s", prefix, places[i]);
+    // Each step is opened without following a link (a link in any part of the path is never gone through), and the
+    // mode is changed on what was opened, so nothing can be swapped in between.
+    const int place = open(path, O_RDONLY | O_DIRECTORY);
+    if (place < 0) continue;
+    const int downloads = openat(place, "downloads", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+    close(place);
+    if (downloads < 0) continue;
+    for (size_t j = 0; j <= sizeof folders / sizeof *folders; ++j) {
+      const int fd = j == 0 ? downloads : openat(downloads, folders[j - 1], O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+      if (fd < 0) continue;
+      struct stat st;
+      if (fstat(fd, &st) == 0 && S_ISDIR(st.st_mode) && (st.st_mode & 0777) != 0777) {
+        snprintf(path, sizeof path, "%s%s/downloads%s%s", prefix, places[i], j ? "/" : "", j ? folders[j - 1] : "");
+        if (fchmod(fd, 0777) == 0) note("%s opened for the app (it was %03o)", path, (unsigned)(st.st_mode & 0777));
+        else note("%s could not be opened for the app: %s", path, strerror(errno));
+      }
+      if (j) close(fd);
+    }
+    close(downloads);
+  }
+}
+
 static void clear_leftovers(void) {
   sandbox_dir boxes[MAX_SANDBOXES];
   const int count = list_sandboxes(boxes);
@@ -481,6 +518,7 @@ int main(void) {
   const ssize_t answered = write(STDOUT_FILENO, "ready\n", 6);
   (void)answered;
   open_log();
+  open_downloads();
   clear_leftovers();
 
   // One sweeper waits for the close.

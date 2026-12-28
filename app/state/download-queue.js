@@ -52,6 +52,7 @@ import { formatBytes } from './size.js';
   var ARCHIVE_KINDS = ["rar", "7z", "zip", "tar", "tar.gz", "tar.bz2", "tar.xz", "tar.zst"];
   var IMAGE_KINDS = ["exfat", "ffpkg", "ffpfs", "ffpfsc"];
   var STAND_IN_BYTES = 64 * 1024 ** 2;
+  var STAND_IN_MIN_BYTES = 64 * 1024;
   // What a release is for the game, by its catalog label: the game itself, an add-on, or a backport (files
   // ShadowMount lays over the game from homebrew/backports/<TITLE_ID>/ when it starts). The same tests as
   // the source picker's sections (game/sources.js).
@@ -85,6 +86,8 @@ import { formatBytes } from './size.js';
     return host.split(".").some((label, i, all) => label === "tb-cdn" && i < all.length - 1) || host === "torbox.app" || host.endsWith(".torbox.app");
   }
   var connectionsFor = (url) => (torboxCdn(url) ? TORBOX_CONNECTIONS : CONNECTIONS);
+  // 1.0.1: the connections a download steps down through when its server refuses byte ranges (HTTP 416).
+  var RANGE_STEPS = [16, 4, 1];
   var BUSY_SERVER = /HTTP (?:429|5\d\d)\b|TorBox had a server error/;
   var RETRY_AFTER_MS = [3 * 6e4, 10 * 6e4];
   // The passwords the catalog's archives are published with. Some entries name none or the wrong one,
@@ -656,7 +659,7 @@ import { formatBytes } from './size.js';
         job2.release = { ...next };
         job2.artifact = artifact2;
         job2.total = next.sizeBytes || null;
-        for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink", "oneConnection", "rangeRecaptured"]) delete job2[key];
+        for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink", "rangeLimit", "rangeRecaptured", "outputCleared"]) delete job2[key];
         job2.error = "";
         job2.state = "queued";
         return true;
@@ -931,7 +934,7 @@ import { formatBytes } from './size.js';
         fs.mkdir(job2.artifact.directory, { recursive: true });
         fs.mkdir(job2.downloadDestination.slice(0, job2.downloadDestination.lastIndexOf("/")), { recursive: true });
         active2.transferring = true;
-        task = downloads.enqueue({ ...job2.options, rejectHtml: true, mirrors: void 0, connections: job2.oneConnection ? 1 : connectionsFor(job2.options.url), adaptive: true, rangeBytes: 16 * 1024 * 1024, destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true });
+        task = downloads.enqueue({ ...job2.options, rejectHtml: true, mirrors: void 0, connections: Math.min(job2.rangeLimit ?? Infinity, connectionsFor(job2.options.url)), adaptive: true, rangeBytes: 16 * 1024 * 1024, destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true });
         active2.task = task;
         // Most catalog releases do not say their size, so the check above had nothing to go on: once the
         // server does, the rest is checked against the drive once, before it fills (the partial file counts
@@ -974,7 +977,10 @@ import { formatBytes } from './size.js';
         // downloads it again and the queue may fail over to another source.
         const listed = job2.release.sizeBytes || 0;
         const arrived = fs.stat(job2.downloadDestination)?.size ?? 0;
-        if (listed >= 1e9 && arrived < Math.min(listed / 100, STAND_IN_BYTES)) {
+        // 1.0.1: a game a few KB long is the host's error page whatever the listing says (989 bytes of Resident Evil Requiem,
+        // listed without a size, went on to be unpacked and stuck every retry).
+        const tiny = job2.role === "game" && arrived < STAND_IN_MIN_BYTES && (!listed || arrived < listed / 100);
+        if (tiny || listed >= 1e9 && arrived < Math.min(listed / 100, STAND_IN_BYTES)) {
           console.log(`[download-queue] ${job2.id}: ${arrived} bytes arrived where the listing says ${listed}; not the game`);
           await Promise.all(["", ".complete", ".resume"].map((suffix) => fs.removeAsync(job2.downloadDestination + suffix))).catch((error2) => console.log("[download-queue] stand-in not deleted:", error2.message));
           job2.written = 0;
@@ -1037,14 +1043,17 @@ import { formatBytes } from './size.js';
         if (unusable) reportOutcome(unusable, false);
         if (expired) console.log("[download-queue] the captured link expired while queued; asking for the check again");
         // 1.0.1: from 12-27 Akirabox answered HTTP 416 partway through, after its link passed every check (50 reports
-        // from 34 consoles in a day), while one-stream download managers kept going. The first 416 tries the same link
-        // again on one connection, with what is written kept; another asks the page for a fresh link once; after that
-        // it fails as any download does (to the game's next source only if nothing was written yet).
+        // from 34 consoles in a day). It refuses too many connections at once, not the link: one connection kept going
+        // on a console (but at an 11-hour pace). So each 416 tries the same link again on fewer connections (16, 4, 1),
+        // with what is written kept; after that the page is asked for a fresh link once; after that it fails as any
+        // download does (to the game's next source only if nothing was written yet).
         const rangeRefused = !refused && !gone && !job2.cancelling && job2.state !== "pausing" && /HTTP 416\b/.test(cause(error2.message));
-        const narrowed = rangeRefused && !job2.oneConnection;
+        const using = Math.min(job2.rangeLimit ?? Infinity, connectionsFor((job2.parts ? job2.parts[job2.partIndex]?.options?.url : job2.options?.url) || ""));
+        const fewer = RANGE_STEPS.find((n) => n < using);
+        const narrowed = rangeRefused && fewer !== void 0;
         if (narrowed) {
-          console.log(`[download-queue] ${job2.id}: the server refused a byte range (HTTP 416); again on one connection`);
-          job2.oneConnection = true;
+          console.log(`[download-queue] ${job2.id}: the server refused a byte range (HTTP 416); again on ${fewer} connection${fewer === 1 ? "" : "s"}`);
+          job2.rangeLimit = fewer;
           job2.error = "";
           job2.state = "queued";
         }
@@ -1366,7 +1375,27 @@ import { formatBytes } from './size.js';
       delete part.options;
       return true;
     }
+    // 1.0.1: an unpack cut off earlier leaves its folder without a completion receipt, and the engine refuses to unpack over
+    // a folder it can't vouch for ("files preserved"), so every retry stopped the same way (6 reports in an evening). A
+    // folder of this app's own downloads/extracted is cleared once and unpacked again; never while it is being streamed into.
+    var UNVOUCHED = /Existing extraction has no matching, valid completion receipt/;
     async function extract(job2, files, streamed) {
+      try {
+        return await extractOnce(job2, files, streamed);
+      } catch (error2) {
+        const own = job2.output && job2.output.startsWith(`${job2.root}/downloads/extracted/`);
+        // Only a refusal of this very folder, and only while the archives it comes from are still here: an inner archive's
+        // refusal (<output>-inner) must never clear the outer unpack, which then holds the only copy of the inner archive.
+        const aboutOutput = own && error2.message.includes(`${job2.output}:`);
+        if (streamed || !aboutOutput || job2.outputCleared || !UNVOUCHED.test(error2.message) || job2.cancelling || job2.state === "pausing" || !files.every((path) => fs.exists(path))) throw error2;
+        job2.outputCleared = true;
+        console.log(`[download-queue] ${job2.id}: ${job2.output} is an earlier unpack that was cut off; cleared, unpacking again`);
+        await fs.removeAsync(job2.output);
+        if (job2.cancelling || job2.state === "pausing") throw error2;
+        return await extractOnce(job2, files, streamed);
+      }
+    }
+    async function extractOnce(job2, files, streamed) {
       // 0.5.4: the app closed while this extraction's images moved into homebrew/ (imageTargets): they go back, so
       // the extraction is found whole, checked and placed again.
       if (job2.placing) {
@@ -1749,7 +1778,7 @@ import { formatBytes } from './size.js';
           const task = downloads.enqueue({
             ...part.options,
             rejectHtml: true,
-            connections: job2.oneConnection ? 1 : connectionsFor(part.options.url),
+            connections: Math.min(job2.rangeLimit ?? Infinity, connectionsFor(part.options.url)),
             adaptive: true,
             destination: part.destination,
             storageRoot: job2.root,
@@ -2519,6 +2548,9 @@ import { formatBytes } from './size.js';
         if (job2.state !== "paused" && job2.state !== "failed") return;
         delete job2.reresolved;
         delete job2.retryAt;
+        // 1.0.1: a Retry starts the connections and the fresh-link try over (the server may take more again).
+        delete job2.rangeLimit;
+        delete job2.rangeRecaptured;
         clearTimeout(retryTimers.get(job2.id));
         retryTimers.delete(job2.id);
         // 0.5.8: a TorBox link is asked for again on Retry (its node may be refusing the console, or its token gone);
@@ -2542,6 +2574,7 @@ import { formatBytes } from './size.js';
         if (paths.length) await removing(job2, () => removeAll(paths));
         delete job2.directURL;
         delete job2.reresolved;
+        for (const key of ["rangeLimit", "rangeRecaptured", "outputCleared"]) delete job2[key];
         if (job2.parts?.[job2.partIndex] && !job2.parts[job2.partIndex].completed) {
           job2.parts[job2.partIndex].written = 0;
           delete job2.parts[job2.partIndex].options;

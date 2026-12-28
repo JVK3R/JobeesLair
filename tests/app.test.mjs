@@ -2940,6 +2940,14 @@ test('parts: a captured file named for another part is refused, and the capture 
   assert.ok(!urls.includes(WRONG), 'part 1 was not downloaded again as part 2');
 });
 
+test('1.0.1: a host the DNS cannot find says the DNS is the problem, not the connection', async () => {
+  const { explainError } = await load('app/downloads/errors.js');
+  const dns = explainError('Downloads.enqueue /data/downloads/packages/1WsobI.pkg: Could not resolve hostname (Could not resolve host: rootz-files.example.r2.cloudflarestorage.com)', false);
+  assert.equal(dns.title, en['errors.dnsBlocked']);
+  assert.equal(dns.action, en['errors.action.checkDns']);
+  assert.equal(explainError('Downloads.enqueue /x: Could not connect to server', false).title, en['errors.noConnection'], 'a connection that fails is still that');
+});
+
 test('errors: a set volume that is a copy of another part is named, to download that part again', async () => {
   const { explainError } = await load('app/downloads/errors.js');
   const copied = explainError('Incomplete RAR archive or missing volume. Volume 4 of 10 is a copy of part 3.', true);
@@ -3212,18 +3220,18 @@ function refusingEngine(fs, refusals) {
     },
   };
 }
-test('capture: an HTTP 416 tries one connection, then a fresh link, and finishes', async () => {
+test('capture: an HTTP 416 steps down to 16, 4 and 1 connections, then a fresh link, and finishes', async () => {
   const fs = memoryFs();
   const FILE = 'https://cdn.example.com/f/PPSA01234-Game.exfat', FRESH = 'https://cdn.example.com/f2/PPSA01234-Game.exfat';
-  const downloads = refusingEngine(fs, 2);
+  const downloads = refusingEngine(fs, 4);
   const browserCapture = capturer([FILE, FRESH]);
   const queue = captureQueue({ fs, downloads, http: probe({ [FILE]: 5e9, [FRESH]: 5e9 }), browserCapture, opened: [] });
   const id = queue.enqueue(game, hosted, '/data');
   await until(queue, id, (job) => job.state === 'awaiting-browser');
   queue.openBrowser(id);
-  const again = await until(queue, id, (job) => job.state === 'awaiting-browser' && browserCapture.asked.length === 1 && downloads.requests.length === 2);
-  assert.deepEqual(downloads.requests.map((request) => [request.url, request.connections]), [[FILE, 64], [FILE, 1]], 'the same link, then on one connection');
-  assert.ok(again.oneConnection && again.rangeRecaptured);
+  const again = await until(queue, id, (job) => job.state === 'awaiting-browser' && browserCapture.asked.length === 1 && downloads.requests.length === 4);
+  assert.deepEqual(downloads.requests.map((request) => [request.url, request.connections]), [[FILE, 64], [FILE, 16], [FILE, 4], [FILE, 1]], 'the same link, on fewer connections each time');
+  assert.ok(again.rangeLimit === 1 && again.rangeRecaptured);
   queue.openBrowser(id);
   await until(queue, id, (job) => job.state === 'downloaded');
   assert.deepEqual(downloads.requests.at(-1).url, FRESH);
@@ -3236,10 +3244,10 @@ test('capture: an HTTP 416 tries one connection, then a fresh link, and finishes
   const id2 = queue2.enqueue(game, hosted, '/data');
   await until(queue2, id2, (job) => job.state === 'awaiting-browser');
   queue2.openBrowser(id2);
-  await until(queue2, id2, (job) => job.state === 'awaiting-browser' && downloads2.requests.length === 2);
+  await until(queue2, id2, (job) => job.state === 'awaiting-browser' && downloads2.requests.length === 4);
   queue2.openBrowser(id2);
   const failed = await until(queue2, id2, (job) => job.state === 'failed');
-  assert.equal(downloads2.requests.length, 3);
+  assert.equal(downloads2.requests.length, 5);
   assert.match(failed.error, /HTTP 416/);
 });
 
@@ -3671,6 +3679,41 @@ test("a PKG downloads to downloads/packages and goes to the console's installer;
   assert.equal(job.message, en['downloads.installed']);
   assert.equal(packages.installed.length, 2);
   assert.ok(fs.exists('/data/downloads/packages/PPSA01234-Game.pkg'), 'the package stays where it downloaded');
+});
+
+test('1.0.1: a game download a few KB long is the host\'s page, even unlisted: refused, never unpacked', async () => {
+  const fs = memoryFs();
+  const archives = extractor(fs, { 'game.exfat': 1000 });
+  let extracted = 0; const real = archives.extract; archives.extract = (o) => (extracted++, real(o));
+  const queue = queueWith({ fs, downloads: engine(fs, { 'Game.rar': 989 }), archives });
+  const job = await settle(queue, queue.enqueue(game, { id: 'r', provider: 'host', url: 'https://example.com/Game.rar', filename: 'Game.rar' }, '/data'));
+  assert.notEqual(job.state, 'installed');
+  assert.match(job.error, /^Not a game file/);
+  assert.equal(extracted, 0, 'nothing was unpacked');
+});
+
+test('1.0.1: an unpack cut off earlier is cleared once and unpacked again, not refused for good', async () => {
+  const fs = memoryFs();
+  const archives = extractor(fs, { 'game.exfat': 1000 });
+  let calls = 0; const real = archives.extract;
+  archives.extract = (o) => (++calls === 1 ? task(() => { throw new Error(`Archives.extract ${o.destination}: Existing extraction has no matching, valid completion receipt; files preserved.`); }) : real(o));
+  const queue = queueWith({ fs, downloads: engine(fs, { 'Game.rar': 5e6 }), archives });
+  const job = await settle(queue, queue.enqueue(game, { id: 'r', provider: 'host', url: 'https://example.com/Game.rar', filename: 'Game.rar' }, '/data'));
+  assert.equal(calls, 2, 'unpacked again after clearing');
+  assert.notEqual(job.state, 'failed', job.error);
+});
+
+test('1.0.1: an inner archive refused as an earlier unpack never clears the outer unpack that holds it', async () => {
+  const fs = memoryFs();
+  const archives = extractor(fs, { 'notes.nfo': 10, 'inner.7z': 5e6 });
+  const seen = []; const real = archives.extract;
+  archives.extract = (o) => { seen.push(o.destination);
+    if (o.destination.endsWith('-inner')) return task(() => { throw new Error(`Archives.extract ${o.destination}: Existing extraction has no matching, valid completion receipt; files preserved.`); });
+    return real(o); };
+  const queue = queueWith({ fs, downloads: engine(fs, { 'Game.rar': 5e6 }), archives });
+  await settle(queue, queue.enqueue(game, { id: 'r', provider: 'host', url: 'https://example.com/Game.rar', filename: 'Game.rar' }, '/data'));
+  assert.equal(seen.length, 2, 'outer, then inner; the outer is never unpacked again');
+  assert.ok(fs.exists(`${seen[0]}/inner.7z`), 'the inner archive is still there');
 });
 
 test('1.0.1: a package the console took in whole is deleted after its install; one only playable yet stays', async () => {
