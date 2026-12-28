@@ -40,6 +40,10 @@ import { t } from '../i18n/core.js';
     [/TorBox had a server error/, "torboxServer", "retryLater"],
     [/HTTP (404|410|403|401)\b/, "linkGone", "otherSource"],
     [/HTTP (429|5\d\d)\b/, "serverBusy", "retryLater"],
+    // 1.0.1: a host the console can't look up is most often its DNS (a player's DNS blocker kept the GTA VI host away while
+    // everything else worked, and "check the internet connection" sent him the wrong way); said as a may, since a console
+    // with no network at all can't look anything up either.
+    [/Could not resolve host/i, "dnsBlocked", "checkDns"],
     [/resolve|connect|timeout|timed out|unreachable|receiving data|SSL|network/i, "noConnection", "checkConnection"],
     [/SHA|hash|verification|mismatch|changed the resource|truncated/i, "damaged", "restartFromZero"]
   ];
