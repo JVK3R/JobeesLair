@@ -27,7 +27,10 @@ const UA = 'JobeesLair-live-feed (+https://github.com/JVK3R/JobeesLair)';
 // far less held at once, but every console on 0.5.7 reads this file too).
 const MAX_GAMES = 1450, MAX_LINKS = 5800, MAX_BYTES = 1.6 * 1024 * 1024;
 // Links kept per game: every build gets one before any build gets a second.
+// 2026-12-30: a game the app does not bundle keeps as many as leave room for all of them, the most first. At 16 each the
+// feed was full at 605 games, and some 250 more never came up.
 const NEW_GAME_LINKS = 16, KNOWN_GAME_LINKS = 4;
+const LINK_STEPS = [NEW_GAME_LINKS, 14, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2];
 const TITLE_ID = /^(?:CUSA|PPSA)\d{5}$/;
 
 async function getJSON(url) {
@@ -315,44 +318,59 @@ async function main() {
   let art = {};
   try { art = JSON.parse(readFileSync(ART, 'utf8')); } catch {}
   const asked = await readArt(candidates.slice(0, MAX_GAMES + 200).filter((game) => !bundledIds.has(game.id)).map((game) => game.id), art, today);
-  const out = [];
-  let links = 0, bytes = 200 + jlxSize(ratings), fresh = 0, regrouped = 0;
-  for (const game of candidates) {
-    if (out.length >= MAX_GAMES || links >= MAX_LINKS) break;
-    const known = bundledIds.has(game.id);
-    const chosen = pick(game.links, Math.min(known ? KNOWN_GAME_LINKS : NEW_GAME_LINKS, MAX_LINKS - links)).flatMap((set) => {
-      if (!set.links.some((link) => NAMED_HOST.test(new URL(link.url).host))) return [set];
-      const split = byNames(set, names);
-      if (split[0] !== set) regrouped++;
-      return split;
-    });
-    if (!chosen.length) continue;
-    const entry = {
-      id: game.id,
-      title: game.title,
-      ...(known ? {} : { art: artOf(game, art[game.id]), summary: game.about.slice(0, 2).join(' ').slice(0, 300), about: game.about, addedAt: firstSeen[game.id] ??= today }),
-      releases: chosen.flatMap((set) => set.links.map((link) => ({
-        url: link.url,
-        // Hosts name files "file" or nothing at all: the download is named after the game and the link instead.
-        filename: fileName(game, link, link.label),
-        label: set.named ? (link.part ? `${set.name} part ${link.part}` : set.name) : link.label,
-        ...(link.part ? { volume: `part ${link.part}` } : {}),
-        ...(link.host ? { provider: link.host.toLowerCase() } : {}),
-        ...(link.version ? { version: link.version } : {}),
-        category: link.build === 'dlc' ? 'dlc' : 'game',
-        ...(link.build === 'fpkg' ? { format: 'fpkg' } : {}),
-        requiresBrowser: true,
-        // The volumes of one set share a record; any other link is a set of its own (hosts of one build are alternatives).
-        record: set.parted ? `live-${game.id.toLowerCase()}-${tag(`${set.build}|${set.name}`)}` : `live-${game.id.toLowerCase()}-${tag(link.url)}`,
-      }))),
-    };
-    const size = jlxSize(entry) + 1;
-    if (bytes + size > MAX_BYTES) break;
-    bytes += size;
-    links += entry.releases.length;
-    if (!known) fresh++;
-    out.push(entry);
+  const ratingsSize = 200 + jlxSize(ratings);
+  const wantedNew = candidates.filter((game) => !bundledIds.has(game.id)).length;
+  // The feed with at most `newLinks` links for each game the app does not bundle; `whole` when none of them was left out.
+  const listed = (newLinks) => {
+    const out = [];
+    let links = 0, bytes = ratingsSize, fresh = 0, regrouped = 0, empty = 0;
+    for (const game of candidates) {
+      if (out.length >= MAX_GAMES || links >= MAX_LINKS) break;
+      const known = bundledIds.has(game.id);
+      const chosen = pick(game.links, Math.min(known ? KNOWN_GAME_LINKS : newLinks, MAX_LINKS - links)).flatMap((set) => {
+        if (!set.links.some((link) => NAMED_HOST.test(new URL(link.url).host))) return [set];
+        const split = byNames(set, names);
+        if (split[0] !== set) regrouped++;
+        return split;
+      });
+      if (!chosen.length) {
+        if (!known) empty++;
+        continue;
+      }
+      const entry = {
+        id: game.id,
+        title: game.title,
+        ...(known ? {} : { art: artOf(game, art[game.id]), summary: game.about.slice(0, 2).join(' ').slice(0, 300), about: game.about, addedAt: firstSeen[game.id] ??= today }),
+        releases: chosen.flatMap((set) => set.links.map((link) => ({
+          url: link.url,
+          // Hosts name files "file" or nothing at all: the download is named after the game and the link instead.
+          filename: fileName(game, link, link.label),
+          label: set.named ? (link.part ? `${set.name} part ${link.part}` : set.name) : link.label,
+          ...(link.part ? { volume: `part ${link.part}` } : {}),
+          ...(link.host ? { provider: link.host.toLowerCase() } : {}),
+          ...(link.version ? { version: link.version } : {}),
+          category: link.build === 'dlc' ? 'dlc' : 'game',
+          ...(link.build === 'fpkg' ? { format: 'fpkg' } : {}),
+          requiresBrowser: true,
+          // The volumes of one set share a record; any other link is a set of its own (hosts of one build are alternatives).
+          record: set.parted ? `live-${game.id.toLowerCase()}-${tag(`${set.build}|${set.name}`)}` : `live-${game.id.toLowerCase()}-${tag(link.url)}`,
+        }))),
+      };
+      const size = jlxSize(entry) + 1;
+      if (bytes + size > MAX_BYTES) break;
+      bytes += size;
+      links += entry.releases.length;
+      if (!known) fresh++;
+      out.push(entry);
+    }
+    return { out, links, bytes, fresh, regrouped, newLinks, whole: fresh + empty === wantedNew };
+  };
+  let made;
+  for (const step of LINK_STEPS) {
+    made = listed(step);
+    if (made.whole) break;
   }
+  const { out, links, bytes, fresh, regrouped } = made;
 
   const feed = { version: 1, name: "Jobee'sLair live catalog", source: 'pegasus-dl.dev', ratings, games: out };
   mkdirSync(dirname(OUT), { recursive: true });
@@ -366,6 +384,7 @@ async function main() {
   console.log(`store art: ${Object.values(art).filter((entry) => !entry.none).length} games with pictures, ${Object.values(art).filter((entry) => entry.none).length} the store has none of (${asked} asked this run)`);
   console.log(`file names: ${Object.keys(names).length} known (${looked} pages read this run), ${regrouped} sets regrouped by them`);
   console.log(`wrote ${OUT}: ${out.length} games (${fresh} new to the app), ${links} links, ${(bytes / 1048576).toFixed(2)} MiB; ${candidates.length - out.length} left for a later run`);
+  console.log(`up to ${made.newLinks} links a new game; ${made.whole ? 'every new game is in' : `${wantedNew - fresh} new games did not fit`}`);
 }
 
 main().catch((error) => {
