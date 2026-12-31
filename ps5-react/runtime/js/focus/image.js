@@ -10,6 +10,8 @@ import {FrameContext} from './runtime.js';
 
 const HostImage = createFocusable('Image');
 const FITS = {cover: 0, contain: 1, stretch: 2, center: 3, repeat: 3};
+// `wash`: the art as a small field of its own blurred, darkened colours, stretched over the element's box.
+const WASH = 4, WASH_BOX = {width: 32, height: 32};
 // Image.setRouter's function, or null: the URL each remote image is fetched from.
 let router = null;
 const fetched = uri => router?.(uri) ?? uri;
@@ -33,7 +35,7 @@ function fixedBox(style) {
     ? {width: Math.round(width), height: Math.round(height)} : null;
 }
 
-const OWN_PROPS = ['source', 'resizeMode', 'onLoad', 'onError', 'onLayout'];
+const OWN_PROPS = ['source', 'resizeMode', 'wash', 'onLoad', 'onError', 'onLayout'];
 
 // The images under a ReleaseImages register how to take and drop their cache reference, so a scope
 // switches all of them without re-rendering any.
@@ -128,8 +130,8 @@ function useImageElement(props, uri, forwardedRef) {
   const image = self.current;
   image.props = props;
   image.frame = useContext(FrameContext);
-  const box = uri ? fixedBox(props.style) ?? image.laidOut : null;
-  const fit = FITS[props.resizeMode ?? 'cover'] ?? 0;
+  const box = uri ? props.wash ? WASH_BOX : fixedBox(props.style) ?? image.laidOut : null;
+  const fit = props.wash ? WASH : FITS[props.resizeMode ?? 'cover'] ?? 0;
   const scope = useContext(ReleaseScopeContext);
 
   useLayoutEffect(() => {
@@ -161,7 +163,7 @@ function useImageElement(props, uri, forwardedRef) {
   }, [uri, box?.width, box?.height, fit, scope]);
 
   if (!uri) return createElement(HostImage, {...props, ref: forwardedRef});
-  const rest = {ref: forwardedRef, resizeMode: props.resizeMode ?? 'cover', imageName: image.name,
+  const rest = {ref: forwardedRef, resizeMode: props.wash ? 'stretch' : props.resizeMode ?? 'cover', imageName: image.name,
     onLayout: image.layout};
   for (const key in props) if (!OWN_PROPS.includes(key)) rest[key] = props[key];
   const plain = !isFocusable(rest) && !('focusable' in rest) && !rest.scrollAnchor && typeof rest.style !== 'function';

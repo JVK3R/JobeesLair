@@ -18,6 +18,25 @@ import { t } from '../i18n/core.js';
     // 1.0.1: renamed or moved over FTP before Install (state/download-queue.js install); before every word below, as
     // the game's name never comes into it.
     [/^The package was moved or renamed\b/, "packageMoved", "installFromFiles"],
+    // Cycle 2: the connection dropped again after the queue's own tries (state/download-queue.js NETWORK_DROP).
+    [/^The connection kept dropping\b/, "connectionDrops", "checkThenResume"],
+    // Cycle 2: the host's stand-in (state/download-queue.js NOT_GAME), and a server file whose size is far from its
+    // listing's, which the engine refuses in its own words.
+    [/^Not a game file\b/, "notGameFile", "otherSource"],
+    // 12-30: a step that failed with nothing (state/download-queue.js): Retry takes it.
+    [/^The download stopped without saying why\b/, "stoppedNoReason", "retryOrOtherSource"],
+    [/expectedBytes does not match the server file size/, "sizeMismatch", "otherSource"],
+    // 1.0.2: the console's own "no room" for an install (0x80B21104, PlayGo's NO_FREE_SPACE; 0x80A30002, the app
+    // installer's NOSPACE), refused by its path and then by 127.0.0.1 (pkg_installer.c), with more free than the
+    // package's size: the console wants more than that. Its code stays in the message for reports.
+    [/\(0x(?:80b21104|80a30002)\)/i, "installNoRoom", "freeOrUsbInstall"],
+    // 1.0.2: the console's other install refusals, by the code pkg_installer.c names (its English words stay in the log).
+    [/\(0x(?:80b2100d|80b2100e|80b2116f)\)/i, "installBusy", "installAgain"],
+    [/\(0x80b21121\)/i, "installOnline", "installAgain"],
+    [/\(0x(?:80b21164|80b21167)\)/i, "installContentId", "otherSource"],
+    [/\(0x80b2116a\)/i, "installNeedsBase", "installBaseFirst"],
+    [/\(0x(?:80b2116e|80b21170)\)/i, "installVersion", "otherSource"],
+    [/\(0x80a3000[13]\)/i, "installRefused", "retryOrOtherSource"],
     // Before STALE_PARTIAL: a full disk fails "write partial file".
     [/no space left|ENOSPC/i, "noSpace", "freeThenResume"],
     [/partial files were deleted/i, "partialDeleted", "restart"],
@@ -38,6 +57,10 @@ import { t } from '../i18n/core.js';
     [/storage (disconnected|changed|identity)|reconnect|original storage root/i, "driveDisconnected", "reconnect"],
     // 0.5.5: TorBox's server failing (services/torbox.js MESSAGES) says so, not "server is busy".
     [/TorBox had a server error/, "torboxServer", "retryLater"],
+    // 1.0.2: TorBox's 429 (services/torbox.js), which the queue tries again after the wait it named.
+    [/TorBox asked to slow down/, "serverBusy", "retryLater"],
+    // 1.0.2: Pixeldrain's captcha or free limit (state/download-sources.js HostRefused): another copy, never a retry.
+    [/^Pixeldrain won't hand this file/, "hostRefused", "otherSource"],
     [/HTTP (404|410|403|401)\b/, "linkGone", "otherSource"],
     [/HTTP (429|5\d\d)\b/, "serverBusy", "retryLater"],
     // 1.0.1: a host the console can't look up is most often its DNS (a player's DNS blocker kept the GTA VI host away while

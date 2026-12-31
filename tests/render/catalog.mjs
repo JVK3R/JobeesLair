@@ -72,26 +72,14 @@ const grid = oneEach(sortGames(everything, 'rating')).slice(0, 100);
 assert.equal(new Set(grid.map((game) => plain(game.title))).size, grid.length, 'no game twice in the rating grid');
 console.log(`OK: one card a game (${everything.length} -> ${oneEach(everything).length}); Top Rated opens with ${top.slice(0, 3).map((game) => game.title).join(', ')}`);
 
-// The sections (0.5.2, app/ui/sections.js): Browse is one L1 and R1 step to, between Discover and Top rated. It was
-// only a menu, and they stepped past it (JVK3R: "it never lets you select it, it just jumps over it").
-const { BROWSE_SORT, TABS, sectionOf, stepFrom } = await import(pathToFileURL(path.join(repo, 'app/ui/sections.js')).href);
-assert.deepEqual(TABS.slice(0, 5), ['search', 'discover', 'catalog', 'top', 'new']);
-assert.equal(stepFrom('discover', true), 'catalog', 'R1 from Discover is Browse');
-assert.equal(stepFrom('catalog', true), 'top');
-assert.equal(stepFrom('top', false), 'catalog', 'L1 from Top rated is Browse');
-assert.equal(stepFrom('catalog', false), 'discover');
+// The tabs (1.0.2, app/ui/sections.js): the PS4 app's. L1 and R1 reach each from its neighbour, and every screen has one.
+const { TABS, stepFrom, tabOf } = await import(pathToFileURL(path.join(repo, 'app/ui/sections.js')).href);
+assert.deepEqual(TABS, ['search', 'files', 'browse', 'homebrew', 'downloads', 'settings']);
 assert.equal(stepFrom('search', false), null, 'nothing before Search');
 assert.equal(stepFrom('settings', true), null, 'nothing after Settings');
-const at = (filters, sort, query = '') => sectionOf({ filters, sort }, query);
-assert.equal(at(NO_FILTERS, BROWSE_SORT), 'catalog', "Browse's own order lights Browse, not Discover");
-assert.equal(at(NO_FILTERS, 'relevance'), 'discover');
-assert.equal(at(NO_FILTERS, 'size'), 'catalog');
-assert.equal(at({ ...NO_FILTERS, genre: [genre] }, 'relevance'), 'catalog', 'a genre is Browse');
-assert.equal(at(NO_FILTERS, 'relevance', 'zelda'), 'catalog');
-assert.equal(at(NO_FILTERS, 'rating'), 'top');
-assert.equal(at(NO_FILTERS, 'newest'), 'new');
-assert.equal(at({ ...NO_FILTERS, wishlist: true }, BROWSE_SORT), 'favorites');
-for (const name of TABS) if (name !== 'search') assert.ok(stepFrom(stepFrom(name, false) ?? name, true) === name || stepFrom(name, false) === null, `${name} is reached back from its neighbour`);
+for (const name of TABS.slice(1)) assert.equal(stepFrom(stepFrom(name, false), true), name, `${name} is reached back from its neighbour`);
+for (const name of TABS) assert.equal(tabOf(name), name);
+assert.deepEqual(['game', 'homebrew-app', 'storage'].map(tabOf), ['browse', 'homebrew', 'downloads']);
 console.log(`OK: L1 and R1 step through ${TABS.join(' > ')}`);
 
 // The Discover carousel (0.5.3, app/browse/featured.js): top games, a new few each launch. It picked from the games
@@ -114,28 +102,38 @@ assert.ok(new Set(launches.map((picks) => picks.map((game) => game.id).sort().jo
 const mostRated = [...shownOnce].sort((a, b) => b.ratingCount - a.ratingCount)[0];
 assert.ok(mostRated.ratingCount > 100000, `the top of the pool is a big game (${mostRated.title})`);
 assert.equal(studioOf({ developer: 'CAPCOM Co., Ltd.' }), studioOf({ developer: 'Capcom' }));
-// The Featured lane under it leaves the carousel's games out, every edition of them.
-globalThis.screen ??= { width: 1920, height: 1080 };
-const { FIRST_FEATURED } = await import(pathToFileURL(path.join(repo, 'app/browse/Lanes.jsx')).href);
-assert.ok(FIRST_FEATURED && !featured.some((game) => FIRST_FEATURED === `lane:featured:${game.id}`), 'the Featured lane starts with another game');
 console.log(`OK: the carousel shows ${SLIDES} of the top games, ${shownOnce.size} different ones over 40 launches; this launch: ${featured.map((game) => game.title).join(', ')}`);
 
-// Discover's rows (0.5.3): each shows games the rows above it do not. Featured, Direct download (1.0, in Ready for 13.60's
-// place) and Popular now all opened
-// with the same eight Archive.org games; Popular now is now the most played on PlayStation (most rated on its store).
-const { FEATURED, DIRECT, TOP } = await import(pathToFileURL(path.join(repo, 'app/browse/Lanes.jsx')).href);
-const { POPULAR } = await import(pathToFileURL(path.join(repo, 'app/browse/PopularRail.jsx')).href);
-const { editionsOf } = await import(pathToFileURL(path.join(repo, 'app/state/catalog.js')).href);
-const work = (game) => editionsOf(game).map((edition) => edition.id).sort().join();
-const rows = { carousel: featured, featured: FEATURED, direct: DIRECT, popular: POPULAR };
-const where = new Map();
-for (const [name, list] of Object.entries(rows)) {
-  assert.ok(list.length >= 5, `${name} has games`);
-  for (const game of list) {
-    assert.ok(!where.has(work(game)), `${game.title} is in ${where.get(work(game))} and ${name}`);
-    where.set(work(game), name);
-  }
+// Browse's shelves (1.0.2, app/browse/shelves.js): each has games, none twice on one shelf, and the ones that follow the
+// player come and go with what they hold.
+globalThis.screen ??= { width: 1920, height: 1080 };
+const { shelvesFor } = await import(pathToFileURL(path.join(repo, 'app/browse/shelves.js')).href);
+const plainStore = { filters: NO_FILTERS, sort: 'title', query: '', wishlist: [] };
+const shelves = shelvesFor({ wishlist: [], recent: [], store: plainStore });
+const shelfIds = shelves.map((shelf) => shelf.id);
+assert.deepEqual(shelfIds.slice(0, 1), ['featured'], 'Browse opens on Featured');
+for (const id of ['popular', 'top', 'newest', 'direct', 'all']) assert.ok(shelfIds.includes(id), id);
+assert.ok(!shelfIds.includes('favorites') && !shelfIds.includes('viewed'), 'no empty shelf');
+for (const shelf of shelves) {
+  const list = shelf.list();
+  assert.ok(list.length > 0, `${shelf.id} has games`);
+  assert.equal(new Set(list.map((game) => game.id)).size, list.length, `no game twice on ${shelf.id}`);
 }
-assert.ok(POPULAR.every((game, i) => i === 0 || POPULAR[i - 1].ratingCount >= game.ratingCount), 'Popular now: the most rated first');
-assert.ok(!POPULAR.some((game) => TOP.includes(game)), 'not the Top rated row\'s either');
-console.log(`OK: Discover's rows share no game; Popular now opens with ${POPULAR.slice(0, 3).map((game) => game.title).join(', ')}`);
+assert.ok(shelves[0].list().slice(0, SLIDES).every((game, i) => game === featured[i]), 'Featured opens with this launch\'s picks');
+const popular = shelves.find((shelf) => shelf.id === 'popular').list();
+assert.ok(popular.every((game, i) => i === 0 || popular[i - 1].ratingCount >= game.ratingCount), 'Popular now: the most rated first');
+const mine = shelvesFor({ wishlist: [everything[0].id], recent: [everything[1].id], store: { ...plainStore, filters: { ...NO_FILTERS, genre: [genre] } } });
+assert.deepEqual(mine.find((shelf) => shelf.id === 'favorites').list().map((game) => game.id), [everything[0].id]);
+assert.ok(mine.find((shelf) => shelf.id === 'viewed'));
+assert.ok(mine.find((shelf) => shelf.id === 'all').list().every((game) => game.genres.includes(genre)), 'All games keeps to the filters');
+// The player's place on a shelf is the game's: opening one puts it first on Recently viewed, and Back is still on it.
+const { moveOnShelf, openShelf, placeOn } = await import(pathToFileURL(path.join(repo, 'app/browse/shelf-state.js')).href);
+const [one, two, three] = everything;
+moveOnShelf('viewed', 2, three.id);
+assert.equal(placeOn('viewed', [one, two, three]), 2);
+assert.equal(placeOn('viewed', [three, one, two]), 0, 'it moved to the front');
+assert.equal(placeOn('viewed', [one, two]), 1, 'gone: the nearest place');
+assert.equal(placeOn('never opened', [one, two]), 0);
+openShelf('viewed', 0);
+assert.equal(placeOn('viewed', [one, two, three]), 0, 'a shelf opened at its start is at its start');
+console.log(`OK: ${shelves.length} shelves; Popular now opens with ${popular.slice(0, 3).map((game) => game.title).join(', ')}`);

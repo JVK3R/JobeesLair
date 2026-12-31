@@ -3,7 +3,7 @@
   "titleId": "PPSA99472",
   "contentId": "UP9000-PPSA99472_00-JOBEESLAIRHB0000",
   "name": "Jobee'sLair Homebrew",
-  "version": "02.000.001",
+  "version": "02.000.002",
   "render": {
     "width": 1920,
     "height": 1080
@@ -49,6 +49,6 @@
   ],
   "filesystemAccess": "console",
   "networking": true,
-  "userAgent": "JobeesLair-Homebrew/1.0.1 (PS5)",
+  "userAgent": "JobeesLair-Homebrew/1.0.2 (PS5)",
   "timeoutSeconds": 0
 }

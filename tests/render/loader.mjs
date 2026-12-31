@@ -37,6 +37,8 @@ for (const name of ['View', 'Text', 'Image', 'ScrollView', 'FocusScope', 'Svg', 
 export const View = 'View', Text = 'Text', Image = 'Image', ScrollView = 'ScrollView', FocusScope = 'FocusScope', Svg = 'Svg', Path = 'Path', AnimatePresence = 'AnimatePresence';
 export const motion = { View: 'motion.View', Text: 'motion.Text' };
 export const useIsFocused = () => globalThis.__fake?.focused ?? true;
+export const Animated = { View: 'Animated.View', timing: () => ({ start() {} }) }, Easing = { linear: 'linear', easeOut: 'easeOut', cubicOut: 'cubicOut' };
+export const useAnimatedValue = (value) => ({ setValue() {}, __getValue: () => value });
 export const useFocusActions = () => ({ focus() {}, blur() {} });
 export const Controller = { setLightBar() {}, resetLightBar() {} };
 export const AppRegistry = {}, Archives = {}, LayoutAnimation = {}, Linking = {}, LocalServer = {}, Notifications = { show() {} }, Packages = {}, Payloads = { send: () => ({ ok: false, error: 'desktop' }) }, Power = {}, Sound = {}, Users = {}, transitions = {};
@@ -64,6 +66,8 @@ export const downloadQueue = () => globalThis.__fake.queue;
 export const storageRoots = () => globalThis.__fake.drives.roots;
 export const freeBytes = (root) => globalThis.__fake.drives.usage[root]?.free ?? null;
 export const shadowMountUp = async () => true;
+// 1.0.2 (A2): the download service, off in these renders.
+export const downloadService = () => ({ streamOn: () => false, enabled: () => false, status: () => ({ state: 'off' }), whenDone: () => 'none', subscribe: () => () => {}, setEnabled() {}, setStreamInstall() {}, setWhenDone() {} });
 export function driveName(root) {
   if (root === '/data') return 'Internal storage';
   const mount = /^\\/mnt\\/(usb|ext)(\\d+)$/.exec(root);

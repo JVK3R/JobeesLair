@@ -42,7 +42,7 @@
 > nothing; see the [Content Neutrality & DMCA Notice](#content-neutrality--dmca-notice).
 
 <p align="center">
-  <img src=".github/readme/ps5-discover.webp" alt="The Jobee'sLair home screen: the navigation bar, a featured game and the Featured row" width="100%">
+  <img src=".github/readme/ps5-discover.webp" alt="Browse: the game in focus, large, and the shelves under it" width="100%">
 </p>
 
 > [!TIP]
@@ -82,13 +82,13 @@ or disappear: anyone can read, build, fix and fork it.
   and 14 languages.
 
 <p align="center">
-  <img src=".github/readme/ps5-homebrew.webp" alt="The Homebrew section: a spotlighted emulator and the categories" width="49%">
-  <img src=".github/readme/ps5-homebrew-lists.webp" alt="Homebrew lists: most popular apps and fresh releases" width="49%">
+  <img src=".github/readme/ps5-homebrew.webp" alt="The Homebrew section: an app in focus and the shelves by kind" width="49%">
+  <img src=".github/readme/ps5-downloads.webp" alt="Downloads: one on its way, with its speed, time left and the rest of the queue" width="49%">
 </p>
 
 <p align="center">
-  <img src=".github/readme/ps5-companion.webp" alt="Settings: the phone companion with its QR code, address and PIN" width="49%">
-  <img src=".github/readme/ps5-about.webp" alt="Settings, About & credits: the version, update check and Support development" width="49%">
+  <img src=".github/readme/ps5-game.webp" alt="A game's page: the Download button, the space it needs and where its files come from" width="49%">
+  <img src=".github/readme/ps5-entrance.webp" alt="The way in: the JL mark in a dark hall beside the terms and Accept and enter" width="49%">
 </p>
 
 ## Support Jobee'sLair

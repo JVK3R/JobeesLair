@@ -1,7 +1,7 @@
 // ../pub-game-store/native/files/useFiles.js
 // reconstructed from the esbuild bundle in eboot.bin
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { deletionTargets, scanDrive } from './scan.js';
 import { getGame } from '../state/catalog.js';
 import { t } from '../i18n/core.js';
@@ -151,17 +151,26 @@ import { FileSystem, Http, Packages, Platform } from '@ps5-react/core';
     }
     return { note, path: target };
   }
+  var readFiles = (root2) => {
+    const installed = installedTitles();
+    return scanDrive(FileSystem, root2).map((file) => ({
+      ...file,
+      game: file.titleId ? getGame(file.titleId) ?? null : null,
+      installed: Boolean(!file.backport && file.titleId && installed.has(file.titleId))
+    }));
+  };
+  var NO_FILES = [];
+  // 1.0.2: a drive is read after the page has been drawn (`ready` once it is), as the Library reads them: read in the first
+  // frame, a full drive held L2 and R2 for as long as it took. A change made here (an install, a delete) is read at once.
   function useFiles(root2) {
     const [version2, setVersion] = (0, useState)(0);
     const rescan = () => setVersion((value) => value + 1);
-    const files = (0, useMemo)(() => {
-      const installed = installedTitles();
-      return scanDrive(FileSystem, root2).map((file) => ({
-        ...file,
-        game: file.titleId ? getGame(file.titleId) ?? null : null,
-        installed: Boolean(!file.backport && file.titleId && installed.has(file.titleId))
-      }));
+    const [read, setRead] = (0, useState)({ root: null, files: NO_FILES });
+    (0, useEffect)(() => {
+      const id = setTimeout(() => setRead({ root: root2, files: readFiles(root2) }), 0);
+      return () => clearTimeout(id);
     }, [root2, version2]);
+    const ready = read.root === root2, files = ready ? read.files : NO_FILES;
     const [installing, setInstalling] = (0, useState)(null);
     const [shadowMount, setShadowMount] = (0, useState)(true);
     (0, useEffect)(() => {
@@ -199,7 +208,7 @@ import { FileSystem, Http, Packages, Platform } from '@ps5-react/core';
         rescan();
       }
     };
-    return { files, installing, install, remove, rescan, shadowMount };
+    return { files, ready, installing, install, remove, rescan, shadowMount };
   }
 
 export { deleteFile, installedTitles, moveFile, useFiles };

@@ -5,8 +5,6 @@
 // games moving; closing the sheet leaves it running. Opened from a download that does not fit, it frees
 // what that download needs and starts it once done.
 
-import '../assets/Exo2.ttf';
-import '../assets/JetBrainsMono-Regular.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { useMemo, useRef, useState } from 'react';
 import { findLeftovers } from './leftovers.js';
@@ -28,19 +26,20 @@ import { Icon } from '../ui/Icon.jsx';
 import { HINT } from '../ui/Legend.jsx';
 import { SideSheet } from '../ui/SideSheet.jsx';
 import { colors, radius } from '../ui/colors.js';
+import { GLASS, GREEN, HAIRLINE, REGULAR, SEMIBOLD, line } from '../ui/joui.jsx';
 import { DeviceInfo, FileSystem, Text, View } from '@ps5-react/core';
 
   var WIDTH = 900;
   var INNER = WIDTH - 2 * 36 - 2 * 9;
   var BAR = INNER - 36;
-  var GREEN = "#4ade80", RED = "#f87171";
+  var RED = "#ff6b72";
   var GB = 1e9;
   var GOALS = [50, 100, 150, 200, 300, 500].map((gb) => gb * GB);
   var HINTS = [{ button: "cross", label: "hints.tick" }, { button: "triangle", label: "hints.makeRoom" }, HINT.close];
   var DONE_HINTS = [HINT.select, HINT.close];
-  var LABEL = { fontFamily: "Exo2", fontSize: 23, fontWeight: 600, lineHeight: 32, color: colors.fg };
-  var DETAIL = { fontFamily: "Exo2", fontSize: 20, lineHeight: 28, color: colors.muted };
-  var SIZE = { fontFamily: "JetBrainsMono-Regular", fontSize: 19, lineHeight: 28, color: colors.muted };
+  var LABEL = line(SEMIBOLD, 24, colors.fg);
+  var DETAIL = { fontFamily: REGULAR, fontSize: 21, lineHeight: 30, color: colors.muted };
+  var SIZE = line(SEMIBOLD, 20, colors.muted);
   var offset = () => {
     try {
       return DeviceInfo.utcOffset(Date.now());
@@ -68,18 +67,18 @@ import { DeviceInfo, FileSystem, Text, View } from '@ps5-react/core';
     const segments = [
       { width: share(used), color: colors.subtle },
       { width: share(Math.abs(change)), color: change > 0 ? GREEN : colors.accent },
-      { width: share(Math.min(usage.free, after ?? usage.free)), color: colors.surface }
+      { width: share(Math.min(usage.free, after ?? usage.free)), color: "#00000000" }
     ];
     return /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 10 }, children: [
       /* @__PURE__ */ (0, jsxs)(View, { style: { width: BAR, flexDirection: "row", justifyContent: "space-between" }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: [LABEL, { fontSize: 21, color: root === target ? colors.fg : colors.muted }], children: driveName(root) }),
+        /* @__PURE__ */ (0, jsx)(Text, { style: [LABEL, { color: root === target ? colors.fg : colors.muted }], children: driveName(root) }),
         /* @__PURE__ */ (0, jsx)(Text, { style: SIZE, children: change ? t2("room.freeArrow", { before: formatBytes(usage.free), after: formatBytes(after) }) : t2("download.free", { size: formatBytes(usage.free) }) })
       ] }),
-      /* @__PURE__ */ (0, jsx)(View, { style: { width: BAR, height: 14, flexDirection: "row", overflow: "hidden", borderRadius: radius.pill, backgroundColor: colors.surface }, children: segments.filter((segment) => segment.width > 0).map((segment, index) => /* @__PURE__ */ (0, jsx)(View, { style: { width: segment.width, height: 14, backgroundColor: segment.color } }, index)) })
+      /* @__PURE__ */ (0, jsx)(View, { style: { width: BAR, height: 14, flexDirection: "row", overflow: "hidden", borderRadius: 7, backgroundColor: HAIRLINE }, children: segments.filter((segment) => segment.width > 0).map((segment, index) => /* @__PURE__ */ (0, jsx)(View, { style: { width: segment.width, height: 14, backgroundColor: segment.color } }, index)) })
     ] });
   }
   function Block({ children, autoFocus, onPress }) {
-    return /* @__PURE__ */ (0, jsxs)(View, { focusable: true, autoFocus, onPress, style: (_state) => [{ position: "relative", gap: 18, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 16 }, _state.focused ? { backgroundColor: colors.surface2 } : null], children: [
+    return /* @__PURE__ */ (0, jsxs)(View, { focusable: true, autoFocus, onPress, style: (_state) => [{ position: "relative", gap: 18, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 16 }, _state.focused ? { backgroundColor: GLASS } : null], children: [
       /* @__PURE__ */ (0, jsx)(FocusRing, {}),
       children
     ] });
@@ -92,7 +91,7 @@ import { DeviceInfo, FileSystem, Text, View } from '@ps5-react/core';
     const t2 = useT();
     const status = progress ? progress.state === "running" ? formatPercent2(Math.round((progress.fraction ?? 0) * 100)) : t2(`room.state.${progress.state}`) : null;
     const tone = progress?.state === "failed" ? RED : progress?.state === "done" ? GREEN : colors.muted;
-    return /* @__PURE__ */ (0, jsxs)(View, { autoFocus, onPress, focusable: true, style: (_state) => [{ position: "relative", flexDirection: "row", alignItems: "center", gap: 18, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 14 }, _state.focused ? { backgroundColor: colors.surface2 } : null], children: [
+    return /* @__PURE__ */ (0, jsxs)(View, { autoFocus, onPress, focusable: true, style: (_state) => [{ position: "relative", flexDirection: "row", alignItems: "center", gap: 18, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 14 }, _state.focused ? { backgroundColor: GLASS } : null], children: [
       /* @__PURE__ */ (0, jsx)(FocusRing, {}),
       progress ? /* @__PURE__ */ (0, jsx)(Icon, { name: progress.state === "done" ? "circleCheck" : progress.state === "failed" ? "alert" : progress.state === "running" ? "download" : "list", size: 22, color: tone }) : /* @__PURE__ */ (0, jsx)(Check, { on: ticked }),
       /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, gap: 2 }, children: [
@@ -109,7 +108,7 @@ import { DeviceInfo, FileSystem, Text, View } from '@ps5-react/core';
     const t2 = useT();
     return /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 6 }, children: [
       /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 2, paddingHorizontal: 18, paddingTop: 12 }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: [LABEL, { fontSize: 25, color: colors.fg }], children: t2(`room.tier.${tier}`) }),
+        /* @__PURE__ */ (0, jsx)(Text, { style: [LABEL, { color: colors.accentHi }], children: t2(`room.tier.${tier}`) }),
         /* @__PURE__ */ (0, jsx)(Text, { style: [DETAIL, { width: INNER - 36, numberOfLines: 2, ellipsizeMode: "tail", color: colors.subtle }], children: t2(`room.tierDetail.${tier}`) })
       ] }),
       children

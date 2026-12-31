@@ -2,8 +2,25 @@
 
 ## Unreleased — the keyboard, live updates, symbols, right to left, Linux and keeping state
 
-Native ABI v24.
+Native ABI v25.
 
+- **Scenes** (`Scene`, `SceneBackdrop`; docs/SCENES.md): one GPU scene drawn with the app's own GLSL, under the
+  interface or around it. HDR with a soft bloom, as many samples as the GPU has time for, clocks the app cues. A scene
+  that cannot be built says so and the interface is presented as before.
+
+- **A package refused for want of room is tried once more by address** (`pkg-installer.elf`): a refusal with
+  0x80B21104 (PlayGo's no free space) or 0x80A30002 (the app installer's) hands the console the same package again
+  from a read-only web server of the payload's own on 127.0.0.1 (ranges and HEAD, one unguessable path), as the
+  jailbreak's web file manager does, and serves it until the console has every byte. "ready" is said again before
+  that try; `p 0 0 http` and `p 0 0 http-<code>` name it in the log. Any other refusal is reported as before.
+  `tools/test_pkg_installer.py` reads the served package back. Not yet hardware-tested.
+- **A wash of an image's colours** (`<Image wash layer>`), and **`onMove`** on a focusable element, which lets a
+  carousel move its own selection with the D-pad while focus stays on it. Not yet hardware-tested.
+- **Clocks that move within a frame**: `performance.now()` and `Date.now()` read the system's clocks. They read the
+  engine clock, which advances once a frame and by at most 50 ms, so work paced by them ("run for 6 ms, then give
+  the screen a frame") never paused and ran whole in one frame, image delivery's 4 ms budget never applied, and
+  every long frame left `Date.now()` behind. Timers and animations stay on the engine clock. The desktop self-test
+  checks it. Not yet hardware-tested.
 - **The PS5's own keyboard** (`Keyboard`): `Keyboard.open({title, text, placeholder, maxLength, type, enter,
   multiline, password})` shows the system keyboard (libSceImeDialog) over the app, in the player's languages and
   input methods, and resolves with what was typed and how it closed. The host keeps the controller from the app

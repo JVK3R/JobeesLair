@@ -39,18 +39,5 @@
       };
     };
   }
-  function createThroughput() {
-    let last = null;
-    return (job2, now) => {
-      if (last && now - last.at < 1e3) return null;
-      const received = job2.received ?? job2.written ?? 0, written = job2.written || 0;
-      const baseline = !last || !last.received || received < last.received || written < last.written;
-      const previous = last;
-      last = { at: now, received, written };
-      if (baseline) return null;
-      const elapsed = now - previous.at;
-      return { network: (received - previous.received) * 1e3 / elapsed, disk: (written - previous.written) * 1e3 / elapsed };
-    };
-  }
 
-export { createActivity, createThroughput };
+export { createActivity };

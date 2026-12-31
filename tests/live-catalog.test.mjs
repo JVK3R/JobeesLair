@@ -133,7 +133,9 @@ test('Rootz: its page is resolved to the CDN file without the browser; a missing
   const out = await createSourceResolver({ http }).resolve(release, {});
   assert.equal(out.url, 'https://cdn-files.alcyone.so/users/u/1-PPSA21564.rar?filename=PPSA21564.rar');
   assert.equal(out.expectedBytes, 39992984669);
-  assert.deepEqual(asked[0], ['GET', 'https://www.rootz.so/api/files/proxy-download/1UOSVE', false]);
+  // 1.0.2: its API is asked first (download-by-short); without an answer there, the redirect as before.
+  assert.deepEqual(asked[0].slice(0, 2), ['GET', 'https://www.rootz.so/api/files/download-by-short/1UOSVE']);
+  assert.deepEqual(asked[1], ['GET', 'https://www.rootz.so/api/files/proxy-download/1UOSVE', false]);
   await assert.rejects(createSourceResolver({ http }).resolve({ url: 'https://rootz.so/d/GONE00', requiresBrowser: true }, {}), /Source unavailable: HTTP 404/);
   assert.equal(hostStanding(release), 'works', 'no capture history counts against a host that needs none');
 });

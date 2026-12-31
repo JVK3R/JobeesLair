@@ -23,9 +23,9 @@ import { FocusScope, Text, View, motion, useIsFocused } from '@ps5-react/core';
   var sans = (size, color, extra) => ({ fontFamily: "Exo2", fontSize: size, lineHeight: Math.round(size * 1.4), color, ...extra });
   function KeyFace({ value, label }) {
     const focused = useIsFocused();
-    const color = focused ? colors.accentFg : colors.fg;
+    const color = colors.fg;
     return /* @__PURE__ */ (0, jsxs)(View, { style: { alignItems: "center", justifyContent: "center" }, children: [
-      value.length === 1 ? /* @__PURE__ */ (0, jsx)(Text, { style: mono(36, color), children: value }) : /* @__PURE__ */ (0, jsx)(Text, { style: sans(22, focused ? colors.accentFg : colors.muted, { fontWeight: 600 }), children: label })
+      value.length === 1 ? /* @__PURE__ */ (0, jsx)(Text, { style: mono(36, color), children: value }) : /* @__PURE__ */ (0, jsx)(Text, { style: sans(22, focused ? colors.fg : colors.muted, { fontWeight: 600 }), children: label })
     ] });
   }
   function Key({ value, label, onKey, autoFocus }) {
@@ -36,7 +36,7 @@ import { FocusScope, Text, View, motion, useIsFocused } from '@ps5-react/core';
       initial: false,
       whilePress: { scale: 0.95 },
       transition: { type: "tween", duration: 0.1, ease: "easeOut" },
-      style: (_state) => [{ width: 150, height: 80, alignItems: "center", justifyContent: "center", borderRadius: radius.md }, _state.focused ? { backgroundColor: colors.accent } : { backgroundColor: colors.surface3 }],
+      style: (_state) => [{ width: 150, height: 80, alignItems: "center", justifyContent: "center", borderRadius: radius.md }, _state.focused ? { backgroundColor: "#ffffff34" } : { backgroundColor: colors.surface3 }],
       children: [/* @__PURE__ */ (0, jsx)(FocusRing, { round: "md" }, "ring"), /* @__PURE__ */ (0, jsx)(KeyFace, { value, label }, "face")]
     });
   }

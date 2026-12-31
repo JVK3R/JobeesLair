@@ -1,83 +1,69 @@
 // ../pub-game-store/native/ui/useSections.js
 // reconstructed from the esbuild bundle in eboot.bin
-// MODIFIED (0.5.0 Pre Release 3): Settings is a section, the last one (after Files), not a screen over the page.
-// MODIFIED (0.5.2): Browse is a section L1 and R1 step to (ui/sections.js, where the order and the rules are).
-// MODIFIED (0.5.3): Search from the Homebrew section opens on its Homebrew side.
+// MODIFIED (1.0.2): the PS4 app's tabs (sections.js). What were sections of the catalog open their shelf of Browse.
 
 import { useRef, useState } from 'react';
 import { NO_FILTERS } from '../state/catalog.js';
 import { useNavActions, useNavState } from '../state/nav.jsx';
-import { useQueryActive, useStoreActions, useStoreState } from '../state/store.jsx';
-import { BROWSE_SORT, sectionOf, stepFrom } from './sections.js';
+import { useStoreActions } from '../state/store.jsx';
+import { openShelf } from '../browse/shelf-state.js';
+import { stepFrom, tabOf } from './sections.js';
 
-  var KEYS2 = {
-    search: "nav:search",
-    discover: "nav:discover",
-    catalog: "nav:browse",
-    top: "nav:top",
-    new: "nav:new",
-    homebrew: "nav:homebrew",
-    favorites: "nav:favorites",
-    downloads: "nav:downloads",
-    files: "nav:files",
-    settings: "nav:settings"
-  };
+  var SHELF = "shelf:row";
+  // Browse, on every game that passes `filters` in the order of `sort` (the search page, the phone).
   function useShowLibrary() {
     const store = useStoreActions();
     const nav = useNavActions();
-    const [show] = (0, useState)(() => (filters, sort, target = "catalog:sort") => {
+    const [show] = useState(() => (filters, sort) => {
       store.setFilters(filters);
       store.setQuery("");
       store.setSort(sort);
-      nav.home(target);
+      openShelf("all", 0);
+      nav.home(SHELF);
     });
     return show;
   }
   function useSections() {
-    const store = { ...useStoreState(), ...useStoreActions() };
-    const queryActive = useQueryActive();
     const nav = useNavActions();
+    const store = useStoreActions();
     const { top } = useNavState();
     const show = useShowLibrary();
-    // "storage" (Manage files) is part of the Files section, under its library.
-    const underneath = top.name === "downloads" || top.name === "files" || top.name === "homebrew" || top.name === "settings" ? top.name : top.name === "storage" ? "files" : top.name === "homebrew-app" ? "homebrew" : sectionOf(store, queryActive);
-    const section = top.name === "search" ? "search" : top.name === "game" ? null : underneath;
-    const topName = (0, useRef)(top.name);
+    const topName = useRef(top.name);
     topName.current = top.name;
-    const [on] = (0, useState)(() => ({
-      show,
-      // 0.5.3: from the Homebrew section (or one of its apps), on its Homebrew side; the Games tab is beside it.
-      search: () => topName.current !== "search" && nav.push(topName.current === "homebrew" || topName.current === "homebrew-app" ? { name: "search", side: "homebrew" } : { name: "search" }, "nav:search"),
-      discover: () => show(NO_FILTERS, "relevance", "spotlight:cta"),
-      // 0.5.2: Browse, the whole catalog A to Z (its menu's "All games", and L1/R1).
-      catalog: () => show(NO_FILTERS, BROWSE_SORT),
-      top: () => show(NO_FILTERS, "rating"),
-      new: () => show(NO_FILTERS, "newest"),
-      favorites: () => show({ ...NO_FILTERS, wishlist: true }, "relevance"),
-      downloads: () => topName.current !== "downloads" && nav.push({ name: "downloads" }, "nav:downloads"),
-      // The Homebrew section, apart from the store: from one of its app pages it goes back to the section.
-      homebrew: () => topName.current === "homebrew-app" ? nav.pop() : topName.current !== "homebrew" && nav.push({ name: "homebrew" }, "nav:homebrew"),
-      files: () => topName.current === "storage" ? nav.pop() : topName.current !== "files" && nav.push({ name: "files" }, "nav:files"),
-      settings: () => topName.current !== "settings" && nav.push({ name: "settings" }, "nav:settings")
-    }));
+    const [on] = useState(() => {
+      const shelf = (id) => () => {
+        openShelf(id, 0);
+        nav.home(SHELF);
+      };
+      const page = (name) => () => topName.current !== name && nav.push({ name }, `nav:${name}`);
+      return {
+        show,
+        browse: () => nav.home(SHELF),
+        search: () => topName.current !== "search" && nav.push(tabOf(topName.current) === "homebrew" ? { name: "search", side: "homebrew" } : { name: "search" }, "nav:search"),
+        discover: shelf("featured"),
+        catalog: () => show(NO_FILTERS, "title"),
+        top: shelf("top"),
+        new: shelf("newest"),
+        favorites: shelf("favorites"),
+        downloads: page("downloads"),
+        storage: page("storage"),
+        files: page("files"),
+        homebrew: () => topName.current === "homebrew-app" ? nav.pop() : topName.current !== "homebrew" && nav.push({ name: "homebrew" }, "nav:homebrew"),
+        settings: page("settings")
+      };
+    });
+    const tab = tabOf(top.name);
+    const open = (name) => {
+      if (topName.current === name) return;
+      store.setQuery("");
+      if (name !== "browse" && name !== "search") nav.home();
+      on[name]();
+    };
     const step = (forward) => {
-      const next = stepFrom(top.name === "search" ? "search" : underneath, forward);
-      if (!next) return;
-      if (next === "downloads" || next === "files" || next === "homebrew" || next === "settings") {
-        store.setQuery("");
-        nav.home();
-      }
-      on[next]();
+      const next = stepFrom(tab, forward);
+      if (next) open(next);
     };
-    return {
-      section,
-      filters: store.filters,
-      on,
-      step,
-      // The page's top elements go up to `nav:current`, the current section's item, like a PS5 tab
-      // row; the scope's own memory would be stale after L1/R1 or a closed menu.
-      keyOf: (name) => name === section ? "nav:current" : KEYS2[name]
-    };
+    return { tab, on, open, step, keyOf: (name) => name === tab ? "nav:current" : `nav:${name}` };
   }
 
 export { useSections, useShowLibrary };

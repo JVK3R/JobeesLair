@@ -20,6 +20,8 @@ std::uint32_t install(std::string, std::string, std::string&) {
   pending.push_back(snapshot);
   return snapshot.id;
 }
+std::uint32_t install_stream(Stream, std::string name, std::string& error) { return install(std::string(), std::move(name), error); }
+bool relink(std::uint32_t, const std::string&) { return false; }
 void cancel(std::uint32_t) {}
 std::vector<Snapshot> poll() {
   std::lock_guard lock(guard);

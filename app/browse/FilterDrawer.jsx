@@ -7,6 +7,7 @@ import { memo, useRef, useState } from 'react';
 import { formatNumber2 } from '../i18n/core.js';
 import { useT } from '../i18n/index.js';
 import { FACETS, activeCount, facetCounts, facetTitle, filterGames, oneEach, optionLabel } from '../state/catalog.js';
+import { SortSelect } from './SortSelect.jsx';
 import { useNavActions } from '../state/nav.jsx';
 import { useStore } from '../state/store.jsx';
 import { Button2 } from '../ui/Button.jsx';
@@ -81,7 +82,7 @@ import { colors, radius } from '../ui/colors.js';
     const shown = folded ? facet.options.filter((option, index) => index < PILL_LIMIT || picked.includes(option.value)) : facet.options;
     return /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 18, borderBottomWidth: 1, borderColor: colors.line, paddingVertical: 30 }, children: [
       /* @__PURE__ */ (0, jsxs)(View, { style: { height: 36, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 20, fontWeight: 600, color: colors.muted, letterSpacing: 1.6 }, children: facetTitle(facet.key).toUpperCase() }),
+        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2-SemiBold", fontSize: 24, lineHeight: 31, color: colors.accentHi }, children: facetTitle(facet.key) }),
         picked.length > 0 && /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 18 }, children: [
           /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 21, color: colors.fg, lineHeight: 30 }, children: t2("filters.selected", { count: picked.length }) }),
           /* @__PURE__ */ (0, jsx)(ClearFacet, { onPress: () => {
@@ -117,26 +118,28 @@ import { colors, radius } from '../ui/colors.js';
     useHints(HINTS3);
     const t2 = useT();
     const store = useStore();
-    const { filters, clearFilters } = store;
+    const { filters, sort, clearFilters } = store;
     const { focusLater } = useNavActions();
     const count = activeCount(filters);
     const total = (filters.platform?.length || store.query?.trim() ? filterGames(store) : oneEach(filterGames(store))).length;
-    const opened = (0, useRef)(JSON.stringify(filters));
+    const opened = (0, useRef)(JSON.stringify([filters, sort]));
     const close = () => {
-      if (JSON.stringify(filters) !== opened.current) focusLater("catalog:filters");
-      onClose();
+      // Whoever opened it puts focus back; told whether anything was changed.
+      onClose(JSON.stringify([filters, sort]) !== opened.current);
       return true;
     };
     return (
       // A modal: the shoulder buttons would switch the header's section under it, so every action stops here.
       /* @__PURE__ */ (0, jsxs)(FocusScope, { trap: true, onBack: close, onAction: (action) => action !== "triangle" && action !== "options" || close(), children: [
         /* @__PURE__ */ (0, jsxs)(View, { style: { height: 96, flexDirection: "row", alignItems: "center", gap: 18, borderBottomWidth: 1, borderColor: colors.line }, children: [
-          /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 30, fontWeight: 600, color: colors.fg, lineHeight: 42, letterSpacing: 0.4 }, children: t2("filters.title") }),
+          /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2-SemiBold", fontSize: 30, color: colors.fg, lineHeight: 42 }, children: t2("filters.title") }),
           count > 0 && /* @__PURE__ */ (0, jsx)(View, { style: { height: 36, minWidth: 36, alignItems: "center", justifyContent: "center", borderRadius: radius.xs, backgroundColor: colors.accent, paddingHorizontal: 12 }, children: /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 20, fontWeight: 600, color: "#ffffff" }, children: String(count) }) }),
           /* @__PURE__ */ (0, jsx)(View, { style: { flex: 1 } }),
           /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 21, color: colors.muted, lineHeight: 30 }, children: t2("catalog.gameCount", { count: total }) })
         ] }),
         /* @__PURE__ */ (0, jsxs)(ScrollView, { style: { marginHorizontal: -24, flex: 1, paddingHorizontal: 24 }, children: [
+          // 1.0.2: the order of the games, which stood beside the grid.
+          /* @__PURE__ */ (0, jsx)(View, { style: { paddingTop: 30, zIndex: 10, alignItems: "flex-start" }, children: /* @__PURE__ */ (0, jsx)(SortSelect, {}) }),
           FACETS.map((facet, index) => /* @__PURE__ */ (0, jsx)(Facet, { facet, store, autoFocus: index === 0 }, facet.key)),
           /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 18, paddingBottom: 36, paddingTop: 30 }, children: [
             count > 0 && /* @__PURE__ */ (0, jsx)(Button2, { variant: "secondary", size: "lg", label: t2("filters.clearAll"), onPress: () => {

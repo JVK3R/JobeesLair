@@ -1,77 +1,119 @@
-// ../pub-game-store/native/browse/BrowsePage.jsx
-// reconstructed from the esbuild bundle in eboot.bin
-// MODIFIED: no folder-install migration notice; this build has no updates to migrate for.
-// MODIFIED: Jobee'sLair's library: a full-width hero, then swimlanes (Featured and Homebrew as wide
-// banner cards), then the whole library; the ranked chart lists are gone.
+// Browse, 1.0.2: the PS4 app's page. The game in focus large over one shelf of covers; L2 and R2 (or Up and Down) turn
+// to the shelf before or after, each kept where the player left it. Until 1.0.2 this was Discover's lanes over the
+// catalog's grid, ten sections of one long page.
 
-import '../assets/Exo2.ttf';
-import '../assets/JetBrainsMono-Regular.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
-import { memo, useState } from 'react';
-import { Catalog } from './Catalog.jsx';
-import { CdnRail } from './CdnRail.jsx';
-import { ContinueRow } from './ContinueRow.jsx';
+import { memo, useEffect, useMemo, useState } from 'react';
+import { FocusScope, Text, View } from '@ps5-react/core';
 import { FilterDrawer } from './FilterDrawer.jsx';
-import { GenreRail } from './GenreRail.jsx';
-import { PageHints } from './PageHints.jsx';
-import { PopularRail } from './PopularRail.jsx';
-import { RecentRow } from './RecentRow.jsx';
-import { Spotlight } from './Spotlight.jsx';
-import { NewLane, FeaturedLane, HomebrewLane, DirectLane, RecentLane, TopLane } from './Lanes.jsx';
-import { useT } from '../i18n/index.js';
-import { StoreFreeze } from '../state/store.jsx';
-import { useFavoriteAction } from '../ui/GameCard.jsx';
-import { Later } from '../ui/later.js';
-import { Logo } from '../ui/Logo.jsx';
+import { Hero } from './Hero.jsx';
+import { Shelf } from './Shelf.jsx';
+import { ShelfLine } from './ShelfLine.jsx';
+import { moveOnShelf, onShelf, openShelf, placeOn, shelfState } from './shelf-state.js';
+import { shelvesFor } from './shelves.js';
+import { formatNumber2 } from '../i18n/core.js';
+import { useLocale, useT } from '../i18n/index.js';
+import { activeCount, genreLabel, sortLabel } from '../state/catalog.js';
+import { useNavActions, useNavState } from '../state/nav.jsx';
+import { useRecent } from '../state/recent.js';
+import { useStore } from '../state/store.jsx';
+import { openPreview } from '../ui/QuickPreview.jsx';
 import { colors } from '../ui/colors.js';
-import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
+import { EDGE, HEAVY, SEMIBOLD, line } from '../ui/joui.jsx';
+import { lightGame, unlight } from '../ui/lightBar.js';
+import { lightRoom } from '../ui/room.js';
 
-  function Footer() {
-    const t2 = useT();
-    return /* @__PURE__ */ (0, jsxs)(View, { style: { marginHorizontal: -48, marginTop: 120, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: 2, borderColor: colors.line, paddingHorizontal: 48, paddingVertical: 48 }, children: [
-      /* @__PURE__ */ (0, jsx)(Logo, { color: colors.muted }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 21, color: colors.subtle, lineHeight: 30 }, children: t2("browse.footer") })
-    ] });
-  }
-  var Sections = (0, memo)(function Sections2({ onOpenFilters }) {
-    const onAction = useFavoriteAction();
-    return /* @__PURE__ */ (0, jsx)(FocusScope, { trap: true, onAction, children: /* @__PURE__ */ (0, jsxs)(ScrollView, { style: { flex: 1, gap: 60, paddingHorizontal: 48 }, children: [
-      /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: { gap: 24, paddingTop: 24 }, children: [
-        /* @__PURE__ */ (0, jsx)(Spotlight, {})
-      ] }),
-      /* @__PURE__ */ (0, jsx)(FeaturedLane, {}),
-      // 0.5.3: the rest is under the first screenful and comes after it (ui/later.js), the catalog first: L1/R1
-      // and the menus go to it.
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 1, children: jsx(TopLane, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 2, children: jsx(NewLane, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 3, children: jsx(DirectLane, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 4, children: jsx(ContinueRow, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 5, children: jsx(PopularRail, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 6, children: jsx(RecentLane, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 7, children: jsx(HomebrewLane, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 8, children: jsx(RecentRow, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 9, children: jsx(CdnRail, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 10, children: jsx(GenreRail, {}) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 0, children: jsx(Catalog, { onOpenFilters }) }),
-      /* @__PURE__ */ (0, jsx)(Later, { turn: 11, children: jsx(Footer, {}) })
-    ] }) });
-  });
-  var BrowsePage = (0, memo)(function BrowsePage2() {
-    const [open, setOpen] = (0, useState)(false);
-    const [frozen, setFrozen] = (0, useState)(false);
-    const [drawer] = (0, useState)(() => ({
-      open: () => {
-        setOpen(true);
-        setFrozen(true);
-      },
-      close: () => setOpen(false),
-      closed: () => setFrozen(false)
-    }));
-    return /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
-      /* @__PURE__ */ (0, jsx)(StoreFreeze, { frozen, children: /* @__PURE__ */ (0, jsx)(Sections, { onOpenFilters: drawer.open }) }),
-      /* @__PURE__ */ (0, jsx)(FilterDrawer, { open, onClose: drawer.close, onClosed: drawer.closed }),
-      /* @__PURE__ */ (0, jsx)(PageHints, {})
-    ] });
-  });
+var LINE_Y = 740, TILES_Y = 806;
+var ROW = "shelf:row";
+var nameOf = (shelf, t2) => shelf.name ? shelf.name() : t2(shelf.title);
+function Empty({ onClear }) {
+  const t2 = useT();
+  return jsxs(View, { style: { position: "absolute", left: EDGE, top: 260, width: 1100, gap: 24 }, children: [
+    jsx(Text, { style: line(HEAVY, 62, colors.fg), children: t2("catalog.empty.filtersTitle") }),
+    jsx(View, { focusKey: ROW, autoFocus: true, onPress: onClear, style: ({ focused }) => ({ alignSelf: "flex-start", height: 66, justifyContent: "center", borderRadius: 10, borderWidth: 4, borderColor: focused ? colors.accentHi : "#00000000", backgroundColor: colors.fg, paddingHorizontal: 40 }), children: jsx(Text, { style: line(SEMIBOLD, 26, colors.canvas), children: t2("catalog.empty.browseAll") }) })
+  ] });
+}
+
+// Browse stays mounted under the other pages: back on it, the room is its own game's again, not the last page's.
+function Relight({ game }) {
+  const shown = useNavState().top.name === "browse";
+  useEffect(() => {
+    if (shown) lightRoom(game.art.cover);
+  }, [shown, game.id]);
+  return null;
+}
+function Shelves({ onFilters }) {
+  const t2 = useT();
+  const { locale } = useLocale();
+  const { openGame } = useNavActions();
+  const store = useStore();
+  const recent = useRecent();
+  const [state, setState] = useState(shelfState);
+  useEffect(() => onShelf(setState), []);
+  const { wishlist, filters, sort, query } = store;
+  const shelves = useMemo(() => shelvesFor({ wishlist, recent, store: { wishlist, filters, sort, query } }), [wishlist, recent, filters, sort, query]);
+  const names = useMemo(() => shelves.map((shelf) => nameOf(shelf, t2)), [shelves, locale]);
+  const on = Math.max(0, shelves.findIndex((shelf) => shelf.id === state.shelf));
+  const shelf = shelves[on];
+  const list = shelf.list();
+  const at = placeOn(shelf.id, list);
+  // Every game: how it is sorted, and by how many filters it is cut down, said beside the place.
+  const filtered = activeCount(filters);
+  const note = shelf.id === "all" ? [sortLabel(sort), filtered ? `${t2("filters.title")} ${formatNumber2(filtered)}` : null].filter(Boolean).join("  \u00b7  ") : void 0;
+  const game = list[at];
+  useEffect(() => {
+    if (game) lightGame("shelf", game);
+    return () => unlight("shelf");
+  }, [game?.id]);
+  const turn = (forward) => {
+    const next = shelves[on + (forward ? 1 : -1)];
+    if (!next) return false;
+    openShelf(next.id);
+    return true;
+  };
+  const onAction = (action) => {
+    if (action === "l2" || action === "r2") {
+      turn(action === "r2");
+      return true;
+    }
+    if (action === "triangle") {
+      onFilters();
+      return true;
+    }
+    if (!game) return false;
+    if (action === "square") store.toggleWish(game.id);
+    else if (action === "options") openPreview(game, ROW);
+    else return false;
+    return true;
+  };
+  const label = shelf.ranked ? t2("browse.rank", { at: formatNumber2(at + 1), shelf: nameOf(shelf, t2) }) : game?.genres[0] ? genreLabel(game.genres[0]) : game?.platform.toUpperCase();
+  return jsxs(FocusScope, { onAction, children: [
+    game ? jsx(Relight, { game }) : null,
+    game ? jsx(Hero, { game, label, near: [list[at + 1], list[at - 1]] }) : jsx(Empty, { onClear: store.clearFilters }),
+    jsx(ShelfLine, { names, on, at, count: list.length, top: LINE_Y - 4, note }),
+    game ? jsx(Shelf, { list, at, top: TILES_Y, focusKey: ROW, onMove: (next) => moveOnShelf(shelf.id, next, list[next].id), onTurn: turn, onPress: () => {
+      moveOnShelf(shelf.id, at, game.id);
+      openGame(game.id, ROW);
+    } }, shelf.id) : null
+  ] });
+}
+var ShelvesShown = memo(Shelves);
+var BrowsePage = memo(function BrowsePage2() {
+  const [open, setOpen] = useState(false);
+  const { focusLater } = useNavActions();
+  const [drawer] = useState(() => ({
+    open: () => setOpen(true),
+    close: (changed) => {
+      setOpen(false);
+      if (changed) openShelf("all", 0);
+      focusLater(ROW);
+    }
+  }));
+  return jsxs(Fragment, { children: [
+    jsx(ShelvesShown, { onFilters: drawer.open }),
+    // Between the bar and the hints, which stay in view over it.
+    jsx(View, { pointerEvents: "box-none", style: { position: "absolute", left: 0, right: 0, top: 116, bottom: 84, zIndex: open ? 30 : 0 }, children: jsx(FilterDrawer, { open, onClose: drawer.close }) })
+  ] });
+});
 
 export { BrowsePage };

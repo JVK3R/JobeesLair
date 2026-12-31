@@ -11,7 +11,10 @@
 
 namespace images {
 // How a decoded image is fitted to the requested box, as the engine's resizeMode draws it.
-enum class Fit : std::uint8_t { cover, contain, stretch, none };
+// `wash`: the whole image as a kWashSide-square field of its own colours, blurred, deepened and darkened, for a
+// full-screen background behind type (`<Image wash layer>` stretches it: the texture filter smooths it).
+enum class Fit : std::uint8_t { cover, contain, stretch, none, wash };
+constexpr int kWashSide = 32;
 
 // Decoded pixels that stay cached while unused, least recently used evicted first, by default. Images
 // in use are never evicted, so a screen that shows more than this exceeds it. set_cache_bytes() sizes

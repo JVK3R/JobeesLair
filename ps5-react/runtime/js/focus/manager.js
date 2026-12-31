@@ -16,7 +16,7 @@ import {findClosest, findNearest, findWrap} from './geometry.js';
  *   An element with `scrollAnchor`, whose start its ScrollView aligns when revealing a descendant.
  * @typedef {{focusKey?: string, onPress?: () => void, onFocus?: () => void, onBlur?: () => void,
  *   autoFocus?: boolean, disabled?: boolean, nextFocusUp?: string, nextFocusDown?: string,
- *   nextFocusLeft?: string, nextFocusRight?: string}} NodeProps
+ *   nextFocusLeft?: string, nextFocusRight?: string, onMove?: (direction: Direction) => boolean | void}} NodeProps
  * @typedef {{focusKey?: string, autoFocus?: boolean, trap?: boolean, wrap?: boolean, row?: boolean,
  *   restoreFocus?: boolean, inert?: boolean, onBack?: () => boolean | void,
  *   onAction?: (action: Action) => boolean | void}} ScopeProps
@@ -192,6 +192,8 @@ export class FocusManager {
   move(direction) {
     const current = this.focused;
     if (!current) return this.claims.size ? false : this.focus(this.root);
+    // An element that moves something of its own (a carousel's selection) takes the direction by returning true.
+    if (current.props.onMove?.(direction) === true) return true;
     const override = current.props[NEXT[direction]];
     if (override != null) return this.focus(override);
     const from = screenRect(current);

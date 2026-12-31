@@ -23,6 +23,10 @@ import { ratings as bundledRatings } from '../data/ratings.js';
 import { createReleaseCache } from './release-cache.js';
 import { readJlx } from './jlx.js';
 import { KINDS, gameFormats } from './formats.js';
+import { catalogIndex, idMatch, idQuery, sortByIndex } from './catalog-index.js';
+import { firmware as bundledFirmware } from '../data/firmware.js';
+import { bothFirmware, consoleFirmware, gameFirmware, runsOnFirmware } from './firmware.js';
+import { deviceFacts } from './device.js';
 import { FileSystem, Image } from '@ps5-react/core';
 import { PS4 } from './ps4.js';
 
@@ -150,10 +154,14 @@ import { PS4 } from './ps4.js';
     const fed = feedReleases.get(game.id);
     const fromFeed = fed?.length ? gameFormats(fed, game.platform) : [];
     game.formats = fromFeed.length ? KINDS.filter((kind) => bundled.includes(kind) || fromFeed.includes(kind)) : bundled;
+    // 1.0.2: the lowest firmware its files name (state/firmware.js), for "Runs on my firmware": a bundled game's from
+    // data/firmware.js (one it does not list is not known), a feed's files added; null when not known.
+    game.needsFirmware = bothFirmware(game.feedPage ? void 0 : bundledFirmware[game.id] ?? null, fed?.length ? gameFirmware(fed) : void 0) ?? null;
     // 1.0: a game whose links the edits hide or add to: its kinds, hosts and "direct download" from what it lists now.
     if (edits.touched.has(game.id)) {
       const releases = game.releases;
       game.formats = gameFormats(releases, game.platform);
+      game.needsFirmware = gameFirmware(releases) ?? null;
       const first = (release) => release.parts?.[0]?.sources[0] ?? release;
       game.providers = [...new Set(releases.map((release) => String(first(release).provider || "").toLowerCase().replace(/^www\./, "").replace(/\.[a-z]+$/, "")).filter(Boolean))];
       game.direct = releases.some((release) => {
@@ -181,6 +189,8 @@ import { PS4 } from './ps4.js';
   }
   var listed = new Set(games);
   for (const game of entries) game.platforms = [...new Set(editionsOf(game).map((edition2) => edition2.platform))].sort();
+  // Cycle 2: every title ID a search finds the game by, its editions' too (state/catalog-index.js).
+  for (const game of entries) game.searchIds = [...new Set(editionsOf(game).flatMap((edition2) => [edition2.id, edition2.titleId]).concat(game.id, game.titleId).filter(Boolean))];
   function editionsOf(game) {
     return [...editionsByWork.get(game.work) ?? [game]].sort((a, b) => b.platform.localeCompare(a.platform) || Number(listed.has(b)) - Number(listed.has(a)) || a.titleId.localeCompare(b.titleId));
   }
@@ -195,13 +205,15 @@ import { PS4 } from './ps4.js';
   function warmCovers() {
     Image.warm(sortGames(games, "relevance").filter((game) => game.art.cover).map((game) => game.art.cover));
   }
+  // 1.0.2: `valid(game)`: the game's inputs keep the compare a true order, so the catalog's order under it can be kept
+  // once (state/catalog-index.js) and every list sorted by it.
   var SORTS = [
     // Most popular puts the games Archive.org serves first: the app downloads them fastest.
-    { id: "relevance", compare: (a, b) => fromArchive(b) - fromArchive(a) || b.recommendations - a.recommendations },
-    { id: "newest", compare: (a, b) => b.releaseDate.localeCompare(a.releaseDate) },
-    { id: "rating", compare: (a, b) => ratingScore(b) - ratingScore(a) || (b.metacritic ?? 0) - (a.metacritic ?? 0) },
-    { id: "size", compare: (a, b) => (b.sizeGb ?? 0) - (a.sizeGb ?? 0) },
-    { id: "title", compare: (a, b) => a.title.localeCompare(b.title) }
+    { id: "relevance", compare: (a, b) => fromArchive(b) - fromArchive(a) || b.recommendations - a.recommendations, valid: (game) => Number.isFinite(game.recommendations) },
+    { id: "newest", compare: (a, b) => b.releaseDate.localeCompare(a.releaseDate), valid: (game) => typeof game.releaseDate === "string" },
+    { id: "rating", compare: (a, b) => ratingScore(b) - ratingScore(a) || (b.metacritic ?? 0) - (a.metacritic ?? 0), valid: (game) => Number.isFinite(ratingScore(game)) && Number.isFinite(game.metacritic ?? 0) },
+    { id: "size", compare: (a, b) => (b.sizeGb ?? 0) - (a.sizeGb ?? 0), valid: (game) => Number.isFinite(game.sizeGb ?? 0) },
+    { id: "title", compare: (a, b) => a.title.localeCompare(b.title), valid: (game) => typeof game.title === "string" }
   ];
   // A game's store rating weighed by how many rated it: the average pulled toward RATING_PRIOR stars by
   // RATING_WEIGHT imagined ratings, so 4.9 stars from 40 people ranks under 4.8 from 70 000. 0 when unrated.
@@ -242,7 +254,12 @@ import { PS4 } from './ps4.js';
   }
   var topRated = (list) => oneEach(sortGames(list.filter((game) => game.ratingCount >= TOP_RATED_MIN), "rating"));
   var sortLabel = (id) => t(`sort.${id}`);
-  var sortGames = (list, id) => [...list].sort(SORTS.find((sort) => sort.id === id).compare);
+  // 1.0.2: by the catalog's order under the sort, kept once (state/catalog-index.js), the same list a sort with the compare
+  // gives; with the compare itself when that order is not kept or the list holds a game the catalog does not.
+  function sortGames(list, id) {
+    const sort = SORTS.find((candidate) => candidate.id === id);
+    return sortByIndex(list, sort, catalogIndex(games)) ?? [...list].sort(sort.compare);
+  }
   var fromArchive = (game) => Boolean(game.providers?.includes("archive.org"));
   var HOST_NAMES = {
     "overdrive cdn": "Overdrive CDN",
@@ -293,7 +310,8 @@ import { PS4 } from './ps4.js';
       key: "platform",
       any: true,
       options: [{ value: "ps5", name: "PS5" }, { value: "ps4", name: "PS4" }],
-      has: (game, value) => game.platform === value
+      has: (game, value) => game.platform === value,
+      valuesOf: (game) => [game.platform]
     },
     // What kind of download a game has. Only the kinds at least MIN_KIND_GAMES games have are offered. (1.0: the
     // firmware "ready" choice is gone: every kind runs.)
@@ -301,30 +319,45 @@ import { PS4 } from './ps4.js';
       key: "format",
       any: true,
       options: KINDS.filter((kind) => games.filter((game) => game.formats.includes(kind)).length >= MIN_KIND_GAMES).map((kind) => ({ value: kind, label: `release.type.${kind}`, name: kind })),
-      has: (game, value) => game.formats.includes(value)
+      has: (game, value) => game.formats.includes(value),
+      valuesOf: (game) => game.formats
     },
     // A source the app downloads by itself, with no CAPTCHA page to pass in a browser.
-    { key: "access", options: [{ value: "direct", label: "filters.access.direct" }], has: (game) => Boolean(game.direct) },
+    { key: "access", options: [{ value: "direct", label: "filters.access.direct" }], has: (game) => Boolean(game.direct), valuesOf: (game) => game.direct ? ["direct"] : [] },
+    // 1.0.2: the games whose files need no newer firmware than the console's (runsHere); off until picked.
+    { key: "firmware", options: [{ value: "runs", label: "filters.firmware.runs" }], has: (game) => runsHere(game) },
     {
       key: "genre",
       options: named(byGames(genres, (game, genre) => game.genres.includes(genre)), "genre"),
-      has: (game, value) => game.genres.includes(value)
+      has: (game, value) => game.genres.includes(value),
+      valuesOf: (game) => game.genres
     },
-    { key: "feature", options: named(features, "feature"), has: (game, value) => game.features.includes(value) },
+    { key: "feature", options: named(features, "feature"), has: (game, value) => game.features.includes(value), valuesOf: (game) => game.features },
     {
       key: "release",
       any: true,
       options: RELEASES,
-      has: (game, value) => game.year != null && RELEASES.find((release) => release.value === value).test(game.year)
+      has: (game, value) => game.year != null && RELEASES.find((release) => release.value === value).test(game.year),
+      valuesOf: (game) => game.year != null ? RELEASES.filter((release) => release.test(game.year)).map((release) => release.value) : []
     },
     {
       key: "size",
       any: true,
       options: SIZES,
-      has: (game, value) => game.sizeGb != null && SIZES.find((size) => size.value === value).test(game.sizeGb)
+      has: (game, value) => game.sizeGb != null && SIZES.find((size) => size.value === value).test(game.sizeGb),
+      valuesOf: (game) => game.sizeGb != null ? SIZES.filter((size) => size.test(game.sizeGb)).map((size) => size.value) : []
     },
-    { key: "provider", any: true, options: hosts, has: (game, value) => game.providers?.includes(value) }
+    { key: "provider", any: true, options: hosts, has: (game, value) => game.providers?.includes(value), valuesOf: (game) => game.providers }
   ];
+  // 1.0.2: whether `game` runs on firmware `here` ([major, minor]; the console's by default) by what its files' labels
+  // need, as the game page tells it (state/firmware.js runsOnFirmware). A game whose need is not known runs.
+  var hereText, hereFirmware = null;
+  function firmwareHere() {
+    const text = deviceFacts().firmware;
+    if (text !== hereText) [hereText, hereFirmware] = [text, consoleFirmware(text)];
+    return hereFirmware;
+  }
+  var runsHere = (game, here = firmwareHere()) => runsOnFirmware(game.needsFirmware, here);
   var facetTitle = (key) => t(`filters.facet.${key}`);
   function optionLabel(option) {
     if (!option.label) return option.name;
@@ -341,13 +374,6 @@ import { PS4 } from './ps4.js';
   var activeCount = (filters) => FACETS.reduce((sum, facet) => sum + (filters[facet.key]?.length ?? 0), Number(filters.wishlist));
   var toggleValue = (list, value) => list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
   var passes = (game, facet, picked) => !picked?.length || (facet.any ? picked.some((value) => facet.has(game, value)) : picked.every((value) => facet.has(game, value)));
-  // What a search matches against, lowercased once per game rather than on every keystroke for every game.
-  var searchTexts = /* @__PURE__ */ new WeakMap();
-  function searchText(game) {
-    let text = searchTexts.get(game);
-    if (text === void 0) searchTexts.set(game, text = `${game.title} ${game.developer} ${game.publisher}`.toLowerCase());
-    return text;
-  }
   // The filter sheet asks for every facet's counts on each draw, and the facets that are not "any" share one
   // pool: each pool (and each facet's counts) is kept while the filters, query and wishlist are the same
   // objects the store handed out last time.
@@ -360,16 +386,32 @@ import { PS4 } from './ps4.js';
     if (sameInputs(kept, state)) return kept.result;
     const { filters, query, wishlist } = state;
     const q = query.trim().toLowerCase();
-    const result = games.filter((game) => (!q || searchText(game).includes(q)) && FACETS.every((facet) => facet === skip || passes(game, facet, filters[facet.key])) && (!filters.wishlist || wishlist.includes(game.id)));
+    // What a search matches against, lowercased once per catalog (state/catalog-index.js), not on every keystroke.
+    const texts = q ? catalogIndex(games).text : null;
+    // Cycle 2: an ID query matches the start of the games' title IDs too.
+    const id = idQuery(q), ids = id ? catalogIndex(games).ids : null;
+    const result = games.filter((game, i) => (!q || texts[i].includes(q) || id && idMatch(ids[i], id)) && FACETS.every((facet) => facet === skip || passes(game, facet, filters[facet.key])) && (!filters.wishlist || wishlist.includes(game.id)));
     pools.set(key, { filters, query, wishlist, result });
     return result;
   }
   var filterGames = (state) => matching(state);
+  // 1.0.2: a facet's counts in one pass over the pool, by each game's values kept once per catalog (`valuesOf`, the values
+  // `has` says yes to), not a pass for every option.
+  function countValues(pool, facet) {
+    const index = catalogIndex(games), values = index.values(facet.key, facet.valuesOf);
+    const counts = new Map(facet.options.map(({ value }) => [value, 0]));
+    for (const game of pool) {
+      const at = index.place.get(game);
+      if (at === void 0) return Object.fromEntries(facet.options.map(({ value }) => [value, pool.filter((item) => facet.has(item, value)).length]));
+      for (const value of values[at]) if (counts.has(value)) counts.set(value, counts.get(value) + 1);
+    }
+    return Object.fromEntries(counts);
+  }
   function facetCounts(state, facet) {
     const kept = countsKept.get(facet.key);
     if (sameInputs(kept, state)) return kept.result;
     const pool = matching(state, facet.any ? facet : void 0);
-    const result = Object.fromEntries(facet.options.map(({ value }) => [value, pool.filter((game) => facet.has(game, value)).length]));
+    const result = facet.valuesOf ? countValues(pool, facet) : Object.fromEntries(facet.options.map(({ value }) => [value, pool.filter((game) => facet.has(game, value)).length]));
     countsKept.set(facet.key, { filters: state.filters, query: state.query, wishlist: state.wishlist, result });
     return result;
   }
@@ -405,4 +447,4 @@ import { PS4 } from './ps4.js';
   }
   var formatDate3 = (iso) => iso ? formatDate2(iso) : "\u2014";
 
-export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, bundledIndex, editionsOf, facetCounts, facetLabel, facetTitle, featureLabel, filterGames, formatDate3, fromArchive, genreLabel, genres, getGame, listedId, onCdn, oneEach, optionLabel, otherThan, pins, ratingScore, relatedGames, sortGames, sortLabel, summaryOf, toggleValue, topRated, warmCovers };
+export { CDN_HOST, FACETS, NO_FILTERS, SORTS, activeCount, bundledIndex, editionsOf, facetCounts, facetLabel, facetTitle, featureLabel, filterGames, formatDate3, fromArchive, genreLabel, genres, getGame, listedId, onCdn, oneEach, optionLabel, otherThan, pins, ratingScore, relatedGames, runsHere, sortGames, sortLabel, summaryOf, toggleValue, topRated, warmCovers };

@@ -28,6 +28,7 @@
 import { useEffect, useState } from 'react';
 import { describeSource } from '../game/sources.js';
 import { filterGames, getGame, NO_FILTERS, sortGames } from '../state/catalog.js';
+import { idFirst } from '../state/catalog-index.js';
 import { COMPLETE } from '../state/download-queue.js';
 import { downloadQueue, driveName } from '../state/downloads.js';
 import { driveSnapshot, refreshDrives } from '../state/drives.js';
@@ -63,7 +64,7 @@ import { createLive } from './live.js';
   // What the companion reads and does on the console: api.js answers phones from it and builds the live events.
   var deps = {
     catalog: {
-      search: (query) => sortGames(filterGames({ filters: NO_FILTERS, query, wishlist: [] }), "relevance"),
+      search: (query) => idFirst(sortGames(filterGames({ filters: NO_FILTERS, query, wishlist: [] }), "relevance"), query),
       getGame
     },
     describe: describeSource,

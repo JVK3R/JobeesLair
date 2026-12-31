@@ -1,7 +1,10 @@
 // The system software a game asks for (its sce_sys/param.json requiredSystemSoftwareVersion) against the
 // console's own, for the backport tag in the source picker and the folder checks in the queue.
+// 1.0.2: and what a game's files say they need in their labels ("USA 10.xx Base"), for the catalog's "Runs on my
+// firmware" filter (state/catalog.js, data/firmware.js).
 
 import { t } from '../i18n/core.js';
+import { kindOf } from './release-kind.js';
 
   // "0x1270000000000000" as [12, 70], or null.
   function requiredFirmware(value) {
@@ -45,4 +48,39 @@ import { t } from '../i18n/core.js';
     return { key, ...params, text: t(`sources.backport.${key}`, params) };
   }
 
-export { backportAdvice, consoleFirmware, firmwareText, newerFirmware, requiredFirmware, titleRequirement };
+  /**
+   * The firmware a file's label names, as its major number ("USA 10.xx Base" 10): the highest it names, a backport's
+   * lowest. null when it names none. The game page's rule for its firmware tip (game/sources.js labelFirmware).
+   */
+  function labelFirmware(release) {
+    const named = [...String(release?.label || "").matchAll(/\b(\d{1,2})\.xx\b/gi)].map((match) => Number(match[1]));
+    if (!named.length) return null;
+    return kindOf(release) === "backport" ? Math.min(...named) : Math.max(...named);
+  }
+  /**
+   * The lowest firmware a game's files need, by their labels: over its game files and backports that can still be had
+   * (updates and add-ons run nothing by themselves). null when it is not known (a file names none); undefined when
+   * there is no such file.
+   */
+  function gameFirmware(releases) {
+    let lowest;
+    for (const release of releases ?? []) {
+      if (!release || release.unavailableReason) continue;
+      const kind = kindOf(release);
+      if (kind !== "game" && kind !== "backport") continue;
+      const need = labelFirmware(release);
+      if (need === null) return null;
+      lowest = lowest === void 0 ? need : Math.min(lowest, need);
+    }
+    return lowest;
+  }
+  /** Two lists' needs as one (gameFirmware's values): unknown if either is, the lower else; a missing one adds nothing. */
+  var bothFirmware = (a, b) => a === void 0 ? b : b === void 0 ? a : a === null || b === null ? null : Math.min(a, b);
+  /**
+   * Whether a game that needs firmware `need` (a major number, or null when unknown) runs on firmware `current`
+   * ([major, minor], or null when unknown): as the game page says, it needs newer only when the console's major is
+   * lower. Unknown on either side runs.
+   */
+  var runsOnFirmware = (need, current) => need == null || !current || current[0] >= need;
+
+export { backportAdvice, bothFirmware, consoleFirmware, firmwareText, gameFirmware, labelFirmware, newerFirmware, requiredFirmware, runsOnFirmware, titleRequirement };

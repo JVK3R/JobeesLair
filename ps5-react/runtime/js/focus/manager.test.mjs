@@ -73,6 +73,20 @@ test('move and press report what happened, for navigation feedback', () => {
   assert.equal(t.focus.press(), null);
 });
 
+test('onMove takes a direction the element handles itself; the rest move focus', () => {
+  const t = setup();
+  const taken = [];
+  t.node('row', 0, 0, t.focus.root, {onMove: direction => { taken.push(direction); return direction === 'right'; }});
+  t.node('beside', 120, 0);
+  t.node('below', 0, 120);
+  t.focus.focus('row');
+  assert.equal(t.focus.move('right'), true);
+  assert.equal(t.key(), 'row', 'it moved something of its own');
+  assert.equal(t.focus.move('down'), true);
+  assert.equal(t.key(), 'below');
+  assert.deepEqual(taken, ['right', 'down']);
+});
+
 test('a move escapes to the parent scope unless the scope traps', () => {
   const t = setup();
   const left = t.scope(t.focus.root, {autoFocus: true});

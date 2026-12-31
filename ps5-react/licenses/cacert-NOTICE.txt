@@ -1,0 +1,15 @@
+cacert.pem: Mozilla's CA certificate list
+
+This app ships cacert.pem, the bundle of public certificate authority root
+certificates that curl extracts from Mozilla's root store (certdata.txt in
+NSS) and publishes at https://curl.se/docs/caextract.html. The file is
+included unchanged; the app reads it beside the console's own certificate
+list to check the servers it connects to.
+
+The file is subject to the terms of the Mozilla Public License, v. 2.0.
+A copy of the MPL is at https://mozilla.org/MPL/2.0/.
+
+Source: the file itself is its source form. The exact copy shipped is
+https://curl.se/ca/cacert-2026-12-03.pem
+(SHA-256 e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12),
+pinned as caBundle in dependencies.lock.json.

@@ -58,5 +58,7 @@ import { Controller, useNavigationEvents } from '@ps5-react/core';
     });
   }
   var pulseNotice = () => pulse2(NOTICE);
+  // The entrance's own pulses (ui/entrance/lair.js), off with the navigation's.
+  var pulse = (beat) => navigationHaptics && pulse2(beat);
 
-export { pulseNotice, setNavigationHaptics, useInterfaceHaptics, useNavigationHaptics };
+export { pulse, pulseNotice, setNavigationHaptics, useInterfaceHaptics, useNavigationHaptics };

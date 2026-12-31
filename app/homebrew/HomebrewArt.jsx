@@ -8,12 +8,13 @@
 // MODIFIED (0.5.0 Pre Release 2): a picture refused because the engine's image registry was full is not given
 // up: it is asked for again, later each time, as other pictures leave the screen. The author's avatar in a
 // monogram's corner is drawn only on an app's page (a big tile), not on the many small ones.
+// MODIFIED (1.0.2): `style` places it (a shelf's tile, browse/Shelf.jsx); the monogram in the heavy type the titles are in.
 
-import '../assets/Exo2.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useState } from 'react';
 import { Image, Text, View } from '@ps5-react/core';
 import { colors, radius as radii } from '../ui/colors.js';
+import { HEAVY } from '../ui/joui.jsx';
 
   // Each category's pair of colors: the tile's gradient, dark to light.
   var TINTS = {
@@ -21,15 +22,15 @@ import { colors, radius as radii } from '../ui/colors.js';
     games: ["#5f0a2c", "#ff5f6d"],
     media: ["#1e3c72", "#2a9df4"],
     streaming: ["#0f2027", "#2c9a8f"],
-    jailbreak: ["#3a0b0b", "#e0482a"],
+    jailbreak: ["#3a0b0b", "#e0333f"],
     files: ["#11324d", "#3fa9d6"],
     dumps: ["#232526", "#7a8a99"],
     system: ["#16222a", "#3a8f8a"],
     controllers: ["#2d1b3d", "#b05ee6"],
-    mods: ["#3d2a05", "#f2a516"],
+    mods: ["#33102e", "#d1478f"],
     stores: ["#0b2e1f", "#2ec27e"],
     dev: ["#1c1c2e", "#6366f1"],
-    linux: ["#2b2b0c", "#d4c21a"]
+    linux: ["#12261a", "#7fb83a"]
   };
   var tintOf = (category) => TINTS[category] ?? ["#1d2738", "#4cc9f0"];
   var gradientOf = (category) => {
@@ -89,26 +90,29 @@ import { colors, radius as radii } from '../ui/colors.js';
     };
     return { current: waiting ? null : current, waiting: waiting > 0, key: `${at.index}:${at.tries}`, onError };
   }
-  function Monogram({ app, size, round }) {
+  // The nearest size the heavy type is baked at (assets.config.js).
+  var LETTERS = [84, 62, 52, 38];
+  function Monogram({ app, size, round, style }) {
     const [failed, setFailed] = useState(false);
     const badge = Math.round(size * 0.3);
-    return jsxs(View, { style: { width: size, height: size, borderRadius: round, overflow: "hidden", roundedClip: true, backgroundGradient: gradientOf(app.category), alignItems: "center", justifyContent: "center" }, children: [
-      jsx(Text, { style: { fontFamily: "Exo2", fontWeight: 700, fontSize: Math.round(size * 0.36), lineHeight: Math.round(size * 0.46), color: "#ffffffee", letterSpacing: 1 }, children: monogram(app.name) }),
+    const letters = LETTERS.find((one) => one <= size * 0.4) ?? 38;
+    return jsxs(View, { style: [{ width: size, height: size, borderRadius: round, overflow: "hidden", roundedClip: true, backgroundGradient: gradientOf(app.category), alignItems: "center", justifyContent: "center" }, style], children: [
+      jsx(Text, { style: { fontFamily: HEAVY, fontSize: letters, lineHeight: Math.round(letters * 1.3), color: "#ffffffee" }, children: monogram(app.name) }),
       size >= BADGE_MIN && app.icon && app.iconFromAvatar && !failed ? jsx(View, { style: { position: "absolute", right: Math.round(size * 0.06), bottom: Math.round(size * 0.06), width: badge, height: badge, borderRadius: radii.pill, overflow: "hidden", roundedClip: true, borderWidth: Math.max(2, Math.round(size / 80)), borderColor: "#ffffffcc", backgroundColor: colors.surface2 }, children: jsx(Image, { source: { uri: app.icon }, resizeMode: "cover", style: { width: badge, height: badge, borderRadius: radii.pill }, onError: () => setFailed(true) }) }) : null
     ] });
   }
-  function HomebrewArt({ app, size, round = radii.lg }) {
+  function HomebrewArt({ app, size, round = radii.lg, style }) {
     const { current, waiting, key, onError } = useArt(app);
     const box = { width: size, height: size, borderRadius: round };
     // Between attempts: the category's tile, empty.
-    if (waiting) return jsx(View, { style: [box, { backgroundGradient: gradientOf(app.category) }] });
-    if (!current) return jsx(Monogram, { app, size, round });
+    if (waiting) return jsx(View, { style: [box, { backgroundGradient: gradientOf(app.category) }, style] });
+    if (!current) return jsx(Monogram, { app, size, round, style });
     const [uri, how] = current;
     if (how === "logo") {
       const inset = Math.round(size * 0.1);
-      return jsx(View, { style: [box, { overflow: "hidden", roundedClip: true, backgroundGradient: gradientOf(app.category), alignItems: "center", justifyContent: "center" }], children: jsx(Image, { source: { uri }, resizeMode: "contain", style: { width: size - inset * 2, height: size - inset * 2 }, onError }, key) });
+      return jsx(View, { style: [box, { overflow: "hidden", roundedClip: true, backgroundGradient: gradientOf(app.category), alignItems: "center", justifyContent: "center" }, style], children: jsx(Image, { source: { uri }, resizeMode: "contain", style: { width: size - inset * 2, height: size - inset * 2 }, onError }, key) });
     }
-    return jsx(Image, { source: { uri }, resizeMode: "cover", style: [box, { backgroundColor: colors.surface2 }], onError }, key);
+    return jsx(Image, { source: { uri }, resizeMode: "cover", style: [box, { backgroundColor: colors.surface2 }, style], onError }, key);
   }
 
 export { HomebrewArt, gradientOf, tintOf };

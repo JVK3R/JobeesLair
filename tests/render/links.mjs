@@ -90,7 +90,7 @@ assert.ok(has(picker.out, /^Check link health$/));
 // A backport, PS4 or PS5: its pill alone (1.0: no "13.60 Ready" badge on anything).
 const ps4Backport = withReleaseTypes([source('b4', 'mirror.example', 'https://mirror.example/Game-Backport.zip', 'zip', 'USA Backport (v01.10) - Direct'), source('g4', 'cdn.example.com', 'https://cdn.example.com/CUSA.exfat', 'exfat', 'USA Base (v01.00) - Direct')], 'ps4');
 const ps4 = texts({ type: SourcePicker, props: { title: 'PS4 Game', releases: ps4Backport, selected: 1, submit() {}, current: 'CUSA01234', onClose() {}, checkLinks: async () => {} } });
-const backportRow = ps4.out.slice(ps4.out.indexOf('Archive · USA v1.10') + 1, ps4.out.indexOf('mirror.example · Backport'));
+const backportRow = ps4.out.slice(ps4.out.indexOf('Archive · US v1.10') + 1, ps4.out.indexOf('mirror.example · Backport'));
 assert.deepEqual(backportRow, ['PS4 Backport'], 'PS4 backport: the pill');
 assert.deepEqual(rowBadges(picker.out, 'mirror.example · Backport'), ['Backport'], 'PS5 backport: the pill');
 
@@ -105,15 +105,16 @@ const { DownloadButton } = await load('app/game/DownloadButton.jsx');
 const fpkgGame = { id: 'PPSA01234', titleId: 'PPSA01234', title: 'Test Game', platform: 'ps5', releases: [catalog[4]] };
 const button = texts({ type: DownloadButton, props: { game: fpkgGame, onDownloaded() {}, onRequestDialog() {} } });
 console.log(`--- download button, PS5 FPKG (${button.rendered} components)\n${button.out.join('\n')}`);
-assert.ok(has(button.out, /^Package · USA v1 · pkg\.example/), 'what it is, where from');
+// 1.0.2: the line under the button says what it will fetch in the words of its row on the page.
+assert.ok(has(button.out, /^Game · Base v1 · US · pkg\.example · FPKG$/) && has(button.out, /^Needs 30 GB$/), 'what it is, where from');
 assert.ok(!has(button.out, /won't launch|11\.60/), 'no firmware warning');
 const imageGame = { ...fpkgGame, releases: [catalog[2]] };
 const fine = texts({ type: DownloadButton, props: { game: imageGame, onDownloaded() {}, onRequestDialog() {} } });
 assert.ok(!has(fine.out, /won't launch|isn't answering/), 'nothing to warn about for a working image');
-assert.ok(has(fine.out, /^Disk image · USA v1 · /), 'the chosen image leads with what it is');
+assert.ok(has(fine.out, /^Game · Base v1 · US · \S+ · \.exfat Image$/), 'the chosen image leads with what it is');
 const offlineGame = { ...fpkgGame, releases: [catalog[1]] };
 const offline = texts({ type: DownloadButton, props: { game: offlineGame, onDownloaded() {}, onRequestDialog() {} } });
-assert.ok(has(offline.out, /^slow\.example\.org isn't answering right now$/) && has(offline.out, /^Disk image · USA v1 · Offline · slow\.example\.org/));
+assert.ok(has(offline.out, /^slow\.example\.org isn't answering right now$/) && has(offline.out, /^Game · Base v1 · US · Offline · slow\.example\.org/));
 // Every link of a game refused (Archive.org's 403 "Item not available"): the sheet still lists both, tagged,
 // and the button says what the check found while the download can still be tried.
 const GONE1 = 'https://archive.org/download/item-a/Game.ffpfsc', GONE2 = 'https://archive.org/download/item-b/Game.ffpfsc';
@@ -132,9 +133,9 @@ assert.ok(has(goneSheet.out, /^Check link health$/), 'and a way to ask again');
 const goneButton = texts({ type: DownloadButton, props: { game: { ...fpkgGame, id: 'PPSA09999', releases: goneCatalog }, onDownloaded() {}, onRequestDialog() {} } });
 assert.ok(has(goneButton.out, /^The link check couldn't find this game's files$/), goneButton.out.join(' | '));
 assert.ok(has(goneButton.out, /^Download$/) && has(goneButton.out, /You can still try the download/), 'and it can still be tried');
-// TorBox: no key, the sheet is as before; with one, a TorBox button beside each source it can take (not the
-// Archive.org file link the app downloads itself), the web browser list open at once, and "TorBox Instant"
-// on a link TorBox holds already.
+// TorBox: no key, the sheet is as before; with one, each source it can take reads "<host> · via TorBox" with a
+// "Host page" button beside it (not the Archive.org file link the app downloads itself), the web browser list
+// open at once, and "TorBox Instant" on a link TorBox holds already.
 const debrid = await load('app/state/debrid.js');
 const FICHIER = 'https://1fichier.com/?abc123def456';
 const browserSources = withReleaseTypes([
@@ -152,7 +153,9 @@ debrid.setTorBoxClient({ hosters: async () => [{ name: '1Fichier', domains: ['1f
 await debrid.askTorBoxInstant([FICHIER, 'https://rapidgator.net/file/abc'], () => () => {});
 const torSheet = sheet(() => {});
 console.log(`--- source list with TorBox\n${torSheet.join('\n')}`);
-assert.equal(torSheet.filter((text) => text === 'TorBox').length, 2, 'one per browser-only source, none on the file link');
+assert.equal(torSheet.filter((text) => text.endsWith(' \u00b7 via TorBox')).length, 2, 'one per browser-only source');
+assert.equal(torSheet.filter((text) => text === 'Host page').length, 2, 'a host page button beside each');
+assert.ok(!torSheet.some((text) => text.startsWith('archive.org') && text.includes('via TorBox')), 'none on the file link');
 assert.ok(!has(torSheet, /^Show \d+ web browser source/), 'shown at once');
 assert.deepEqual(rowBadges(torSheet, '1fichier.com'), ['Rarely works here', 'TorBox Instant'], 'its captures fail on the console; TorBox holds it');
 assert.deepEqual(rowBadges(torSheet, 'rapidgator.net'), ['Rarely works here'], 'not held: no Instant badge');
@@ -189,7 +192,8 @@ assert.match(describeSourceOf(variant), /^1fichier\.com · via TorBox/);
 debrid.setTorBoxKey('');
 debrid.setTorBoxClient(null);
 // Tips under the button, only when they matter: backport files, a DLC, a browser host's page.
-const tipFor = (release) => texts({ type: DownloadButton, props: { game: { id: 'PPSA07777', titleId: 'PPSA07777', title: 'Tip Game', platform: 'ps5', releases: [release] }, onDownloaded() {}, onRequestDialog() {} } }).out;
+// (1.0.2: only the game is picked by itself, so an add-on's or backport's tip is asked for as the one a download has.)
+const tipFor = (release) => (__fake.queue.snapshot = () => [{ gameId: 'PPSA07777', release }], texts)({ type: DownloadButton, props: { game: { id: 'PPSA07777', titleId: 'PPSA07777', title: 'Tip Game', platform: 'ps5', releases: [release] }, onDownloaded() {}, onRequestDialog() {} } }).out;
 const tipBase = { id: 't', provider: 'cdn.example.com', url: 'https://cdn.example.com/Game.exfat', format: 'exfat', filename: 'Game.exfat', sizeBytes: 30e9 };
 assert.ok(tipFor({ ...tipBase, label: 'USA BackPort Files', url: 'https://cdn.example.com/Game_BackPort_Files.rar', format: 'rar' }).includes('Backport files only, not the full game'));
 assert.ok(tipFor({ ...tipBase, label: 'USA DLC Pack' }).includes('This is a DLC, not the game'));

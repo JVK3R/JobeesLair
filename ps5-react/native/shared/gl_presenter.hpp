@@ -4,6 +4,7 @@
 #pragma once
 
 #include "damage_tracker.hpp"
+#include "gl_scene.hpp"
 #include "gl_video.hpp"
 #include "er_scene.h"
 #include <cstdint>
@@ -91,6 +92,9 @@ private:
   };
   std::vector<DrawnLayer> drawn_layers_;
   GlVideo video_;
+  // The app's own scene (gl_scene.hpp); while one is up the interface goes to its texture, not the screen.
+  GlScene scene_;
+  unsigned int target_ = 0;
   Timing timing_;
 
   void upload_damage(const std::uint32_t* argb, std::span<const ERRect> damage);

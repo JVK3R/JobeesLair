@@ -26,17 +26,21 @@ import { online, useOnline } from '../state/online.js';
 import { debridStatus, setAllDebridKey, setTorBoxKey, testAllDebrid, testTorBox, useDebrid } from '../state/debrid.js';
 import { HOMEBREW_ONLY } from '../edition.js';
 import { LIMITS as SPEED_LIMITS, setSpeedLimit, useSpeedLimit } from '../state/speed-limit.js';
+import { CONNECTION_LIMITS, setConnectionLimit, useConnectionLimit } from '../state/connection-limit.js';
 import { setAutoContinueParts, useAutoContinueParts } from '../state/auto-continue.js';
 import { setScreenSaver, showScreenSaver, useScreenSaverOn } from '../state/screen-saver.js';
 import { setTypingChoice, useTypingChoice } from '../state/system-keyboard.js';
 import { useNavActions } from '../state/nav.jsx';
-import { downloadQueue, driveName } from '../state/downloads.js';
+import { downloadQueue, downloadService, driveName, freeBytes, storageRoots } from '../state/downloads.js';
+import { WHEN_DONE } from '../state/download-service.js';
 import { useDrives } from '../state/drives.js';
 import { MAX_FEEDS, MAX_MIRRORS, addFeed, addMirror, refreshFeeds, removeFeed, removeMirror, useFeeds } from '../state/feeds.js';
 import { formatBytes } from '../state/size.js';
 import { canInstall, checkForUpdate, openUpdateDialog, setAutoInstall, updateDetail, useAutoInstall, useInstall, useUpdate } from '../state/update.js';
 import { REPO, VERSION_LABEL } from '../version.js';
 import { JLMark } from './JLMark.jsx';
+import { OptionsSheet } from '../game/OptionsSheet.jsx';
+import { startTorBoxFile, torboxFiles } from '../state/torbox-files.js';
 import { LongText } from './LongText.jsx';
 import { FocusRing } from './FocusRing.jsx';
 import { Icon } from './Icon.jsx';
@@ -47,18 +51,21 @@ import { QRCode } from './QRCode.jsx';
 import { chooseTheme, colors, commitTheme, radius } from './colors.js';
 import { setNavigationHaptics, useNavigationHaptics } from './haptics.js';
 import { onStatusLight, setStatusLight, statusLightOn } from './lightBar.js';
+import { EDGE, GLASS, RED, SEMIBOLD, line } from './joui.jsx';
 import { logical } from './scale.js';
 import { PRESETS, presetOf, useActiveTheme } from './themes.js';
 import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, useIsFocused } from '@ps5-react/core';
 
-  var CARD = { gap: 16, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 34 };
+  // 1.0.2: the PS4 app's settings: each category one pane of glass over the room, its rows plain on it.
+  var CARD = { gap: 10, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, backgroundColor: GLASS, paddingHorizontal: 36, paddingVertical: 24 };
+  var WARN = "#ff6b72"; // a warning in red, as on PS4
   var THUMB = { type: "tween", duration: 0.18, ease: "easeOut" };
   var text = (size, color, extra) => ({ fontFamily: "Exo2", fontSize: size, lineHeight: Math.round(size * 1.4), color, ...extra });
   var STATUS = {
     off: { color: colors.subtle, label: "settings.status.off" },
-    starting: { color: "#fbbf24", label: "settings.status.starting" },
+    starting: { color: WARN, label: "settings.status.starting" },
     live: { color: "#4ade80", label: "settings.status.live" },
-    locked: { color: "#fbbf24", label: "settings.status.locked" },
+    locked: { color: WARN, label: "settings.status.locked" },
     error: { color: "#f87171", label: "settings.status.error" }
   };
   // A status tag with a colored dot: the companion's state at a glance.
@@ -75,17 +82,17 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
   // so at any output size it stops short of the track's end; the track clips to its rounded shape anyway.
   function Switch({ on }) {
     const focused = useIsFocused();
-    return /* @__PURE__ */ (0, jsx)(View, { style: { width: 76, height: 44, borderRadius: radius.pill, roundedClip: true, borderWidth: 1, borderColor: on || focused ? colors.accentHi : colors.glassEdge, backgroundColor: on ? colors.accent : colors.surface3 }, children: /* @__PURE__ */ (0, jsx)(motion.View, {
-      style: { position: "absolute", left: 4, top: 4, width: 34, height: 34, borderRadius: radius.pill, backgroundColor: on ? colors.accentFg : colors.muted },
+    return /* @__PURE__ */ (0, jsx)(View, { style: { width: 76, height: 44, borderRadius: radius.pill, roundedClip: true, borderWidth: 1, borderColor: focused ? colors.accentHi : colors.glassEdge, backgroundColor: on ? colors.fg : GLASS }, children: /* @__PURE__ */ (0, jsx)(motion.View, {
+      style: { position: "absolute", left: 4, top: 4, width: 34, height: 34, borderRadius: radius.pill, backgroundColor: on ? colors.canvas : colors.muted },
       initial: false,
       animate: { x: on ? logical(30) : 0 },
       transition: THUMB
     }) });
   }
-  function CardHead({ icon, title, right }) {
-    return /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 18, marginBottom: 6 }, children: [
-      /* @__PURE__ */ (0, jsx)(View, { style: { width: 52, height: 52, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: colors.surface3 }, children: /* @__PURE__ */ (0, jsx)(Icon, { name: icon, size: 24, color: colors.glow }) }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: text(28, colors.fg, { flex: 1, fontWeight: 600, letterSpacing: 0.2 }), children: title }),
+  // Its name only where a category holds more than one pane (`Look & feel`, `About`); the list at the left says it otherwise.
+  function CardHead({ title, right }) {
+    return jsxs(View, { style: { flexDirection: "row", alignItems: "center", gap: 18, marginBottom: 2 }, children: [
+      jsx(Text, { style: line(SEMIBOLD, 26, colors.accentHi, { flex: 1 }), children: title }),
       right ?? null
     ] });
   }
@@ -97,7 +104,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     return /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
       /* @__PURE__ */ (0, jsx)(FocusRing, { round: "md" }),
       /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, gap: 3 }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: text(23, colors.fg, { fontWeight: 600, numberOfLines: 1, ellipsizeMode: "tail" }), children: name }),
+        /* @__PURE__ */ (0, jsx)(Text, { style: line(SEMIBOLD, 26, colors.fg), children: name }),
         detail ? /* @__PURE__ */ (0, jsx)(Text, { style: text(20, focused ? colors.fg : colors.muted, { numberOfLines: 2, ellipsizeMode: "tail" }), children: detail }) : null,
         // 0.5.5: in pieces when longer than a Text node keeps (ui/LongText.jsx), as Hindi and Bengali hints were.
         hint && focused ? /* @__PURE__ */ (0, jsx)(LongText, { style: text(20, colors.muted, { numberOfLines: 3, ellipsizeMode: "tail" }), children: hint }) : null
@@ -105,7 +112,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
       end
     ] });
   }
-  var ROW = (_state) => [{ position: "relative", flexDirection: "row", alignItems: "center", gap: 24, borderRadius: radius.md, paddingHorizontal: 20, paddingVertical: 16, marginHorizontal: -20 }, _state.focused ? { backgroundColor: colors.surface3 } : null];
+  var ROW = (_state) => [{ position: "relative", flexDirection: "row", alignItems: "center", gap: 24, borderRadius: radius.md, paddingHorizontal: 20, paddingVertical: 12, marginHorizontal: -20 }, _state.focused ? { backgroundColor: GLASS } : null];
   function Row({ focusKey, name, detail, hint, end, onPress, autoFocus, onBlur }) {
     return /* @__PURE__ */ (0, jsx)(View, { focusKey, autoFocus, onPress, onBlur, style: ROW, children: /* @__PURE__ */ (0, jsx)(RowFace, { name, detail, hint, end }) });
   }
@@ -121,7 +128,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     ] });
   }
   function Callout({ tone = "info", children }) {
-    const color = tone === "error" ? "#f87171" : tone === "warn" ? "#fbbf24" : colors.glow;
+    const color = tone === "error" ? "#f87171" : tone === "warn" ? WARN : colors.glow;
     return /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 16, borderRadius: radius.md, backgroundColor: colors.surface2, paddingHorizontal: 20, paddingVertical: 14 }, children: [
       /* @__PURE__ */ (0, jsx)(View, { style: { width: 4, borderRadius: radius.pill, backgroundColor: color } }),
       /* @__PURE__ */ (0, jsx)(Text, { style: text(20, colors.fg, { flex: 1 }), children })
@@ -142,9 +149,9 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
         /* @__PURE__ */ (0, jsx)(QRCode, { text: companion.url, size: 216 }),
         /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, gap: 14 }, children: [
           /* @__PURE__ */ (0, jsx)(Text, { style: text(20, colors.muted), children: t2("settings.companion.open") }),
-          /* @__PURE__ */ (0, jsx)(View, { style: { borderRadius: radius.md, backgroundColor: colors.canvas2, paddingHorizontal: 22, paddingVertical: 14 }, children: /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 25, lineHeight: 34, color: colors.fg }, children: companion.url }) }),
-          /* @__PURE__ */ (0, jsxs)(View, { style: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 18, borderRadius: radius.md, backgroundColor: colors.canvas2, paddingHorizontal: 22, paddingVertical: 6 }, children: [
-            /* @__PURE__ */ (0, jsx)(Text, { style: text(16, colors.subtle, { fontWeight: 600, letterSpacing: 2 }), children: t2("settings.companion.pin") }),
+          /* @__PURE__ */ (0, jsx)(View, { style: { borderRadius: radius.md, backgroundColor: "#05070d80", paddingHorizontal: 22, paddingVertical: 14 }, children: /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 25, lineHeight: 34, color: colors.fg }, children: companion.url }) }),
+          /* @__PURE__ */ (0, jsxs)(View, { style: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 18, borderRadius: radius.md, backgroundColor: "#05070d80", paddingHorizontal: 22, paddingVertical: 6 }, children: [
+            /* @__PURE__ */ (0, jsx)(Text, { style: text(16, colors.subtle, { fontWeight: 600, letterSpacing: 0 }), children: t2("settings.companion.pin") }),
             /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 36, lineHeight: 46, letterSpacing: 6, color: colors.glow }, children: companion.pin })
           ] })
         ] })
@@ -160,8 +167,8 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
       /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:companion", name: t2("settings.companion"), hint: companion.hasPin ? t2("settings.companion.detail") : `${t2("settings.companion.detail")}. ${t2("settings.companion.noPin")}`, end: /* @__PURE__ */ (0, jsx)(Switch, { on: companion.enabled }), onPress: toggle }),
       body,
       // Experimental: the helper that answers the phone while the app is closed (companion/service.js).
-      companion.enabled ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:companionAway", name: t2("settings.companion.away"), detail: companion.away && companion.awayAnswer && !["ready", "updated", "sent", "sending", "stopped"].includes(companion.awayAnswer) ? t2("settings.companion.awayFailed", { error: companion.awayAnswer }) : null, hint: t2("settings.companion.awayDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: companion.away }), onPress: () => setCompanionAway(!companion.away) }) : null,
-      companion.hasPin ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:pin", name: t2("settings.companion.changePin"), hint: t2("settings.companion.changePinDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "chevronRight", color: colors.muted }), onPress: () => onChoosePin("change") }) : null
+      companion.enabled ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:companionAway", name: t2("settings.companion.away"), detail: companion.away && companion.awayAnswer && !["ready", "updated", "sent", "sending", "stopped"].includes(companion.awayAnswer) ? t2("settings.companion.awayFailed", { error: companion.awayAnswer }) : null, hint: tWhole("settings.companion.awayDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: companion.away }), onPress: () => setCompanionAway(!companion.away) }) : null,
+      companion.hasPin ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:pin", name: t2("settings.companion.changePin"), hint: tWhole("settings.companion.changePinDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "chevronRight", color: colors.muted }), onPress: () => onChoosePin("change") }) : null
     ] });
   }
   function FeedbackCard() {
@@ -169,7 +176,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const vibration = useNavigationHaptics();
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: CARD, children: [
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "star", title: t2("settings.card.feedback") }),
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:vibration", name: t2("settings.vibration"), hint: t2("settings.vibrationDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: vibration }), onPress: () => setNavigationHaptics(!vibration) })
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:vibration", name: t2("settings.vibration"), hint: tWhole("settings.vibrationDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: vibration }), onPress: () => setNavigationHaptics(!vibration) })
     ] });
   }
   // The screen saver (0.5.0 Pre Release 4; ui/ScreenSaver.jsx): on or off, and a look at it now.
@@ -178,8 +185,8 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const on = useScreenSaverOn();
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: CARD, children: [
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "disc", title: t2("settings.card.screenSaver") }),
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:screenSaver", name: t2("settings.screenSaver"), hint: t2("settings.screenSaverDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on }), onPress: () => setScreenSaver(!on) }),
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:screenSaverNow", name: t2("settings.screenSaverNow"), hint: t2("settings.screenSaverNowDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "play", color: colors.muted }), onPress: showScreenSaver })
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:screenSaver", name: t2("settings.screenSaver"), hint: tWhole("settings.screenSaverDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on }), onPress: () => setScreenSaver(!on) }),
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:screenSaverNow", name: t2("settings.screenSaverNow"), hint: tWhole("settings.screenSaverNowDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "play", color: colors.muted }), onPress: showScreenSaver })
     ] });
   }
   // One swatch per preset: its accent filled, the accent frame when focused, a check on the chosen one.
@@ -218,7 +225,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
         children: /* @__PURE__ */ (0, jsx)(SwatchFace, { preset, chosen: preset.id === active })
       }, preset.id)) }),
       changed ? /* @__PURE__ */ (0, jsx)(Callout, { children: t2("settings.theme.redraw") }) : null,
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:statusLight", name: t2("settings.statusLight"), hint: t2("settings.statusLightDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: light }), onPress: () => setStatusLight(!light) })
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:statusLight", name: t2("settings.statusLight"), hint: tWhole("settings.statusLightDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: light }), onPress: () => setStatusLight(!light) })
     ] });
   }
   // 0.5.4: whether typing opens the PS5's own keyboard (state/system-keyboard.js) or the store's keys.
@@ -240,7 +247,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: CARD, children: [
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "languages", title: t2("settings.card.language") }),
       /* @__PURE__ */ (0, jsxs)(View, { style: { position: "relative" }, children: [
-        /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:language", name: current, hint: t2("language.subtitle"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: open ? "chevronDown" : "chevronUp", color: colors.muted }), onPress: () => setOpen((value) => !value) }),
+        /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:language", name: current, hint: tWhole("language.subtitle"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: open ? "chevronDown" : "chevronUp", color: colors.muted }), onPress: () => setOpen((value) => !value) }),
         /* @__PURE__ */ (0, jsxs)(Menu, { open, placement: "above", onClose: () => setOpen(false), rows: LOCALES.length + 2, children: [
           /* @__PURE__ */ (0, jsx)(MenuItem, { label: t2("language.system"), checked: choice === null, onSelect: () => chooseLanguage(null) }),
           /* @__PURE__ */ (0, jsx)(MenuDivider, {}),
@@ -256,7 +263,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
   function feedDetail(t2, feed) {
     if (feed.state === "refreshing") return t2("settings.feeds.refreshing");
     if (feed.state === "failed") return t2("settings.feeds.failed", { error: feed.error });
-    const base = t2("settings.feeds.games", { count: feed.games, date: feed.fetchedAt ? formatDate2(feed.fetchedAt.slice(0, 10)) : "—" });
+    const base = t2("settings.feeds.games", { count: feed.games, date: feed.fetchedAt ? formatDate2(feed.fetchedAt.slice(0, 10)) : "-" });
     const extra = [feed.via ? t2("settings.feeds.via", { host: hostOf(feed.via) }) : null, feed.mirrors.length ? t2("settings.feeds.mirrors", { count: feed.mirrors.length }) : null].filter(Boolean);
     return extra.length ? `${base} \xB7 ${extra.join(" \xB7 ")}` : base;
   }
@@ -268,7 +275,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     return /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 10 }, children: [
       /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", justifyContent: "space-between" }, children: [
         /* @__PURE__ */ (0, jsx)(Text, { style: text(21, colors.fg, { fontWeight: 600 }), children: driveName(root) }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 18, lineHeight: 28, color: colors.muted }, children: free != null && total ? t2("settings.storage.free", { free: formatBytes(free), total: formatBytes(total) }) : "—" })
+        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 18, lineHeight: 28, color: colors.muted }, children: free != null && total ? t2("settings.storage.free", { free: formatBytes(free), total: formatBytes(total) }) : "-" })
       ] }),
       total ? /* @__PURE__ */ (0, jsx)(ProgressBar, { fraction: Math.min(1, Math.max(0, 1 - free / total)), width: 520, active: false }) : null
     ] });
@@ -298,7 +305,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const focused = useIsFocused();
     return /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
       /* @__PURE__ */ (0, jsx)(FocusRing, { round: "md" }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: text(21, chosen ? colors.accentFg : focused ? colors.fg : colors.muted, { fontWeight: 600 }), children: label })
+      /* @__PURE__ */ (0, jsx)(Text, { style: line(SEMIBOLD, 21, chosen ? colors.canvas : focused ? colors.fg : colors.muted), children: label })
     ] });
   }
   function SpeedLimitRow() {
@@ -313,9 +320,66 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
         focusKey: `settings:speed:${value}`,
         focusable: true,
         onPress: () => setSpeedLimit(value),
-        style: { position: "relative", flex: value ? 1 : 2, height: 56, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: value === limit ? colors.accent : colors.surface2 },
+        style: { position: "relative", flex: value ? 1 : 2, height: 56, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: value === limit ? colors.fg : GLASS },
         children: /* @__PURE__ */ (0, jsx)(SpeedFace, { label: value ? t2("units.speed", { n: String(value) }) : t2("settings.speedUnlimited"), chosen: value === limit })
       }, value)) })
+    ] });
+  }
+  // 1.0.2: the most connections a download opens (Auto, 32, 16, 8), in the speed limit's look.
+  function ConnectionLimitRow() {
+    const t2 = useT();
+    const limit = useConnectionLimit();
+    return /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 10 }, children: [
+      /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 3 }, children: [
+        /* @__PURE__ */ (0, jsx)(Text, { style: text(23, colors.fg, { fontWeight: 600 }), children: t2("settings.connections") }),
+        /* @__PURE__ */ (0, jsx)(Text, { style: text(20, colors.muted), children: t2("settings.connectionsDetail") })
+      ] }),
+      /* @__PURE__ */ (0, jsx)(View, { style: { flexDirection: "row", gap: 12 }, children: CONNECTION_LIMITS.map((value) => /* @__PURE__ */ (0, jsx)(View, {
+        focusKey: `settings:connections:${value}`,
+        focusable: true,
+        onPress: () => setConnectionLimit(value),
+        style: { position: "relative", flex: value ? 1 : 2, height: 56, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: value === limit ? colors.fg : GLASS },
+        children: /* @__PURE__ */ (0, jsx)(SpeedFace, { label: value ? String(value) : t2("settings.connectionsAuto"), chosen: value === limit })
+      }, value)) })
+    ] });
+  }
+  // 1.0.2: the download service's settings (state/download-service.js), read again whenever it changes.
+  function useService() {
+    const service = downloadService();
+    const read = () => ({ status: service.status(), on: service.enabled(), stream: service.streamOn(), whenDone: service.whenDone() });
+    const [state, setState] = (0, useState)(read);
+    (0, useEffect)(() => service.subscribe(() => setState(read())), []);
+    return state;
+  }
+  // 1.0.2: what the console does once the queue is done: stay on, rest mode or power off (in the speed limit's look).
+  function WhenDoneRow() {
+    const t2 = useT();
+    const { whenDone } = useService();
+    return /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 10 }, children: [
+      /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 3 }, children: [
+        /* @__PURE__ */ (0, jsx)(Text, { style: text(23, colors.fg, { fontWeight: 600 }), children: t2("settings.whenDone") }),
+        /* @__PURE__ */ (0, jsx)(Text, { style: text(20, colors.muted), children: t2("settings.whenDoneDetail") })
+      ] }),
+      /* @__PURE__ */ (0, jsx)(View, { style: { flexDirection: "row", gap: 12 }, children: WHEN_DONE.map((value) => /* @__PURE__ */ (0, jsx)(View, {
+        focusKey: `settings:whenDone:${value}`,
+        focusable: true,
+        onPress: () => downloadService().setWhenDone(value),
+        style: { position: "relative", flex: 1, height: 56, alignItems: "center", justifyContent: "center", borderRadius: radius.md, backgroundColor: value === whenDone ? colors.fg : GLASS },
+        children: /* @__PURE__ */ (0, jsx)(SpeedFace, { label: t2(`settings.whenDone.${value}`), chosen: value === whenDone })
+      }, value)) })
+    ] });
+  }
+  // 1.0.2 (Experimental, both off by default): downloads that go on with the app closed, and installs as they download.
+  function ExperimentalDownloads() {
+    const t2 = useT();
+    const { status, on, stream } = useService();
+    const detail = !on ? null : status.state === "running" ? t2("settings.background.running", { version: status.version }) : status.state === "older" ? t2("settings.background.older") : status.state === "failed" ? t2("settings.background.failed", { error: status.error }) : t2("settings.background.starting");
+    return /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 6 }, children: [
+      /* @__PURE__ */ (0, jsx)(Text, { style: line(SEMIBOLD, 21, colors.muted), children: t2("settings.experimental") }),
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:background", name: t2("settings.background"), detail, hint: tWhole("settings.backgroundDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on }), onPress: () => {
+        downloadService().setEnabled(!on).catch?.(() => {});
+      } }),
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:streamInstall", name: t2("settings.streamInstall"), hint: tWhole("settings.streamInstallDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: stream }), onPress: () => downloadService().setStreamInstall(!stream) })
     ] });
   }
   // Drives, the speed limit and whether a download in parts opens the browser for its next part by itself.
@@ -325,9 +389,15 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const autoParts = useAutoContinueParts();
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: CARD, children: [
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "download", title: t2("settings.card.downloads") }),
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:autoParts", name: t2("settings.autoParts"), hint: t2("settings.autoPartsDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: autoParts }), onPress: () => setAutoContinueParts(!autoParts) }),
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:autoParts", name: t2("settings.autoParts"), hint: tWhole("settings.autoPartsDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: autoParts }), onPress: () => setAutoContinueParts(!autoParts) }),
       /* @__PURE__ */ (0, jsx)(View, { style: { height: 1, marginVertical: 8, backgroundColor: colors.line } }),
       /* @__PURE__ */ (0, jsx)(SpeedLimitRow, {}),
+      /* @__PURE__ */ (0, jsx)(View, { style: { height: 1, marginVertical: 8, backgroundColor: colors.line } }),
+      /* @__PURE__ */ (0, jsx)(ConnectionLimitRow, {}),
+      /* @__PURE__ */ (0, jsx)(View, { style: { height: 1, marginVertical: 8, backgroundColor: colors.line } }),
+      /* @__PURE__ */ (0, jsx)(WhenDoneRow, {}),
+      /* @__PURE__ */ (0, jsx)(View, { style: { height: 1, marginVertical: 8, backgroundColor: colors.line } }),
+      /* @__PURE__ */ (0, jsx)(ExperimentalDownloads, {}),
       /* @__PURE__ */ (0, jsx)(View, { style: { height: 1, marginVertical: 8, backgroundColor: colors.line } }),
       ...drives.roots.map((root) => /* @__PURE__ */ (0, jsx)(Drive, { root, usage: drives.usage[root] }, root))
     ] });
@@ -339,7 +409,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "layers", title: t2("settings.card.feeds") }),
       ...feeds.map((feed) => /* @__PURE__ */ (0, jsx)(FeedRow, { feed, onMirror }, feed.url)),
       feeds.length < MAX_FEEDS ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:feeds:add", name: t2("settings.feeds.add"), hint: `${t2("settings.feeds.detail")} ${t2("settings.feeds.addHint", { count: MAX_FEEDS })}.`, end: /* @__PURE__ */ (0, jsx)(Icon, { name: "external", color: colors.muted }), onPress: onAdd }) : null,
-      feeds.length ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:feeds:refresh", name: t2("settings.feeds.refresh"), detail: feeds.some((feed) => feed.state === "refreshing") ? t2("settings.feeds.refreshing") : null, hint: t2("settings.feeds.refreshHint"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "restart", color: colors.muted }), onPress: () => void refreshFeeds() }) : null,
+      feeds.length ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:feeds:refresh", name: t2("settings.feeds.refresh"), detail: feeds.some((feed) => feed.state === "refreshing") ? t2("settings.feeds.refreshing") : null, hint: tWhole("settings.feeds.refreshHint"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "restart", color: colors.muted }), onPress: () => void refreshFeeds() }) : null,
       feeds.some((feed) => feed.restart) ? /* @__PURE__ */ (0, jsx)(Callout, { children: t2("settings.feeds.restart") }) : null
     ] });
   }
@@ -347,7 +417,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
   // connection test that pauses a running download while it asks (the network is one task at a time),
   // and removing the key. With a key, the source list offers TorBox on the hosts it supports.
   var quietly = (reason, work) => downloadQueue().quietNetwork ? downloadQueue().quietNetwork(reason, work) : work();
-  function DebridCard({ onKey, onAllDebridKey }) {
+  function DebridCard({ onKey, onAllDebridKey, onFiles, files }) {
     const t2 = useT();
     const debrid = useDebrid();
     const [test, setTest] = (0, useState)({ state: "idle", error: "" });
@@ -374,17 +444,20 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: CARD, children: [
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "zap", title: t2("settings.card.debrid") }),
       /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:torbox:key", name: t2("settings.debrid.key"), detail: debrid.configured ? t2("settings.debrid.keySet", { key: debrid.masked }) : t2("settings.debrid.keyNone"), hint: `${t2("settings.debrid.detail")} ${t2("settings.debrid.stored")}`, end: /* @__PURE__ */ (0, jsx)(Icon, { name: "chevronRight", color: colors.muted }), onPress: onKey }),
-      debrid.configured ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:torbox:test", name: t2("settings.debrid.test"), detail: status, hint: t2("settings.debrid.testDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: test.state === "testing" ? "globe" : "restart", color: colors.muted }), onPress: run }) : null,
+      debrid.configured ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:torbox:test", name: t2("settings.debrid.test"), detail: status, hint: tWhole("settings.debrid.testDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: test.state === "testing" ? "globe" : "restart", color: colors.muted }), onPress: run }) : null,
       test.state === "failed" ? /* @__PURE__ */ (0, jsx)(Callout, { tone: "error", children: test.error }) : null,
-      debrid.configured ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:torbox:remove", name: t2("settings.debrid.remove"), hint: t2("settings.debrid.removeDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "trash", color: colors.muted }), onPress: () => {
+      // Cycle 2: what is finished in the account, downloaded from here.
+      debrid.configured ? jsx(Row, { focusKey: "settings:torbox:files", name: t2("settings.torboxFiles"), detail: files?.state === "loading" ? t2("settings.torboxFilesLoading") : null, hint: tWhole("settings.torboxFilesDetail"), end: jsx(Icon, { name: "folder", color: colors.muted }), onPress: onFiles }) : null,
+      files?.note ? jsx(Callout, { tone: files.state === "failed" ? "error" : "info", children: files.note }) : null,
+      debrid.configured ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:torbox:remove", name: t2("settings.debrid.remove"), hint: tWhole("settings.debrid.removeDetail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: "trash", color: colors.muted }), onPress: () => {
         setTorBoxKey("");
         setTest({ state: "idle", error: "" });
       } }) : null,
       // 0.5.1: AllDebrid, used when TorBox has no key.
-      jsx(Row, { focusKey: "settings:alldebrid:key", name: t2("settings.alldebrid.key"), detail: all.configured ? t2("settings.debrid.keySet", { key: all.masked }) : t2("settings.debrid.keyNone"), hint: t2("settings.alldebrid.stored"), end: jsx(Icon, { name: "chevronRight", color: colors.muted }), onPress: onAllDebridKey }),
-      all.configured ? jsx(Row, { focusKey: "settings:alldebrid:test", name: t2("settings.debrid.test"), detail: allStatus, hint: t2("settings.alldebrid.testDetail"), end: jsx(Icon, { name: allTest.state === "testing" ? "globe" : "restart", color: colors.muted }), onPress: runAll }) : null,
+      jsx(Row, { focusKey: "settings:alldebrid:key", name: t2("settings.alldebrid.key"), detail: all.configured ? t2("settings.debrid.keySet", { key: all.masked }) : t2("settings.debrid.keyNone"), hint: tWhole("settings.alldebrid.stored"), end: jsx(Icon, { name: "chevronRight", color: colors.muted }), onPress: onAllDebridKey }),
+      all.configured ? jsx(Row, { focusKey: "settings:alldebrid:test", name: t2("settings.debrid.test"), detail: allStatus, hint: tWhole("settings.alldebrid.testDetail"), end: jsx(Icon, { name: allTest.state === "testing" ? "globe" : "restart", color: colors.muted }), onPress: runAll }) : null,
       allTest.state === "failed" ? jsx(Callout, { tone: "error", children: allTest.error }) : null,
-      all.configured ? jsx(Row, { focusKey: "settings:alldebrid:remove", name: t2("settings.debrid.remove"), hint: t2("settings.alldebrid.removeDetail"), end: jsx(Icon, { name: "trash", color: colors.muted }), onPress: () => {
+      all.configured ? jsx(Row, { focusKey: "settings:alldebrid:remove", name: t2("settings.debrid.remove"), hint: tWhole("settings.alldebrid.removeDetail"), end: jsx(Icon, { name: "trash", color: colors.muted }), onPress: () => {
         setAllDebridKey("");
         setAllTest({ state: "idle", error: "" });
       } }) : null,
@@ -393,7 +466,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
   }
   // The Source Addition Guide: how a catalog feed gets into the store, step by step. One row until opened;
   // then each step is focusable, so the controller walks down it and the page scrolls along.
-  var STEP = (_state) => [{ position: "relative", flexDirection: "row", alignItems: "flex-start", gap: 20, paddingHorizontal: 20, paddingVertical: 14, marginHorizontal: -20, borderRadius: radius.md }, _state.focused ? { backgroundColor: colors.surface3 } : null];
+  var STEP = (_state) => [{ position: "relative", flexDirection: "row", alignItems: "flex-start", gap: 20, paddingHorizontal: 20, paddingVertical: 14, marginHorizontal: -20, borderRadius: radius.md }, _state.focused ? { backgroundColor: GLASS } : null];
   function StepFace({ index, title, detail }) {
     const focused = useIsFocused();
     return /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
@@ -419,7 +492,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     ];
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: CARD, children: [
       /* @__PURE__ */ (0, jsx)(CardHead, { icon: "list", title: t2("settings.card.guide") }),
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:guide", name: open ? t2("settings.guide.hide") : t2("settings.guide.show"), hint: t2("settings.guide.detail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: open ? "chevronUp" : "chevronDown", color: colors.muted }), onPress: () => setOpen((value) => !value) }),
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:guide", name: open ? t2("settings.guide.hide") : t2("settings.guide.show"), hint: tWhole("settings.guide.detail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: open ? "chevronUp" : "chevronDown", color: colors.muted }), onPress: () => setOpen((value) => !value) }),
       ...open ? steps.map(([title, detail], index) => /* @__PURE__ */ (0, jsx)(View, { focusKey: `settings:guide:${index}`, focusable: true, style: STEP, children: /* @__PURE__ */ (0, jsx)(StepFace, { index, title, detail }) }, index)) : []
     ] });
   }
@@ -469,7 +542,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     };
     const detail = report.state === "armed" ? t2("settings.report.armed") : report.state === "sending" ? t2("settings.report.sending") : report.state === "sent" ? t2("settings.report.sent", { code: reportCode() }) : t2("settings.report.code", { code: reportCode() });
     return jsxs(Fragment, { children: [
-      jsx(Row, { focusKey: "settings:bugReport", name: t2("settings.report.row"), detail, hint: t2("settings.report.detail"), end: jsx(Icon, { name: report.state === "sent" ? "circleCheck" : "alert", color: report.state === "armed" ? colors.glow : colors.muted }), onPress: press }),
+      jsx(Row, { focusKey: "settings:bugReport", name: t2("settings.report.row"), detail, hint: tWhole("settings.report.detail"), end: jsx(Icon, { name: report.state === "sent" ? "circleCheck" : "alert", color: report.state === "armed" ? colors.glow : colors.muted }), onPress: press }),
       report.state === "failed" ? jsx(Callout, { tone: "error", children: report.error }) : null,
       jsx(AutoReportRow, {})
     ] });
@@ -478,7 +551,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const t2 = useT();
     const [on, setOn] = (0, useState)(() => autoReportsChoice() === true);
     (0, useEffect)(() => subscribeAutoReports(() => setOn(autoReportsChoice() === true)), []);
-    return jsx(Row, { focusKey: "settings:autoReports", name: t2("settings.report.autoRow"), hint: t2("settings.report.autoDetail"), end: jsx(Switch, { on }), onPress: () => setAutoReports(!on) });
+    return jsx(Row, { focusKey: "settings:autoReports", name: t2("settings.report.autoRow"), hint: tWhole("settings.report.autoDetail"), end: jsx(Switch, { on }), onPress: () => setAutoReports(!on) });
   }
   // 0.5.2: the announcements up now, whole (the bar under the top island can cut a long one short), the stats
   // switch and what it sends (state/online.js).
@@ -487,7 +560,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const { enabled, announcements } = useOnline();
     return jsxs(Fragment, { children: [
       ...announcements.map((note) => jsx(Callout, { tone: note.level === "warning" ? "warn" : "info", children: `${t2("news.title")}: ${note.text}` }, note.id)),
-      jsx(Row, { focusKey: "settings:stats", name: t2("settings.online.row"), hint: t2("settings.online.detail"), end: jsx(Switch, { on: enabled }), onPress: () => online().setEnabled(!enabled) }),
+      jsx(Row, { focusKey: "settings:stats", name: t2("settings.online.row"), hint: tWhole("settings.online.detail"), end: jsx(Switch, { on: enabled }), onPress: () => online().setEnabled(!enabled) }),
       jsx(Folded, { focusKey: "settings:stats:what", name: t2("settings.online.what"), paragraphs: [tWhole("settings.online.sends"), tWhole("settings.online.never")] })
     ] });
   }
@@ -511,14 +584,14 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
         ] })
       ] }),
       /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:update", name: t2("settings.update.row"), detail: updateDetail(t2, update, install), end: /* @__PURE__ */ (0, jsx)(Icon, { name: update.update ? "download" : "restart", color: update.update ? colors.glow : colors.muted }), onPress: () => update.update ? openUpdateDialog() : void checkForUpdate() }),
-      canInstall ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:autoUpdate", name: t2("settings.update.auto"), hint: t2("settings.update.autoDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: automatic }), onPress: () => setAutoInstall(!automatic) }) : null,
+      canInstall ? /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:autoUpdate", name: t2("settings.update.auto"), hint: tWhole("settings.update.autoDetail"), end: /* @__PURE__ */ (0, jsx)(Switch, { on: automatic }), onPress: () => setAutoInstall(!automatic) }) : null,
       /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:project", name: t2("settings.about.project"), detail: `github.com/${REPO}`, end: /* @__PURE__ */ (0, jsx)(Icon, { name: "external", color: colors.muted }), onPress: () => {
         try {
           Linking.openURL(`https://github.com/${REPO}`);
         } catch {
         }
       } }),
-      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:support", name: t2("settings.support.row"), hint: t2("settings.support.detail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: support ? "chevronUp" : "chevronDown", color: colors.muted }), onPress: () => {
+      /* @__PURE__ */ (0, jsx)(Row, { focusKey: "settings:support", name: t2("settings.support.row"), hint: tWhole("settings.support.detail"), end: /* @__PURE__ */ (0, jsx)(Icon, { name: support ? "chevronUp" : "chevronDown", color: colors.muted }), onPress: () => {
         setSupport(!support);
         if (!support) focusLater("settings:support:qr");
       } }),
@@ -562,15 +635,16 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     { id: "about", icon: "star", label: "settings.card.about" }
     // 0.5.1: the homebrew-only edition has no store to feed, no debrid, no companion and no source guide.
   ].filter((item) => !HOMEBREW_ONLY || ["downloads", "look", "about"].includes(item.id));
-  var RAIL = 420;
+  // The categories at the left: the one shown on glass with a bar of JL red.
+  var RAIL = 500, GAP = 44;
   function CategoryFace({ icon, label, selected }) {
     const focused = useIsFocused();
     const lit = selected || focused;
-    return /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
-      /* @__PURE__ */ (0, jsx)(FocusRing, { round: "md" }),
-      /* @__PURE__ */ (0, jsx)(View, { style: { width: 5, height: 30, borderRadius: radius.pill, backgroundColor: selected ? colors.accentHi : "transparent" } }),
-      /* @__PURE__ */ (0, jsx)(Icon, { name: icon, size: 20, color: lit ? colors.glow : colors.muted }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: text(23, lit ? colors.fg : colors.muted, { flex: 1, fontWeight: selected ? 600 : 400, numberOfLines: 1, ellipsizeMode: "tail" }), children: label })
+    return jsxs(Fragment, { children: [
+      jsx(FocusRing, { round: "xl", radius: radius.xl }),
+      selected ? jsx(View, { style: { position: "absolute", left: 16, top: 26, width: 5, height: 32, borderRadius: 3, backgroundColor: RED } }) : null,
+      jsx(Icon, { name: icon, size: 20, color: lit ? colors.fg : colors.subtle }),
+      jsx(Text, { style: line(SEMIBOLD, 27, lit ? colors.fg : colors.muted, { flex: 1 }), children: label })
     ] });
   }
   function SettingsScreen({ onBack, start = HOMEBREW_ONLY ? "downloads" : "companion" }) {
@@ -582,6 +656,23 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
     const [pinMode, setPinMode] = (0, useState)(null);
     const [keying, setKeying] = (0, useState)(false);
     const [keyingAll, setKeyingAll] = (0, useState)(false);
+    // Cycle 2: TorBox "My files": { state: "loading" | "list" | "failed" | "done", files?, note? }.
+    const [torFiles, setTorFiles] = (0, useState)(null);
+    const openFiles = () => {
+      if (torFiles?.state === "loading") return;
+      setTorFiles({ state: "loading" });
+      quietly("TorBox: my files", () => torboxFiles()).then(
+        (files) => setTorFiles(files.length ? { state: "list", files } : { state: "done", note: t2("settings.torboxFilesNone") }),
+        (error2) => setTorFiles({ state: "failed", note: error2.message })
+      );
+    };
+    const takeFile = (file) => {
+      setTorFiles({ state: "loading" });
+      quietly("TorBox: a file's link", () => startTorBoxFile(file, { queue: downloadQueue(), roots: storageRoots(), free: freeBytes })).then(
+        () => setTorFiles({ state: "done", note: t2("settings.torboxFilesAdded", { name: file.name }) }),
+        (error2) => setTorFiles({ state: "failed", note: error2.message })
+      );
+    };
     // Drawn again in a newly chosen accent while open; the rest of the store follows once it is left.
     useActiveTheme();
     (0, useEffect)(() => () => commitTheme(), []);
@@ -591,7 +682,7 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
       companion: [/* @__PURE__ */ (0, jsx)(CompanionCard, { onChoosePin: setPinMode }, "companion")],
       downloads: [/* @__PURE__ */ (0, jsx)(DownloadsCard, {}, "downloads")],
       feeds: [/* @__PURE__ */ (0, jsx)(FeedsCard, { onAdd: () => setAdding(true), onMirror: setMirrorOf }, "feeds")],
-      debrid: [/* @__PURE__ */ (0, jsx)(DebridCard, { onKey: () => setKeying(true), onAllDebridKey: () => setKeyingAll(true) }, "debrid")],
+      debrid: [/* @__PURE__ */ (0, jsx)(DebridCard, { onKey: () => setKeying(true), onAllDebridKey: () => setKeyingAll(true), onFiles: openFiles, files: torFiles }, "debrid")],
       look: [/* @__PURE__ */ (0, jsx)(ThemeCard, {}, "theme"), /* @__PURE__ */ (0, jsx)(LanguageCard, {}, "language"), /* @__PURE__ */ (0, jsx)(FeedbackCard, {}, "feedback"), /* @__PURE__ */ (0, jsx)(ScreenSaverCard, {}, "screenSaver")],
       guide: [/* @__PURE__ */ (0, jsx)(GuideCard, {}, "guide")],
       about: [/* @__PURE__ */ (0, jsx)(AboutCard, {}, "about"), /* @__PURE__ */ (0, jsx)(NoticeCard, {}, "notice")]
@@ -600,25 +691,18 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
       /* @__PURE__ */ (0, jsx)(FocusScope, { autoFocus: true, onBack: () => {
         onBack();
         return true;
-      }, children: /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, flexDirection: "row", gap: 48, paddingHorizontal: 48 }, children: [
-        /* @__PURE__ */ (0, jsxs)(View, { style: { width: RAIL, gap: 6, paddingTop: 18 }, children: [
-          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 18, marginBottom: 24 }, children: [
-            /* @__PURE__ */ (0, jsx)(JLMark, { height: 44 }),
-            /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 0 }, children: [
-              /* @__PURE__ */ (0, jsx)(Text, { style: text(36, colors.fg, { fontWeight: 700, letterSpacing: 1 }), children: t2("settings.title") }),
-              /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 17, lineHeight: 24, color: colors.subtle }, children: `v${VERSION_LABEL}` })
-            ] })
-          ] }),
+      }, children: /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, flexDirection: "row", gap: GAP, paddingHorizontal: EDGE }, children: [
+        /* @__PURE__ */ (0, jsxs)(View, { style: { width: RAIL, paddingTop: 40 }, children: [
           /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "settings:categories", children: CATEGORIES.map((item, index) => /* @__PURE__ */ (0, jsx)(View, {
             focusKey: `settings:cat:${item.id}`,
             autoFocus: item.id === start,
             onFocus: () => setCategory(item.id),
             onPress: () => focusLater("settings:content"),
-            style: (state) => [{ position: "relative", height: 64, flexDirection: "row", alignItems: "center", gap: 16, borderRadius: radius.md, paddingHorizontal: 14 }, category === item.id || state.focused ? { backgroundColor: colors.surface2 } : null],
+            style: { position: "relative", height: 84, marginBottom: 10, flexDirection: "row", alignItems: "center", gap: 20, borderRadius: radius.xl, paddingLeft: 40, paddingRight: 24, backgroundColor: category === item.id ? GLASS : "#00000000" },
             children: /* @__PURE__ */ (0, jsx)(CategoryFace, { icon: item.icon, label: t2(item.label), selected: category === item.id })
           }, item.id)) })
         ] }),
-        /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "settings:content", ends: ["down"], children: /* @__PURE__ */ (0, jsx)(ScrollView, { style: { flex: 1, gap: 32, paddingTop: 18, paddingBottom: 72 }, children: cards[category] }, category) })
+        /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "settings:content", ends: ["down"], children: /* @__PURE__ */ (0, jsx)(ScrollView, { style: { flex: 1, gap: 24, paddingTop: 40, paddingBottom: 72 }, children: cards[category] }, category) })
       ] }) }),
       adding ? /* @__PURE__ */ (0, jsx)(URLDialog, { title: t2("settings.feeds.add"), detail: t2("settings.feeds.addDetail"), submit: addFeed, onClose: () => {
         setAdding(false);
@@ -632,6 +716,10 @@ import { FocusScope, Image, Keyboard, Linking, ScrollView, Text, View, motion, u
       keying ? /* @__PURE__ */ (0, jsx)(URLDialog, { title: t2("settings.debrid.keyTitle"), detail: t2("settings.debrid.keyDetail"), initial: "", kind: "key", submit: setTorBoxKey, onClose: () => {
         setKeying(false);
         closed("settings:torbox:key");
+      } }) : null,
+      torFiles?.state === "list" ? jsx(OptionsSheet, { heading: t2("settings.torboxFilesTitle"), title: t2("settings.torboxFilesSubtitle"), items: torFiles.files.slice(0, 60).map((file) => ({ icon: /\.f?pkg$/i.test(file.name) ? "package" : /\.(?:rar|7z|zip)$/i.test(file.name) ? "archive" : "file", label: file.name, detail: file.item && file.item !== file.name ? `${formatBytes(file.size)} \u00b7 ${file.item}` : formatBytes(file.size), onSelect: () => takeFile(file) })), onClose: () => {
+        setTorFiles((now) => now?.state === "list" ? null : now);
+        closed("settings:torbox:files");
       } }) : null,
       keyingAll ? jsx(URLDialog, { title: t2("settings.alldebrid.key"), detail: t2("settings.alldebrid.keyDetail"), initial: "", submit: setAllDebridKey, onClose: () => {
         setKeyingAll(false);

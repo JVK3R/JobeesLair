@@ -37,6 +37,62 @@ JSValue install(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
   if (!id) return JS_ThrowPlainError(ctx, "packages.install: %s", error.c_str());
   return JS_NewUint32(ctx, id);
 }
+// MODIFIED (Jobee'sLair 1.0.2): installStream(url, name, {size, headers, connections, ringMiB}) and relink(id, url).
+bool line_text(JSContext* ctx, JSValueConst value, std::string& out, std::size_t limit) {
+  if (!JS_IsString(value)) return false;
+  std::size_t length = 0;
+  const char* input = JS_ToCStringLen(ctx, &length, value);
+  if (!input) return false;
+  const bool ok = length <= limit && !std::memchr(input, 0, length) && !std::memchr(input, '\n', length) && !std::memchr(input, '\r', length);
+  if (ok) out.assign(input, length);
+  JS_FreeCString(ctx, input);
+  return ok;
+}
+JSValue install_stream(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+  packages::Stream stream;
+  std::string name;
+  if (argc < 3 || !line_text(ctx, argv[0], stream.url, 8192) || !(stream.url.starts_with("https://") || stream.url.starts_with("http://")) ||
+      !line_text(ctx, argv[1], name, 200) || !JS_IsObject(argv[2]))
+    return JS_ThrowTypeError(ctx, "packages.installStream: expected an http(s) link, a name and options");
+  JSValue value = JS_GetPropertyStr(ctx, argv[2], "size");
+  double number = 0;
+  if (JS_IsNumber(value) && !JS_ToFloat64(ctx, &number, value) && number > 0 && number < 9007199254740992.0) stream.size = static_cast<std::uint64_t>(number);
+  JS_FreeValue(ctx, value);
+  value = JS_GetPropertyStr(ctx, argv[2], "connections");
+  if (JS_IsNumber(value) && !JS_ToFloat64(ctx, &number, value) && number >= 1 && number <= 16) stream.connections = static_cast<unsigned>(number);
+  JS_FreeValue(ctx, value);
+  value = JS_GetPropertyStr(ctx, argv[2], "ringMiB");
+  if (JS_IsNumber(value) && !JS_ToFloat64(ctx, &number, value) && number >= 16 && number <= 512) stream.ring_mib = static_cast<unsigned>(number);
+  JS_FreeValue(ctx, value);
+  value = JS_GetPropertyStr(ctx, argv[2], "headers");
+  bool valid = true;
+  if (JS_IsArray(value)) {
+    JSValue length_value = JS_GetPropertyStr(ctx, value, "length");
+    std::uint32_t count = 0;
+    JS_ToUint32(ctx, &count, length_value);
+    JS_FreeValue(ctx, length_value);
+    if (count > 16) valid = false;
+    for (std::uint32_t i = 0; valid && i < count; ++i) {
+      JSValue item = JS_GetPropertyUint32(ctx, value, i);
+      std::string header;
+      valid = line_text(ctx, item, header, 2200) && header.find(':') != std::string::npos;
+      if (valid) stream.headers.push_back(std::move(header));
+      JS_FreeValue(ctx, item);
+    }
+  }
+  JS_FreeValue(ctx, value);
+  if (!valid) return JS_ThrowTypeError(ctx, "packages.installStream: headers must be at most 16 \"Name: value\" lines");
+  std::string error;
+  const auto id = packages::install_stream(std::move(stream), std::move(name), error);
+  if (!id) return JS_ThrowPlainError(ctx, "packages.installStream: %s", error.c_str());
+  return JS_NewUint32(ctx, id);
+}
+JSValue relink(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+  std::uint32_t id = 0;
+  std::string url;
+  if (argc < 2 || JS_ToUint32(ctx, &id, argv[0]) || !line_text(ctx, argv[1], url, 8192)) return JS_ThrowTypeError(ctx, "packages.relink: expected task id and link");
+  return JS_NewBool(ctx, packages::relink(id, url));
+}
 JSValue cancel(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
   std::uint32_t id = 0;
   if (!argc || JS_ToUint32(ctx, &id, argv[0])) return JS_ThrowTypeError(ctx, "packages.cancel: expected task id");
@@ -55,6 +111,10 @@ JSValue poll(JSContext* ctx, JSValueConst, int, JSValueConst*) {
     JS_SetPropertyStr(ctx, item, "status", JS_NewString(ctx, snapshot.status.c_str()));
     JS_SetPropertyStr(ctx, item, "written", JS_NewFloat64(ctx, static_cast<double>(snapshot.written)));
     JS_SetPropertyStr(ctx, item, "total", snapshot.total ? JS_NewFloat64(ctx, static_cast<double>(snapshot.total)) : JS_NULL);
+    JS_SetPropertyStr(ctx, item, "needsLink", JS_NewBool(ctx, snapshot.needs_link));
+    JS_SetPropertyStr(ctx, item, "served", JS_NewFloat64(ctx, static_cast<double>(snapshot.served)));
+    JS_SetPropertyStr(ctx, item, "fetched", JS_NewFloat64(ctx, static_cast<double>(snapshot.fetched)));
+    JS_SetPropertyStr(ctx, item, "relinks", JS_NewUint32(ctx, snapshot.relinks));
     JS_SetPropertyUint32(ctx, out, index++, item);
   }
   return out;
@@ -65,6 +125,8 @@ JSValue ps5_react_package_api(JSContext* ctx) {
   JSValue api = JS_NewObject(ctx);
   JS_SetPropertyStr(ctx, api, "install", JS_NewCFunction(ctx, install, "install", 2));
   JS_SetPropertyStr(ctx, api, "cancel", JS_NewCFunction(ctx, cancel, "cancel", 1));
+  JS_SetPropertyStr(ctx, api, "installStream", JS_NewCFunction(ctx, install_stream, "installStream", 3));
+  JS_SetPropertyStr(ctx, api, "relink", JS_NewCFunction(ctx, relink, "relink", 2));
   JS_SetPropertyStr(ctx, api, "poll", JS_NewCFunction(ctx, poll, "poll", 0));
   return api;
 }

@@ -7,7 +7,7 @@ import { sourceKind, webURL } from './download-sources.js';
   var VIKING_PREFIX = "https://vikingfile.com/d/";
   // The file page a LinkVault vault opens; the capture's page mode returns it.
   var VIKING_PAGE_PREFIX = "https://vikingfile.com/f/";
-  var VIKING_PREFIXES = [VIKING_PREFIX, "https://vik1ngfile.site/d/"];
+  var VIKING_PREFIXES = [VIKING_PREFIX, "https://vik1ngfile.site/d/", "https://vik1ngf1le.online/d/"];
   var vikingPath = (url) => {
     const prefix = VIKING_PREFIXES.find((item) => url.startsWith(item));
     return prefix ? url.slice(prefix.length) : "";
@@ -59,10 +59,17 @@ import { sourceKind, webURL } from './download-sources.js';
     const power = { B: 0, KB: 1, KIB: 1, MB: 2, MIB: 2, GB: 3, GIB: 3, TB: 4, TIB: 4 }[unit];
     return (unit.includes("I") ? [1024] : [1e3, 1024]).some((base) => Math.abs(bytes / base ** power - value) <= 0.5 * 10 ** -precision);
   }
+  // 1.0.2: VikingFile's own servers (any of its subdomains), and its storage at OVH in any region (it began sending
+  // files from Strasbourg, .s3.sbg., in December 2026: "Viking files not working, was working earlier" on 1.0.1) or
+  // at Cloudflare R2. The byte-range check after the redirect (name, size, identity) still decides.
+  var vikingTransferHost = (host) => host === "vikingfile.com" || host.endsWith(".vikingfile.com") || host === "vik1ngfile.site" || host.endsWith(".vik1ngfile.site") || host === "vik1ngf1le.online" || host.endsWith(".vik1ngf1le.online") || /^[a-z0-9.-]+\.s3\.[a-z0-9-]+\.io\.cloud\.ovh\.net$/.test(host) || /^[a-z0-9.-]+\.r2\.cloudflarestorage\.com$/.test(host);
   function transferURL(url) {
     const parsed = webURL(url);
-    if (!url.startsWith("https://") || parsed.origin !== `https://${parsed.host}` || parsed.path.includes("#") || !(["vikingfile.com", "ar.vikingfile.com", "vik1ngfile.site"].includes(parsed.host) || parsed.host.endsWith(".s3.bhs.io.cloud.ovh.net") || parsed.host.endsWith(".r2.cloudflarestorage.com")))
+    if (!url.startsWith("https://") || parsed.origin !== `https://${parsed.host}` || parsed.path.includes("#") || !vikingTransferHost(parsed.host)) {
+      // The host alone in the log (the path and query carry the file's signed token), so a new server shows in reports.
+      console.log(`[browser-capture] download host refused: ${url.startsWith("https://") ? parsed.host : "not https"}`);
       throw new Error("Captured file redirected to an unsupported download host.");
+    }
     return url;
   }
   async function rangeProbe(http, url, signal) {
@@ -85,8 +92,22 @@ import { sourceKind, webURL } from './download-sources.js';
     const response = await rangeProbe(http, url, signal);
     const range = /^bytes 0-0\/(\d+)$/i.exec(response.headers?.["content-range"] || "");
     const bytes = Number(range?.[1]);
-    if (!response.ok || response.status !== 206 || Number(response.headers?.["content-length"]) !== 1 || /html|json|xml|text\//i.test(response.headers?.["content-type"] || "") || (await response.text()).length !== 1 || !Number.isSafeInteger(bytes) || bytes <= 0 || !matchingSize(bytes, metadata))
+    const type = response.headers?.["content-type"] || "";
+    // 12-30: which check refused it goes to the log, with the host (1.0.1 said only "failed validation", 187 VikingFile
+    // captures on 1.0.1, so the cause could not be read). Never the path or query: they carry the file's token.
+    const refusal = !response.ok || response.status !== 206 ? `HTTP ${response.status}` : Number(response.headers?.["content-length"]) !== 1 ? `length ${response.headers?.["content-length"] ?? "none"}` :
+      /html|json|xml|text\//i.test(type) ? `type ${type}` : (await response.text()).length !== 1 ? "a body that is not one byte" :
+      !Number.isSafeInteger(bytes) || bytes <= 0 ? `range ${response.headers?.["content-range"] ?? "none"}` :
+      !matchingSize(bytes, metadata) ? `${bytes} bytes where the page says ${metadata.displaySize ? `${metadata.displaySize.value} ${metadata.displaySize.unit}` : metadata.expectedBytes ?? "?"}` : "";
+    if (refusal) {
+      let host = "?";
+      try {
+        host = webURL(response.url || url).host;
+      } catch {
+      }
+      console.log(`[browser-capture] VikingFile's file at ${host} refused: ${refusal}`);
       throw new Error("Captured file failed validation or expired. Reopen the page and retry.");
+    }
     const disposition = response.headers?.["content-disposition"];
     if (disposition) {
       const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
@@ -102,7 +123,7 @@ import { sourceKind, webURL } from './download-sources.js';
   async function describeVikingCapture(http, release, signal) {
     const url = release.browserUrl || release.url;
     const page2 = webURL(url);
-    if (!["vikingfile.com", "vik1ngfile.site"].includes(page2.host) || !/^\/f\/[a-z0-9]{10}$/i.test(page2.path))
+    if (!["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"].includes(page2.host) || !/^\/f\/[a-z0-9]{10}$/i.test(page2.path))
       throw new Error("Unsupported Vikingfile page. Enter the final file link.");
     const response = await http.request(url, { signal, maxBytes: 1024 * 1024 });
     if (!response.ok) throw new Error(`Vikingfile metadata HTTP ${response.status}. Enter the final file link.`);
@@ -137,4 +158,4 @@ import { sourceKind, webURL } from './download-sources.js';
       throw new Error(`Captured file is part ${named[1]}, not part ${part}. Reopen the page and download that part.`);
   }
 
-export { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetadata, refuseOtherPart, requirePart, validateVikingCapture, vikingLinkPage };
+export { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, vikingTransferHost, linkPageMetadata, refuseOtherPart, requirePart, validateVikingCapture, vikingLinkPage };

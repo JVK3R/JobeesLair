@@ -35,7 +35,9 @@ namespace {
 constexpr std::uint64_t max_decoder_memory = 64ULL * 1024 * 1024;
 constexpr std::uint64_t mib = 1024 * 1024;
 constexpr std::uint64_t unbounded = UINT64_MAX;
-constexpr unsigned max_coders = 64;
+// A 7z folder's coders, and one coder's streams: libarchive opens no folder with more than four coders, and
+// BCJ2, the widest coder there is, takes four streams.
+constexpr unsigned max_coders = 4;
 const std::string too_much_memory = "This archive needs more memory to extract than the console app can use.";
 const std::string malformed = "Unsupported or incomplete archive.";
 const std::string too_many_entries = "Archive has too many entries.";
@@ -354,7 +356,8 @@ bool parse_folder(Cursor& cursor, Folder& folder) {
 bool parse_unpack_info(Cursor& cursor, Streams& streams) {
   if (cursor.byte() != property::folder) return false;
   const auto count = cursor.number();
-  if (count > max_entries || cursor.byte()) return false;
+  // One folder table per stream set, as 7-Zip writes it.
+  if (count > max_entries || cursor.byte() || !streams.folders.empty()) return false;
   streams.folders.resize(count);
   std::uint64_t first_pack = 0;
   for (auto& item : streams.folders) {

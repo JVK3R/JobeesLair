@@ -59,7 +59,7 @@ JSValue load(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
   int width = 0, height = 0, fit = 0;
   if (JS_ToInt32(ctx, &width, argv[1]) || JS_ToInt32(ctx, &height, argv[2]) || JS_ToInt32(ctx, &fit, argv[3]))
     return JS_EXCEPTION;
-  if (width < 1 || height < 1 || width > 8192 || height > 8192 || fit < 0 || fit > 3)
+  if (width < 1 || height < 1 || width > 8192 || height > 8192 || fit < 0 || fit > 4)
     return JS_ThrowRangeError(ctx, "image.load %s: box %dx%d must be 1..8192 pixels per side", url.c_str(), width, height);
   const bool prefetch = argc > 4 && JS_ToBool(ctx, argv[4]) == 1;
   images::Result result;

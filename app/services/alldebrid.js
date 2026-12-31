@@ -114,7 +114,9 @@ import { isoDate } from '../state/clock.js';
           }
         }
         if (!url) throw new AllDebridError("NO_LINK", "AllDebrid didn't give a download link. Choose another source.");
-        return { url, name: typeof data.filename === "string" ? data.filename : null, size: Number(data.filesize) || null };
+        // 1.0.2: AllDebrid names the most connections its server takes for the file (max_chunks); the queue keeps under it.
+        const chunks = Math.floor(Number(data.max_chunks));
+        return { url, name: typeof data.filename === "string" ? data.filename : null, size: Number(data.filesize) || null, ...chunks >= 1 ? { maxChunks: chunks } : {} };
       },
       /**
        * `magnet` as a direct link: the torrent added to the account, waited for while AllDebrid fetches it (up to
@@ -145,7 +147,7 @@ import { isoDate } from '../state/clock.js';
         const pick = (filename && links.find((item) => stem(item.filename) === stem(filename))) ?? (links.length === 1 ? links[0] : total > 0 && (Number(largest.size) || 0) >= total * ALONE_ABOVE ? largest : null);
         if (!pick) throw new AllDebridError("MANY_FILES", "This torrent holds several files, and AllDebrid can't pack them into one download. TorBox can, or choose another source.");
         const unlocked = await api.resolve(pick.link, { signal, maxWaitMs, pollMs });
-        return { url: unlocked.url, name: typeof pick.filename === "string" ? pick.filename : unlocked.name, size: Number(pick.size) || unlocked.size };
+        return { url: unlocked.url, name: typeof pick.filename === "string" ? pick.filename : unlocked.name, size: Number(pick.size) || unlocked.size, ...unlocked.maxChunks ? { maxChunks: unlocked.maxChunks } : {} };
       }
     };
     return api;

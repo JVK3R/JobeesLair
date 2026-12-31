@@ -45,12 +45,42 @@ namespace {
 // The hooks cannot tell which decode allocates: one that fails while this moved is treated as out of
 // memory and retried, which under heap pressure is right for any of them.
 std::atomic<unsigned> stb_failed_allocations{0};
+// The largest block the decode running on a thread asks stb_image for follows from the image's header, so
+// each decode names it and a larger request fails that decode alone, without counting as out of memory.
+// One slot per decoding thread, found by its id: the title has never used thread_local.
+struct BlockLimit {
+  std::atomic<std::uintptr_t> thread{0};
+  std::atomic<std::size_t> bytes{0};
+};
+BlockLimit block_limits[16];
+std::uintptr_t this_thread() { return (std::uintptr_t)pthread_self(); }
+bool over_block_limit(std::size_t size) {
+  const auto self = this_thread();
+  for (auto& slot : block_limits)
+    if (slot.thread.load() == self) return size > slot.bytes.load();
+  return false;
+}
+struct BlockLimitScope {
+  BlockLimit* slot = nullptr;
+  explicit BlockLimitScope(std::size_t bytes) {
+    for (auto& candidate : block_limits) {
+      std::uintptr_t unused = 0;
+      if (!candidate.thread.compare_exchange_strong(unused, this_thread())) continue;
+      candidate.bytes = bytes;
+      slot = &candidate;
+      break;
+    }
+  }
+  ~BlockLimitScope() { if (slot) slot->thread = 0; }
+};
 void* stb_malloc(std::size_t size) {
+  if (over_block_limit(size)) return nullptr;
   void* p = std::malloc(size);
   if (!p) ++stb_failed_allocations;
   return p;
 }
 void* stb_realloc(void* address, std::size_t size) {
+  if (over_block_limit(size)) return nullptr;
   void* p = std::realloc(address, size);
   if (!p) ++stb_failed_allocations;
   return p;
@@ -102,6 +132,13 @@ constexpr unsigned kDecoders = 4;
 // the source limit took when a single thread decoded; one always runs, whatever it holds.
 constexpr std::size_t kDecodeBytesPerPixel = 8;
 constexpr std::size_t kDecodeBudget = kMaxSourcePixels * kDecodeBytesPerPixel;
+// A side longer than this is no cover or backdrop, and JPEG rounds each side up to whole blocks.
+constexpr int kMaxSourceSide = 16384;
+// stb_image's largest single block: an interlaced 16-bit PNG's rows as it inflates them, twice the usual
+// 8 bytes per pixel, plus JPEG's block rounding; or a small PNG's data, gathered whole.
+std::size_t largest_block(int width, int height, std::size_t encoded) {
+  return std::max(static_cast<std::size_t>(width) * height * kDecodeBytesPerPixel * 2 + 1024 * 1024, encoded * 2 + 64 * 1024);
+}
 // While a download runs it holds up to 64 connections and their TLS state; images take fewer.
 #if PS5_REACT_SCE_HTTP
 constexpr unsigned kDownloadConnections = 3;
@@ -194,8 +231,14 @@ bool sony_host(const std::string& raw) {
   if (const std::size_t colon = host.find(':'); colon != std::string::npos) host.erase(colon);
   while (!host.empty() && host.back() == '.') host.pop_back();
   for (char& c : host) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+#ifdef PS5_REACT_TEST_SONY_DOMAIN
+  // tools/test_images.py: a domain that never resolves stands in for Sony's, so no test asks Sony anything.
+  static constexpr std::array<const char*, 8> kSony = {"playstation.net", "playstation.com", "playstation.org", "sony.com",
+                                                       "sony.net", "sonyentertainmentnetwork.com", "scea.com", PS5_REACT_TEST_SONY_DOMAIN};
+#else
   static constexpr std::array<const char*, 7> kSony = {"playstation.net", "playstation.com", "playstation.org", "sony.com",
                                                        "sony.net", "sonyentertainmentnetwork.com", "scea.com"};
+#endif
   for (const char* domain : kSony) {
     const std::string d(domain);
     if (host == d || (host.size() > d.size() && host.compare(host.size() - d.size(), d.size(), d) == 0 && host[host.size() - d.size() - 1] == '.'))
@@ -425,6 +468,46 @@ std::int32_t vivid_color(const std::uint32_t* pixels, int width, int height) {
   return channel(red[best]) << 16 | channel(green[best]) << 8 | channel(blue[best]);
 }
 
+// Fit::wash: three box blurs each way (close to a Gaussian), then each pixel's saturation raised and its brightness
+// brought into a dark range, so light type reads over any art.
+void wash(Entry& entry) {
+  const int width = entry.width, height = entry.height;
+  constexpr int radius = 3;
+  std::vector<std::array<float, 3>> from(static_cast<std::size_t>(width) * height), to(from.size());
+  for (std::size_t i = 0; i < from.size(); ++i)
+    for (int k = 0; k < 3; ++k) from[i][k] = static_cast<float>(entry.pixels[i] >> (16 - 8 * k) & 255) / 255.0f;
+  for (int pass = 0; pass < 6; ++pass) {
+    const bool across = pass % 2 == 0;
+    for (int y = 0; y < height; ++y)
+      for (int x = 0; x < width; ++x) {
+        std::array<float, 3> sum{};
+        for (int d = -radius; d <= radius; ++d) {
+          const int sx = across ? std::clamp(x + d, 0, width - 1) : x, sy = across ? y : std::clamp(y + d, 0, height - 1);
+          const auto& pixel = from[static_cast<std::size_t>(sy) * width + sx];
+          for (int k = 0; k < 3; ++k) sum[k] += pixel[k];
+        }
+        for (float& value : sum) value /= 2 * radius + 1;
+        to[static_cast<std::size_t>(y) * width + x] = sum;
+      }
+    from.swap(to);
+  }
+  for (std::size_t i = 0; i < from.size(); ++i) {
+    const float high = std::max({from[i][0], from[i][1], from[i][2]}), low = std::min({from[i][0], from[i][1], from[i][2]});
+    const float range = high - low, saturation = high > 0 ? range / high : 0;
+    const float wanted = std::min(1.0f, saturation * 1.4f + (range > 0 ? 0.08f : 0.0f));
+    // White and pale art comes down further than a colour does: grey type still reads over it.
+    const float bright = (0.10f + high * 0.62f) * (1 - 0.5f * high * (1 - wanted));
+    std::uint32_t pixel = 0xff;
+    for (int k = 0; k < 3; ++k) {
+      // How far the channel lies below the peak, as a share of the whole range: the hue, kept as it is.
+      const float below = range > 0 ? (high - from[i][k]) / range : 0;
+      pixel = pixel << 8 | static_cast<std::uint32_t>(std::clamp(std::lround(bright * (1 - below * wanted) * 255), 0L, 255L));
+    }
+    entry.pixels[i] = pixel;
+  }
+  entry.opaque = true;
+}
+
 // Returns false when the heap ran out, so the load can be tried again later.
 bool decode(Entry& entry) {
   const auto* bytes = reinterpret_cast<const stbi_uc*>(entry.body->data);
@@ -436,20 +519,25 @@ bool decode(Entry& entry) {
   if (!stbi_info_from_memory(bytes, size, &width, &height, &components)) {
     retry = out_of_memory();
     entry.error = message(entry, retry ? "out of memory to decode" : "not a decodable JPEG or PNG");
-  } else if (static_cast<std::uint64_t>(width) * height > kMaxSourcePixels) {
+  } else if (static_cast<std::uint64_t>(width) * height > kMaxSourcePixels || width > kMaxSourceSide || height > kMaxSourceSide) {
     entry.error = message(entry, std::to_string(width) + "x" + std::to_string(height) +
                           " exceeds the 5-megapixel source limit");
   }
   if (!entry.error.empty()) { entry.body.reset(); return !retry; }
   const int channels = components == 2 || components == 4 ? 4 : 3;
-  const Plan p = plan(width, height, entry.box_width, entry.box_height, entry.fit);
+  const Plan p = entry.fit == Fit::wash ? plan(width, height, kWashSide, kWashSide, Fit::stretch)
+                                        : plan(width, height, entry.box_width, entry.box_height, entry.fit);
   const std::size_t need = static_cast<std::size_t>(width) * height * 8 + static_cast<std::size_t>(p.out_width) * p.out_height * 4;
   if (const Heap h = heap(); h.size && h.live + need > h.size / 100 * kCeilingPercent) {
     entry.body.reset();
     entry.error = message(entry, "out of memory to decode (heap near full)");
     return false;
   }
-  stbi_uc* source = stbi_load_from_memory(bytes, size, &width, &height, &components, channels);
+  stbi_uc* source = nullptr;
+  {
+    const BlockLimitScope limit(largest_block(width, height, entry.body->size));
+    source = stbi_load_from_memory(bytes, size, &width, &height, &components, channels);
+  }
   entry.body.reset();
   if (!source) {
     retry = out_of_memory();
@@ -461,6 +549,7 @@ bool decode(Entry& entry) {
   stbi_image_free(source);
   if (!resampled) { entry.error = message(entry, "out of memory for decoded pixels"); return false; }
   entry.color = vivid_color(entry.pixels, entry.width, entry.height);
+  if (entry.fit == Fit::wash) wash(entry);
   return true;
 }
 
@@ -869,6 +958,12 @@ private:
       decode_later({std::move(entry)}, body);
       return;
     }
+    // MODIFIED (Jobee'sLair 1.0.2 cycle 2): once one of Sony's hosts refused this session, none of them is asked
+    // again: half of 1.0.1's consoles block them (DNS), and each picture asked one more time (6 to 103 a log).
+    if (!sony_refused_.empty() && sony_host(host_of(entry->url))) {
+      fail(entry, "not asked: " + sony_refused_ + " refused this session");
+      return;
+    }
     for (Transfer& t : transfers_) if (busy(t) && t.url == entry->url) {
       t.entries.push_back(std::move(entry));
 #if PS5_REACT_SCE_HTTP
@@ -913,6 +1008,7 @@ private:
       }
       if (cached(url) || disk_.has(url) || std::any_of(transfers_.begin(), transfers_.end(),
           [&](const Transfer& t) { return busy(t) && t.url == url; })) continue;
+      if (!sony_refused_.empty() && sony_host(host_of(url))) continue;
       Transfer* t = begin(url, true);
       if (!t) { std::lock_guard lock(mutex_); warms_.push_front(std::move(url)); return; }
       if (!send(*t)) { t->warm = false; return; }
@@ -1033,6 +1129,15 @@ private:
     // (Jobee'sLair 1.0: never for Sony's own hosts; see sony_host.)
     const bool sony = sony_host(host);
     const bool blocked = refusal && !sony;
+    // (1.0.2 cycle 2: and once they refuse, none is asked again until the app restarts; see start_fetch.
+    // 1.0.2 Pre Release 5: that takes two refusals, or one after another host's picture loaded this session, so
+    // a launch before the network is up does not count as the block.)
+    if (result == CURLE_OK && !sony && status >= 200 && status < 300) other_loaded_ = true;
+    if (sony && refusal && sony_refused_.empty() && (++sony_refusals_ >= 2 || other_loaded_)) {
+      sony_refused_ = host;
+      network::platform_log(("images: " + host + " refused (" + curl_easy_strerror(result) +
+                             "); Sony's pictures are not asked for again until the app restarts").c_str());
+    }
     // Only a failure on the host's current route moves it on: the loads sent before a switch fail
     // together, and one switch covers them all. A pinned address that stops answering is looked up
     // again on the same server first.
@@ -1253,6 +1358,11 @@ private:
   std::vector<curl_slist*> doh_pins_;
   CURLM* multi_ = nullptr;
 #endif
+  // The Sony host whose refusal stopped Sony's pictures this session (fetch thread only); empty while none has.
+  std::string sony_refused_;
+  // Sony's refusals so far, and whether a picture of another host has loaded (fetch thread only).
+  unsigned sony_refusals_ = 0;
+  bool other_loaded_ = false;
   // Decode costs of the images being decoded, guarded by the mutex.
   std::size_t decoding_ = 0;
   pthread_t fetch_thread_{};

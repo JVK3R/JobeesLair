@@ -2,6 +2,7 @@
 // reconstructed from the esbuild bundle in eboot.bin
 
 import '../assets/Exo2.ttf';
+import '../assets/Exo2-SemiBold.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { useMemo } from 'react';
 import { preferredRelease, sourceSections } from './sources.js';
@@ -12,12 +13,13 @@ import { FocusRing } from '../ui/FocusRing.jsx';
 import { PlatformBadge } from '../ui/PlatformBadge.jsx';
 import { SideSheet } from '../ui/SideSheet.jsx';
 import { colors, radius } from '../ui/colors.js';
+import { GLASS_STRONG } from '../ui/joui.jsx';
 import { Text, View, useIsFocused } from '@ps5-react/core';
 
   function summary2(edition2) {
     const releases = edition2.releases || [];
     const bytes = releases[preferredRelease(releases)]?.sizeBytes;
-    const sources = sourceSections(releases).filter(({ group }) => group !== "dlc" && group !== "backport" && group !== "unavailable").reduce((sum, { items }) => sum + items.length, 0);
+    const sources = sourceSections(releases).filter(({ group }) => group !== "update" && group !== "dlc" && group !== "backport" && group !== "unavailable").reduce((sum, { items }) => sum + items.length, 0);
     return [bytes ? formatBytes(bytes) : edition2.sizeGb ? formatSize(edition2.sizeGb) : null, t("versions.sources", { count: sources })];
   }
   function VersionFace({ edition: edition2, here, twin, recommended }) {
@@ -31,7 +33,7 @@ import { Text, View, useIsFocused } from '@ps5-react/core';
       /* @__PURE__ */ (0, jsx)(FocusRing, {}),
       /* @__PURE__ */ (0, jsx)(PlatformBadge, { platforms: [edition2.platform] }),
       /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, gap: 3 }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 23, fontWeight: 600, color: colors.fg }, children: twin ? [name, edition2.region, edition2.titleId].filter(Boolean).join(" \xB7 ") : name }),
+        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2-SemiBold", fontSize: 24, color: colors.fg }, children: twin ? [name, edition2.region, edition2.titleId].filter(Boolean).join(" \xB7 ") : name }),
         /* @__PURE__ */ (0, jsx)(Text, { style: [{ fontFamily: "Exo2", fontSize: 21, lineHeight: 30 }, { color: focused ? colors.fg : colors.muted }], children: t2(recommended ? "versions.recommended" : `versions.note.${edition2.platform}`) }),
         /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 21, color: colors.subtle, lineHeight: 30 }, children: detail2 })
       ] })
@@ -43,7 +45,7 @@ import { Text, View, useIsFocused } from '@ps5-react/core';
       (edition2, index) => /* @__PURE__ */ (0, jsx)(View, { autoFocus: index === 0, onPress: () => {
         onClose();
         submit(edition2);
-      }, style: (_state) => [{ position: "relative", flexDirection: "row", alignItems: "center", gap: 24, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 24 }, _state.focused ? { backgroundColor: colors.surface2 } : null], children: /* @__PURE__ */ (0, jsx)(
+      }, style: (_state) => [{ position: "relative", flexDirection: "row", alignItems: "center", gap: 24, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 24 }, _state.focused ? { backgroundColor: GLASS_STRONG } : null], children: /* @__PURE__ */ (0, jsx)(
         VersionFace,
         {
           edition: edition2,

@@ -199,9 +199,9 @@ def main():
     parts=[]
     for i in range(3):
      part=root/f"{name}-part-{i}";part.write_bytes(blob[i*len(blob)//3:(i+1)*len(blob)//3]);parts.append(part)
-    result=run(name+"-volumes",parts,password="DLPSGAME.COM")
-    assert result[0]=="completed",result
-    assert (root/(name+"-volumes")/"game.ffpfsc").read_bytes()==DATA
+    # One RAR cut into pieces that are not volumes: no reader takes it (archives.cpp open_archive).
+    result=run(name+"-pieces",parts,password="DLPSGAME.COM")
+    assert result[0]=="failed" and not (root/(name+"-pieces")).exists(),result
    # The ignored service payload must still be complete; never accept a truncated input.
    truncated=root/(name+"-truncated.rar");truncated.write_bytes(blob[:-100])
    result=run(name+"-truncated",[truncated],password="DLPSGAME.COM")
@@ -326,13 +326,28 @@ def main():
    assert worker(parts[1:],password)==["ready","fail "+NO_FIRST],(name,worker(parts[1:],password))
    assert run(name+"-no-first",parts[1:],password=password)[-1]==NO_FIRST
    assert not (root/(name+"-no-last")).exists() and not (root/(name+"-no-first")).exists()
-  # Headers it cannot read leave the reason to the extraction: a wrong or missing password stays one. RAR4
-  # has no password check, so a wrong one reads as damaged headers, as before.
+  # Headers it cannot read leave the reason to the extraction: a wrong or missing password stays one.
+  # MODIFIED (Jobee'sLair 1.0.2): said before any volume check, the set whole or short of its last volume, so
+  # the app goes on to its next password. RAR4 has no password check: its first encrypted header failing to
+  # decrypt reads as a wrong password (it read as a damaged archive, which stopped the app's list).
+  MISSING="RAR archive password is missing.";WRONG="Incorrect RAR archive password."
   for password in ["wrong",None]:
-   for parts,rar5 in [(real[:-1],True),(rar4[:-1],False)]:
+   for parts in [real,real[:-1],rar4,rar4[:-1]]:
     result=run("rar-check-password",parts,password=password)
-    expected="checksum" if password and not rar5 else "password"
-    assert result[0]=="failed" and expected in result[-1].lower(),result
+    assert result[0]=="failed" and result[-1]==(WRONG if password else MISSING),result
+    assert worker(parts,password)==["ready","fail "+(WRONG if password else MISSING)],worker(parts,password)
+  # A two-volume set with encrypted headers (rar a -ma5 -hp -v), the site-wide password in brackets: missing and
+  # wrong are said first, the right one opens it, and only then is a missing last volume named.
+  duo=[]
+  for i,blob in enumerate(encrypted_rar5(DATA,password="(DLPSGAME.COM)",volumes=2)):
+   volume=root/f"duo.part{i+1}.rar";volume.write_bytes(blob);duo.append(volume)
+  for password,expected in [(None,MISSING),("DLPSGAME.COM",WRONG)]:
+   assert worker(duo,password)==["ready","fail "+expected]
+   assert worker(duo[:1],password)==["ready","fail "+expected]
+  assert worker(duo,"(DLPSGAME.COM)")[-1]=="ok"
+  assert worker(duo[:1],"(DLPSGAME.COM)")==["ready","fail "+NO_LAST]
+  # Headers in the open (only the data encrypted): nothing to say before the volume checks.
+  assert worker(rar5_open[:-1],None)==["ready","fail "+NO_LAST]
   # Single volumes: RAR4 with and without an end block, and one cut short.
   for name,blob in [("rar4-single",plain_rar4("game.bin",DATA)),("rar4-single-no-end",plain_rar4("game.bin",DATA,end=False))]:
    single=root/(name+".rar");single.write_bytes(blob)

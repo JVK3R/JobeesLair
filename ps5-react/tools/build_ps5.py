@@ -17,7 +17,7 @@ import urllib.request
 import zipfile
 
 from rar_worker import build as build_rar_worker, unrar_source
-from common import layouts, layout_directory, resource_files, app_payloads, ROOT, DEPS, LOCK, run, digest, verify, fetch, app_files, bundle, dependency, stb_image, refresh_rate_mask
+from common import layouts, layout_directory, resource_files, app_payloads, ROOT, DEPS, LOCK, run, digest, verify, fetch, app_files, bundle, dependency, stb_image, refresh_rate_mask, checkout
 from network_ports import ports, copy_notices
 import ffmpeg
 from text_fonts import harfbuzz, sheenbidi
@@ -32,6 +32,34 @@ RT_HASH = LOCK["runtimeShim"]["sha256"]
 BUILTINS_PACKAGE = LOCK["compilerRt"]["package"]
 BUILTINS_HASH = LOCK["compilerRt"]["sha256"]
 
+def payload_sdk(llvm):
+    """MODIFIED (Jobee'sLair 1.0.2): the payload SDK at the lock's revision (sdk.revision, firmware up to 14.42), built
+    from its source once into .deps/sdk-<revision>: its libraries with the host LLVM, then libc++ with its own script.
+    A build that names no --payload-sdk gets this one, never an older release made for an earlier firmware."""
+    item = LOCK["sdk"]
+    prefix = DEPS / f"sdk-{item['revision'][:12]}"
+    if (prefix / ".complete").exists() and (prefix / ".complete").read_text().strip() == item["revision"]:
+        return prefix
+    source = DEPS / "sdkSource"
+    checkout(source, item["url"], item["revision"])
+    shutil.rmtree(prefix, ignore_errors=True)
+    prefix.mkdir(parents=True)
+    env = dict(os.environ)
+    if (llvm / "llvm-config").exists(): env["LLVM_CONFIG"] = str(llvm / "llvm-config")
+    run(["make", "-C", source, "install", f"DESTDIR={prefix}"], env=env)
+    run(["bash", source / "libcxx.sh"], env=dict(env, PS5_PAYLOAD_SDK=str(prefix)))
+    if not (prefix / "bin/prospero-lld").exists() or not (prefix / "target/lib/libc++.a").exists():
+        raise RuntimeError(f"the payload SDK built from {item['revision']} is incomplete: {prefix}")
+    (prefix / ".complete").write_text(item["revision"] + "\n")
+    return prefix
+
+def ca_bundle():
+    """MODIFIED (Jobee'sLair 1.0.2): Mozilla's certificate list as curl publishes it (MPL-2.0), shipped as cacert.pem and
+    merged with the console's own list at startup (native/ps5/network_platform.cpp), so a firmware whose list has aged
+    still reaches hosts signed by newer roots."""
+    item = LOCK["caBundle"]
+    return fetch(item["url"], DEPS / "ca-bundle" / Path(item["url"]).name, item["sha256"])
+
 def main():
     global BUILD, TITLE
     parser = argparse.ArgumentParser()
@@ -41,7 +69,8 @@ def main():
     parser.add_argument("--compile-only", action="store_true", help="Validate the PS5 ELF without generating an application package")
     parser.add_argument("--ui-reference", type=Path, default=DEPS / "platform")
     parser.add_argument("--embedded-react", type=Path, default=DEPS / "embeddedReact")
-    parser.add_argument("--payload-sdk", type=Path, default=DEPS / "sdk/ps5-payload-sdk")
+    # Unset: the lock's revision, built from source (payload_sdk).
+    parser.add_argument("--payload-sdk", type=Path)
     # Homebrew's LLVM 18 on macOS; Debian and Ubuntu install llvm-18 under /usr/lib/llvm-18.
     parser.add_argument("--llvm", type=Path, default=Path("/opt/homebrew/opt/llvm@18/bin") if sys.platform == "darwin"
                         else Path("/usr/lib/llvm-18/bin"))
@@ -53,16 +82,10 @@ def main():
         directory.mkdir(parents=True, exist_ok=True)
     hui = dependency("platform", args.ui_reference)
     er = dependency("embeddedReact", args.embedded_react)
-    sdk = args.payload_sdk.resolve()
     llvm = args.llvm.resolve()
+    sdk = args.payload_sdk.resolve() if args.payload_sdk else payload_sdk(llvm)
     if not (sdk / "bin/prospero-lld").exists():
-        package = fetch(LOCK["sdk"]["url"], DEPS / "sdk.zip", LOCK["sdk"]["sha256"])
-        with zipfile.ZipFile(package) as archive:
-            archive.extractall(DEPS / "sdk")
-        for path in (sdk / "bin").iterdir():
-            path.chmod(path.stat().st_mode | 0o111)
-        if not (sdk / "bin/prospero-lld").exists():
-            raise RuntimeError("SDK archive layout differs; set --payload-sdk")
+        raise RuntimeError(f"no payload SDK at {sdk}: name a built one with --payload-sdk, or leave it out to build the lock's")
     env = dict(os.environ, LLVM_CONFIG=str(llvm / "llvm-config"),
                PS5_CLANG=str(llvm / "clang"), PS5_PAYLOAD_SDK=str(sdk), USE_CCACHE="0")
 
@@ -164,7 +187,7 @@ def main():
                ROOT / "native/shared/image_loader.cpp", ROOT / "native/shared/image_api.cpp",
                ROOT / "native/shared/sound_api.cpp", layout_dirs[0] / "sounds.generated.c",
                ROOT / "native/shared/audio_sink.cpp", ROOT / "native/shared/audio_output_api.cpp", ROOT / "native/ps5/bitstream_output.cpp",
-               ROOT / "native/shared/gl_presenter.cpp", ROOT / "native/shared/gl_video.cpp", ROOT / "native/shared/gl_upscale.cpp", ROOT / "native/shared/video_api.cpp",
+               ROOT / "native/shared/gl_presenter.cpp", ROOT / "native/shared/gl_scene.cpp", ROOT / "native/shared/scene_api.cpp", ROOT / "native/shared/gl_video.cpp", ROOT / "native/shared/gl_upscale.cpp", ROOT / "native/shared/video_api.cpp",
                ROOT / "native/shared/frame_stats.cpp", ROOT / "native/shared/js_heap.cpp", ROOT / "native/shared/js_profiler.cpp", ROOT / "native/shared/damage_tracker.cpp", ROOT / "native/shared/render_workers.cpp", ROOT / "native/shared/input_script.cpp", ROOT / "native/shared/screenshot.cpp", ROOT / "native/shared/text_shaper.cpp", *layout_assets,
                layouts_c, *[hui / ("src/platform/ps5/" + n + ".cpp") for n in ("display_egl", "pad", "system", "audio_out")],
                hui / "src/core/input.cpp", hui / "src/audio/mixer.cpp", hui / "src/runtime/app_heap.c", hui / "src/runtime/runtime_shims.c",
@@ -249,7 +272,8 @@ def main():
          "--companion-sdk", "0x08050001", "--file-name", "eboot.elf"])
     # The PKG installer runs as a loader payload: an app may not use the console's install service.
     installer = BUILD / "pkg-installer.elf"
-    run([sdk / "bin/prospero-clang", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-o", installer,
+    # MODIFIED (Jobee'sLair 1.0.2): without the read-ahead proxy (files only, as before); pkg-stream.elf has it.
+    run([sdk / "bin/prospero-clang", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-DPKG_INSTALLER_NO_STREAM", "-o", installer,
          ROOT / "native/ps5/payloads/pkg_installer.c", "-lkernel_sys", "-lSceUserService"],
         env=env, log=BUILD / "pkg-installer.log")
     # RAR sets extract in a payload of their own: UnRAR's license keeps its code out of this GPL app.
@@ -271,6 +295,10 @@ def main():
          ROOT / "native/ps5/payloads/browser_capture.c", browser / "browser_platform.c",
          browser / "browser_scan.c", browser / "browser_match.c", browser / "browser_url.c", "-lkernel_sys"],
         env=env, log=BUILD / "browser-capture.log")
+    # MODIFIED (Jobee'sLair 1.0.2, Experimental): install while downloading (pkg-stream.elf) and the download service
+    # that carries downloads after the app closes (download-service.elf); see tools/service_build.py.
+    import service_build
+    service_payloads = service_build.build(ROOT, sdk, archive_ports, builtins, generated, config, BUILD, env, run) if config.get("networking") else ()
     # The app's own loader payloads (app.json "payloads"), built the same way.
     own_payloads = []
     for source, name, flags in app_payloads(app_dir, config):
@@ -291,6 +319,9 @@ def main():
     shutil.copy2(relauncher, app / "relauncher.elf")
     shutil.copy2(updater, app / "updater.elf")
     shutil.copy2(capture, app / "browser-capture.elf")
+    for out in service_payloads:
+        run([sdk / "bin/prospero-strip", "-o", app / out.name, out], env=env)
+    shutil.copy2(ca_bundle(), app / "cacert.pem")
     for out in own_payloads:
         shutil.copy2(out, app / out.name)
     param = json.loads((hui / "sce_sys/param.json").read_text())
@@ -366,6 +397,7 @@ def main():
         "Anime4K-LICENSE": ROOT / "licenses/Anime4K-LICENSE",
         "ps5-opengl-LICENSE": gl.parent / "LICENSE",
         "ps5-opengl-NOTICES.md": gl.parent / "THIRD_PARTY_NOTICES.md",
+        "cacert-NOTICE.txt": ROOT / "licenses/cacert-NOTICE.txt",
     }.items():
         shutil.copy2(source, notices / name)
     if (gl.parent / "LICENSES").exists():

@@ -11,5 +11,8 @@ import { formatNumber2, t } from '../i18n/core.js';
     return t("time.hoursMinutes", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
   }
   var formatTimeLeft = (seconds2) => t("downloads.timeLeft", { time: formatDuration(seconds2) });
+  // Facts in one line, a point between them. In Arabic and Urdu each keeps to itself: without a mark at the points, "12.7 GB"
+  // and the "4" of "4 min left" ran together as one line of Latin and changed places.
+  var joinFacts = (rtl, parts) => parts.filter(Boolean).join(rtl ? "  \u200f\u00b7\u200f  " : "  \u00b7  ");
 
-export { formatDuration, formatSpeed, formatTimeLeft };
+export { formatDuration, formatSpeed, formatTimeLeft, joinFacts };

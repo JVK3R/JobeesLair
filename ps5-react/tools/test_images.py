@@ -6,6 +6,7 @@ import http.server
 import io
 import json
 import os
+import socket
 from pathlib import Path
 import struct
 import subprocess
@@ -97,7 +98,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def compile_client(directory):
     binary = directory / "client"
+    # sony.localhost stands in for Sony's domains (curl takes *.localhost as this machine, with no lookup): no test
+    # asks Sony anything.
     subprocess.run(["clang++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread",
+                    '-DPS5_REACT_TEST_SONY_DOMAIN="sony.localhost"',
                     "-I", str(ROOT / "native/shared"), "-I", str(stb_image()),
                     str(ROOT / "tools/tests/image_client.cpp"), str(ROOT / "native/shared/image_loader.cpp"),
                     str(ROOT / "native/shared/network.cpp"), str(ROOT / "native/desktop/network_platform.cpp"),
@@ -182,6 +186,23 @@ def main():
         # Memory that frees up within the retries lets the same load finish.
         result, _ = load("/noise.jpg?recovers", 64, 64, COVER, fail_large_ms=800)
         assert result["ready"], result
+        # 1.0.2 cycle 2: once Sony's hosts refuse pictures, the others are not asked this session. Pre Release 5: that
+        # takes two refusals (a launch before the network is up is one), or one after another host's picture loaded.
+        # A port nothing listens on: the connection is refused at once, as a DNS that blocks Sony points it nowhere.
+        closed = socket.socket()
+        closed.bind(("127.0.0.1", 0))
+        port = closed.getsockname()[1]
+        closed.close()
+        first, second, third = (f"http://{name}.sony.localhost:{port}/{name}.png" for name in ("image", "other", "third"))
+        a, b, c, other = run("sony", first, second, third, origin + "/red.png")
+        assert "image.sony.localhost" in a["error"] and "not asked" not in a["error"], a
+        assert "other.sony.localhost" in b["error"] and "not asked" not in b["error"], b
+        assert c["error"].endswith(f"not asked: other.sony.localhost:{port} refused this session") and c["ms"] < 1000, c
+        assert other["ready"] is True, other
+        loaded, a, b = run("sony", origin + "/red.png", first, second)
+        assert loaded["ready"] is True, loaded
+        assert "image.sony.localhost" in a["error"] and "not asked" not in a["error"], a
+        assert b["error"].endswith(f"not asked: image.sony.localhost:{port} refused this session") and b["ms"] < 1000, b
         before = len(Handler.requests)
         assert run("shared", origin + "/photo.jpg") == {"same": True, "immediate": True}
         assert len(Handler.requests) == before + 1

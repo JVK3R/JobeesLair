@@ -35,9 +35,9 @@ test('a magnet link is a torrent source: recognised by its info hash, never a pl
   await assert.rejects(plain.resolve(torrent), /This source is a torrent\. Add a TorBox or AllDebrid API key/);
   // Through debrid, the answer's own size (or none, for a repack) rides along for the queue.
   const viaZip = createSourceResolver({ http: {}, debrid: { resolve: async () => ({ url: 'https://cdn.example/all.zip', expectedBytes: null, repacked: true }) } });
-  assert.deepEqual(await viaZip.resolve({ ...torrent, debrid: { service: 'torbox' } }), { url: 'https://cdn.example/all.zip', rejectHtml: true, expectedBytes: null, repacked: true });
+  assert.deepEqual(await viaZip.resolve({ ...torrent, debrid: { service: 'torbox' } }), { url: 'https://cdn.example/all.zip', rejectHtml: true, expectedBytes: null, repacked: true, debridService: 'torbox' });
   const viaFile = createSourceResolver({ http: {}, debrid: { resolve: async () => ({ url: 'https://cdn.example/Game.exfat', expectedBytes: 49e9 }) } });
-  assert.deepEqual(await viaFile.resolve({ ...torrent, debrid: { service: 'alldebrid' } }), { url: 'https://cdn.example/Game.exfat', rejectHtml: true, expectedBytes: 49e9 });
+  assert.deepEqual(await viaFile.resolve({ ...torrent, debrid: { service: 'alldebrid' } }), { url: 'https://cdn.example/Game.exfat', rejectHtml: true, expectedBytes: 49e9, debridService: 'alldebrid' });
 });
 
 test('TorBox: the named file, a lone file, the big one beside small change, else everything as one zip', async () => {
@@ -112,6 +112,8 @@ test('debrid state: both services take magnets; the resolver passes the file siz
   debrid.setTorBoxClient({ resolve: async (link, options) => (seen.push({ link, filename: options.filename }), { url: 'https://store.torbox.app/zip/9.zip', kind: 'torrent', id: 9, fileId: null, name: null, size: null, repacked: true }) });
   assert.deepEqual(await debrid.debridResolver.resolve(viaTorBox), { url: 'https://store.torbox.app/zip/9.zip', expectedBytes: null, repacked: true });
   assert.deepEqual(seen, [{ link: MAGNET, filename: 'Game.Name.PS5.exfat' }], 'the release\'s file name, so TorBox picks that file when it is there');
+  // 1.0.2: the link TorBox gave is kept for retries; forgotten, TorBox is asked again.
+  debrid.debridResolver.forget(viaTorBox);
   debrid.setTorBoxClient({ resolve: async () => ({ url: 'https://store.torbox.app/f/Game.exfat', kind: 'torrent', id: 9, fileId: 1, name: 'Game.exfat', size: 49e9 }) });
   assert.deepEqual(await debrid.debridResolver.resolve(viaTorBox), { url: 'https://store.torbox.app/f/Game.exfat', expectedBytes: 49e9, repacked: false });
   debrid.setTorBoxClient(null);

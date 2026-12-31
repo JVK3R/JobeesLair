@@ -7,7 +7,6 @@
 // While it is open, the phone companion may answer it (state/phone-typing.js): the PS5 keyboard closes and the phone's
 // text goes in as if typed here; a refusal shows here and on the phone.
 
-import '../assets/Exo2.ttf';
 import '../assets/JetBrainsMono-Regular.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useRef, useState } from 'react';
@@ -17,7 +16,8 @@ import { askPhone } from '../state/phone-typing.js';
 import { closeForPhone, systemKeyboardOn, typeOnSystemKeyboard } from '../state/system-keyboard.js';
 import { Button2 } from '../ui/Button.jsx';
 import { FocusScope, Text, View } from '@ps5-react/core';
-import { colors, radius } from '../ui/colors.js';
+import { colors } from '../ui/colors.js';
+import { GLASS, HEAVY, line } from '../ui/joui.jsx';
 
   var MAX_TYPED = 2048;
   function URLDialog({ title, detail: detail2, initial = "https://", submit, onClose, kind = "url" }) {
@@ -72,14 +72,14 @@ import { colors, radius } from '../ui/colors.js';
       }, onAction: (action) => {
         if (action === "r2") done();
         return true;
-      }, children: /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 50, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.canvas}f2` }, children: /* @__PURE__ */ (0, jsxs)(View, { style: { width: 1380, gap: 30, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 48 }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 36, color: colors.fg, lineHeight: 48 }, children: title }),
+      }, children: /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 50, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.canvas}f2` }, children: /* @__PURE__ */ (0, jsxs)(View, { style: { width: 1380, gap: 30, borderRadius: 16, backgroundColor: GLASS, padding: 48 }, children: [
+        /* @__PURE__ */ (0, jsx)(Text, { style: line(HEAVY, 38, colors.fg), children: title }),
         /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 48 }, children: [
           /* @__PURE__ */ (0, jsx)(Keyboard, { url: true, onChange: setValue, onSubmit: done }),
           /* @__PURE__ */ (0, jsxs)(View, { style: { width: 600, gap: 30 }, children: [
             /* @__PURE__ */ (0, jsx)(Text, { style: { width: 600, fontFamily: "Exo2", fontSize: 24, color: colors.muted, numberOfLines: 5, ellipsizeMode: "tail", lineHeight: 36 }, children: detail2 }),
             /* @__PURE__ */ (0, jsx)(Text, { style: { width: 600, fontFamily: "JetBrainsMono-Regular", fontSize: 22, color: colors.fg, numberOfLines: 5, ellipsizeMode: "tail", lineHeight: 34 }, children: value.slice(-180) || t2("urlDialog.empty") }),
-            error2 ? /* @__PURE__ */ (0, jsx)(Text, { style: { width: 600, fontFamily: "Exo2", fontSize: 21, color: colors.fg, numberOfLines: 3, ellipsizeMode: "tail", lineHeight: 30 }, children: error2 }) : null,
+            error2 ? /* @__PURE__ */ (0, jsx)(Text, { style: { width: 600, fontFamily: "Exo2", fontSize: 22, color: "#ff6b72", numberOfLines: 3, ellipsizeMode: "tail", lineHeight: 30 }, children: error2 }) : null,
             system ? /* @__PURE__ */ (0, jsx)(Button2, { label: t2("urlDialog.typeAgain"), icon: "keyboard", onPress: () => typeOnConsole() }) : null,
             /* @__PURE__ */ (0, jsx)(Button2, { label: t2("urlDialog.confirm"), onPress: () => done() }),
             /* @__PURE__ */ (0, jsx)(Button2, { label: t2("urlDialog.cancel"), variant: "outline", onPress: onClose }),

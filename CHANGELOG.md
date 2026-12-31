@@ -4,6 +4,40 @@ What changed in each version of Jobee'sLair. Each release on
 [GitHub](https://github.com/JVK3R/JobeesLair/releases) carries the full notes, the files and their
 SHA-256 checksums.
 
+## 1.0.2
+
+- **A new look, on every page.** The app now looks like the PS4 one: one bar on top, a big picture of the game in focus,
+  shelves you turn with L2 and R2, and Downloads, Library, Search, Settings and game pages laid out to match.
+- **A new way in.** A new start-up, the terms on one clear page, and the store right behind them. X during the start-up
+  skips ahead. The home screen picture is new too, and the app puts it on the console by itself after the update.
+- **Get everything.** One press on a game gets the game, its update and its DLC, matched to your region and firmware, and
+  says what it left out and why.
+- **Knows what's installed.** Games on the console show their version. The same or an older copy isn't downloaded over them.
+- **TorBox first.** With TorBox set up, a page it takes goes through it on its own, and your TorBox files are in the app
+  ("My files"). If TorBox fails, the download goes back to the host's page.
+- **More links caught.** AkiraBox, DataNodes, DataVaults and FileDitch pages hand their link on again, VikingFile's new
+  addresses work, and Pixeldrain, Rootz and MediaFire are read better.
+- **Downloads that keep going.** A short network drop is tried again by itself. A stopped download keeps what it has. A
+  host's own size is used when the catalog's is wrong. A download pauses before the console runs out of room.
+- **Installs that say what's wrong.** Space needed and space free are shown, a package that's too big is caught before it
+  downloads, and a disk image ShadowMount can't mount is named before you try it.
+- **When downloads finish:** rest mode or power off, with a countdown you can stop.
+- **A downloaded system update** can be deleted from the app, so it can't install by itself. It asks once per file.
+- **Search by title ID**, a "Runs on my firmware" filter, and 69 more archive passwords tried by themselves.
+- **Experimental, off by default:** downloads that go on with the app closed, and installing a package while it downloads.
+- Maintenance in how captured links, archives, pictures and catalogs are read.
+
+## 1.0.1 (2026-12-28)
+
+- **Big installs.** A refused install says when the console is short of space and how much it needs, and the app waits up
+  to 15 minutes for the console to accept a big package. A package moved over FTP is said to be moved; one installed by
+  hand counts as installed. A package the console took in whole is deleted after it installs.
+- **Covers and pictures** come from our own copies when only Sony serves them, so they show on any DNS.
+- **A download refused partway (HTTP 416)** goes on with fewer connections, then with a fresh link, and keeps what it has.
+- **An unpack that was cut off** is cleared and done again on Retry; a host's error page is never unpacked.
+- A fresh install shows the catalog's latest from its first launch, and the download folders are made writable when
+  another program made them first.
+
 ## 1.0 (2026-12-26)
 
 - **Built for newer firmware.** The app's helpers (downloads, unpacking, installs, updates, the phone companion) are

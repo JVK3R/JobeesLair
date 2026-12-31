@@ -25,6 +25,9 @@ int main(void) {
   assert(browser_capture_url("", url));
   assert(browser_capture_url("Game DLC.pkg", "https://vik1ngfile.site/d/Ab01234567/Game%20DLC.pkg"));
   assert(!browser_capture_url("Game DLC.pkg", "https://vik1ngfile.site.evil.test/d/Ab01234567/Game%20DLC.pkg"));
+  assert(browser_capture_url("Game DLC.pkg", "https://vik1ngf1le.online/d/Ab01234567/Game%20DLC.pkg"));
+  assert(!browser_capture_url("Game DLC.pkg", "https://vik1ngf1le.online.evil.test/d/Ab01234567/Game%20DLC.pkg"));
+  assert(browser_capture_page_url("https://vik1ngf1le.online/f/Ab01234567"));
   assert(!browser_capture_url("", "https://vikingfile.com/d/Ab01234567/"));
   assert(!browser_capture_url("", "https://vikingfile.com/d/Ab01234567/a%2Fb.rar"));
   assert(!browser_capture_url("", "https://vikingfile.com/d/Ab01234567/a%5Cb.rar"));

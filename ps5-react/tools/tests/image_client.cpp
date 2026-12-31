@@ -97,6 +97,22 @@ int main(int argc, char** argv) {
       std::fwrite(results[0].pixels, 4, static_cast<std::size_t>(results[0].width) * results[0].height, file);
       std::fclose(file);
     }
+  } else if (mode == "sony" && argc >= 3) {
+    // 1.0.2 cycle 2 (Pre Release 5): each URL loaded in turn, one at a time (a Sony host that refuses: a port nothing
+    // listens on), with how long each took; Sony's are skipped only after two refusals, or one after another host's
+    // picture loaded.
+    std::printf("[");
+    for (int i = 2; i < argc; ++i) {
+      images::Result result;
+      const auto started = std::chrono::steady_clock::now();
+      load(argv[i], 64, 64, 0, result);
+      const auto done = wait(1, 10000);
+      if (done.size() != 1) return 7;
+      const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+      std::printf("%s{\"error\":\"%s\",\"ready\":%s,\"ms\":%lld}", i > 2 ? "," : "", done[0].error.c_str(),
+                  done[0].ready ? "true" : "false", ms);
+    }
+    std::printf("]\n");
   } else if (mode == "shared") {
     // Two references to one box share an entry, another box shares the fetch, and a finished
     // entry reports at once.

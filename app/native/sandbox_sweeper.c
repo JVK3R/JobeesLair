@@ -21,6 +21,9 @@
 //
 // Request lines: "SWP1", the title ID. Answers "ready". Writes what it did to
 // /data/ps5-react/<TITLE>/logs/sandbox.log.
+// 1.0.2 (cycle 2): also the console's true system software, as the kernel numbers it (kernel_get_fw_version() >> 16,
+// "fw 0x1440" for 14.40), to /data/ps5-react/<TITLE>/firmware.txt, for the app (state/device.js): the engine's own
+// reading, sceKernelGetSystemSwVersion, is the SDK branch ("14.090.001" on every 14.xx).
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -35,6 +38,7 @@
 #include <time.h>
 #include <unistd.h>
 #ifndef SWEEPER_HOST_TEST
+#include <ps5/kernel.h>
 #include <sys/mount.h>
 #endif
 
@@ -96,6 +100,12 @@ static void pause_ms(int ms) {
   usleep((useconds_t)(ms / by + 1) * 1000);
 }
 static void open_log(void) { snprintf(log_path, sizeof log_path, "%s/sandbox.log", state_dir()); }
+// The kernel's number stands in as $SWEEPER_FIRMWARE (hex, "1440"); none: not known.
+static unsigned system_firmware(void) {
+  const char* value = getenv("SWEEPER_FIRMWARE");
+  return value ? (unsigned)strtoul(value, NULL, 16) : 0;
+}
+static void firmware_path(char* path, size_t size) { snprintf(path, size, "%s/firmware.txt", state_dir()); }
 
 // The table's lines, and whether each is stuck. Returns the count, or -1.
 static int read_table(mount_entry** out, int** stuck_out) {
@@ -181,6 +191,8 @@ static const char* sandbox_root(void) { return "/mnt/sandbox"; }
 static int running(void) { return sceLncUtilGetAppId(title) >= 0; }
 static void pause_ms(int ms) { usleep((useconds_t)ms * 1000); }
 static void open_log(void) { snprintf(log_path, sizeof log_path, "/data/ps5-react/%s/logs/sandbox.log", title); }
+static unsigned system_firmware(void) { return kernel_get_fw_version() >> 16; }
+static void firmware_path(char* path, size_t size) { snprintf(path, size, "/data/ps5-react/%s/firmware.txt", title); }
 
 // The mount table, oldest first. Returns the count, or -1.
 static int list_mounts(mount_entry** out) {
@@ -487,6 +499,42 @@ static void open_downloads(void) {
   }
 }
 
+// 1.0.2 (cycle 2): "fw 0x1440", written whole (a temporary file renamed over it) and only when it changed; readable by
+// the app, which may run as another user. A number that is not four BCD digits (an SDK that can't read this kernel) is
+// not written: the app keeps the engine's reading.
+static void write_firmware(void) {
+  const unsigned firmware = system_firmware();
+  if (!firmware || firmware > 0x9999 || (firmware & 0xf) > 9 || (firmware >> 4 & 0xf) > 9 || (firmware >> 8 & 0xf) > 9 || (firmware >> 12) > 9) {
+    note("system software not read (0x%x)", firmware);
+    return;
+  }
+  char path[512], temp[520], text[32], before[32] = "";
+  firmware_path(path, sizeof path);
+  const int length = snprintf(text, sizeof text, "fw 0x%04x\n", firmware);
+  const int old = open(path, O_RDONLY | O_NOFOLLOW);
+  if (old >= 0) {
+    const ssize_t got = read(old, before, sizeof before - 1);
+    before[got > 0 ? got : 0] = 0;
+    close(old);
+    if (!strcmp(before, text)) return;
+  }
+  // Its own temporary name, written over if an earlier try left it (this never deletes a file).
+  snprintf(temp, sizeof temp, "%s.tmp", path);
+  const int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0666);
+  if (fd < 0) {
+    note("system software not written: %s", strerror(errno));
+    return;
+  }
+  const int whole = write(fd, text, (size_t)length) == length && fsync(fd) == 0;
+  fchmod(fd, 0666);
+  close(fd);
+  if (!whole || rename(temp, path)) {
+    note("system software not written: %s", strerror(errno));
+    return;
+  }
+  note("system software %x.%02x", firmware >> 8, firmware & 0xff);
+}
+
 static void clear_leftovers(void) {
   sandbox_dir boxes[MAX_SANDBOXES];
   const int count = list_sandboxes(boxes);
@@ -518,6 +566,7 @@ int main(void) {
   const ssize_t answered = write(STDOUT_FILENO, "ready\n", 6);
   (void)answered;
   open_log();
+  write_firmware();
   open_downloads();
   clear_leftovers();
 

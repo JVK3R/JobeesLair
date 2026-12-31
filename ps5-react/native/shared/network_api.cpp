@@ -228,11 +228,25 @@ JSValue rate_limit(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     return JS_ThrowTypeError(ctx, "network.setRateLimit: expected bytes per second, 0 for no limit");
   network::set_rate_limit(static_cast<std::uint64_t>(bytes)); return JS_UNDEFINED;
 }
+// Jobee'sLair 1.0.2 Pre Release 4: `bytes` (1 to 64) cryptographic random bytes as lowercase hex, or null when the
+// build has no source (the download service's token).
+JSValue random_hex(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+  double count = 0;
+  if (!argc || JS_ToFloat64(ctx, &count, argv[0]) || !(count >= 1 && count <= 64) || count != static_cast<int>(count))
+    return JS_ThrowRangeError(ctx, "network.randomHex: expected 1 to 64 bytes");
+  unsigned char bytes[64];
+  const std::size_t size = static_cast<std::size_t>(count);
+  if (!network::random_bytes(bytes, size)) return JS_NULL;
+  static const char digits[] = "0123456789abcdef";
+  std::string out;
+  for (std::size_t i = 0; i < size; ++i) { out += digits[bytes[i] >> 4]; out += digits[bytes[i] & 15]; }
+  return JS_NewStringLen(ctx, out.data(), out.size());
+}
 } // namespace
 
 JSValue ps5_react_network_api(JSContext* ctx) {
   JSValue out = JS_NewObject(ctx);
-  for (const auto& item : {std::pair<const char*, JSCFunction*>{"download", &download}, {"request", &request}, {"cancel", &cancel}, {"poll", &poll}, {"version", &info}, {"setRateLimit", &rate_limit}})
+  for (const auto& item : {std::pair<const char*, JSCFunction*>{"download", &download}, {"request", &request}, {"cancel", &cancel}, {"poll", &poll}, {"version", &info}, {"setRateLimit", &rate_limit}, {"randomHex", &random_hex}})
     JS_SetPropertyStr(ctx, out, item.first, JS_NewCFunction(ctx, item.second, item.first, 0));
   return out;
 }

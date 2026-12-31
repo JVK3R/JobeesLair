@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional attribution term: see LICENSE-ATTRIBUTION.
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -39,6 +40,9 @@ struct Snapshot {
   int status = 0;
   bool total_known = false, binary = false;
 };
+// Jobee'sLair 1.0.2 Pre Release 4: the error of a download whose .part another writer (the app's engine or the download
+// service, the same code in another process) holds open; nothing was written. The caller waits for it to be let go.
+inline constexpr const char* PARTIAL_IN_USE = "partial file is in use by another download; wait until it stops";
 // No JavaScript is accessed by either native worker. Only the caller polls JS.
 bool start();
 void stop();
@@ -50,6 +54,13 @@ std::vector<Snapshot> poll();
 void set_rate_limit(std::uint64_t bytes_per_second);
 // True while a download to a file runs; image loading yields connections and memory to it.
 bool downloading();
+// Jobee'sLair 1.0.2: the writer's name in the "disk-measure:" log lines (measure only; "app" unless set), and a hook
+// told of each file the downloader creates (its descriptor and path) before anything is written to it.
+void set_log_tag(const char* tag);
+void set_file_created(void (*hook)(int fd, const char* path));
+// Jobee'sLair 1.0.2 Pre Release 4: `size` bytes from a cryptographic source (the TLS library's generator, which the
+// console's TLS connections already use; the Mac's arc4random_buf). False when there is none (networking off).
+bool random_bytes(void* out, std::size_t size);
 // True once start() succeeded: the platform's network stack (PS5: libSceNet) is up.
 bool running();
 const char* version();

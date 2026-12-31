@@ -12,7 +12,7 @@ import {AnchorContext, FrameContext, manager, NodeContext, ScopeContext} from '.
 
 /** Props that only the focus runtime reads; they never reach the host element. */
 export const FOCUS_PROPS = ['focusable', 'autoFocus', 'focusKey', 'nextFocusUp', 'nextFocusDown', 'nextFocusLeft',
-  'nextFocusRight', 'onFocus', 'onBlur'];
+  'nextFocusRight', 'onMove', 'onFocus', 'onBlur'];
 
 /** @param {object} props @param {boolean} [byDefault] focusable without any focus prop (Pressable) */
 export function isFocusable(props, byDefault = false) {

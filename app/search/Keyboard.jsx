@@ -1,132 +1,47 @@
 // ../pub-game-store/native/search/Keyboard.jsx
 // reconstructed from the esbuild bundle in eboot.bin
+// MODIFIED (1.0.2): the keys a link or an API key is typed with (downloads/URLDialog.jsx) where the PS5's own keyboard does
+// not open: glass keys, as the search page's (DockKeyboard.jsx), which has its own.
 
-import '../assets/Exo2.ttf';
-import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
+import { jsx, jsxs } from 'react/jsx-runtime';
 import { memo, useCallback, useState } from 'react';
-import { focusEnd, useLocale, useT } from '../i18n/index.js';
+import { useT } from '../i18n/index.js';
 import { edit } from './edit.js';
-import { ButtonGlyph } from '../ui/ButtonHints.jsx';
-import { Icon } from '../ui/Icon.jsx';
+import { FocusRing } from '../ui/FocusRing.jsx';
 import { HINT, useHints } from '../ui/Legend.jsx';
-import { colors, radius } from '../ui/colors.js';
-import { FocusScope, Text, View, motion, useIsFocused } from '@ps5-react/core';
+import { colors } from '../ui/colors.js';
+import { GLASS, HAIRLINE, SEMIBOLD, line } from '../ui/joui.jsx';
+import { FocusScope, Text, View } from '@ps5-react/core';
 
-  var COLUMNS2 = 6;
-  var LTR2 = { direction: "ltr" };
-  var CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("");
-  var MAX_QUERY = 40;
-  var TO_RESULTS = "search-results";
-  var TYPE2 = { button: "cross", label: "hints.type" };
-  var DELETE = { button: "square", label: "hints.delete" };
-  var URL_HINTS = [TYPE2, DELETE, { button: "r2", label: "hints.confirm" }, HINT.back];
-  var HINTS4 = [
-    TYPE2,
-    DELETE,
-    { button: "triangle", label: "hints.space" },
-    { button: "r2", label: "hints.search" },
-    HINT.clear,
-    HINT.back
-  ];
-  function KeyFace({ label, icon, button, url }) {
-    const focused = useIsFocused();
-    useHints(focused ? url ? URL_HINTS : HINTS4 : null);
-    return /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
-      button ? /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", right: 15 }, children: /* @__PURE__ */ (0, jsx)(ButtonGlyph, { button, size: 18 }) }) : null,
-      icon ? /* @__PURE__ */ (0, jsx)(Icon, { name: icon, size: 20, color: focused ? colors.accentFg : colors.fg }) : null,
-      label ? /* @__PURE__ */ (0, jsx)(Text, { focused, style: [{ fontFamily: "Exo2", fontSize: 27, color: colors.fg, lineHeight: 36 }, focused ? { color: "#ffffff" } : null], children: label }) : null
+  var MAX_LINK = 8192;
+  var CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/._-?=&%+#@~".split("");
+  var HINTS = [{ button: "cross", label: "hints.type" }, { button: "square", label: "hints.delete" }, { button: "r2", label: "hints.confirm" }, HINT.back];
+  var LETTER = line(SEMIBOLD, 27, colors.fg), WORD = line(SEMIBOLD, 22, colors.fg);
+  var Key = memo(function Key2({ label, wide, value, onKey }) {
+    return jsxs(View, { onPress: () => onKey(value), style: ({ focused, pressed }) => ({ width: wide ? 276 : 84, height: 60, alignItems: "center", justifyContent: "center", borderRadius: 8, borderWidth: 1, borderColor: HAIRLINE, backgroundColor: pressed ? "#ffffff66" : focused ? "#ffffff44" : GLASS }), children: [
+      jsx(FocusRing, { round: "sm" }),
+      jsx(Text, { style: wide ? WORD : LETTER, children: label })
     ] });
-  }
-  var Key = (0, memo)(function Key2({ label, icon, button, wide, value, onKey, toResults, compact }) {
-    const { rtl } = useLocale();
-    return /* @__PURE__ */ (0, jsx)(motion.View, { onPress: () => onKey(value), ...focusEnd(rtl, toResults), style: (_state) => [
-      { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, borderRadius: radius.sm, backgroundColor: colors.surface3 },
-      wide ? { width: 276 } : { width: 84 },
-      compact ? { height: 60 } : { height: 84 },
-      _state.focused ? { backgroundColor: colors.accent } : null
-    ], initial: false, animate: { scale: 1 }, transition: { type: "tween", duration: 0.1, ease: [0.4, 0, 0.2, 1] }, whilePress: { scale: 0.95 }, children: /* @__PURE__ */ (0, jsx)(KeyFace, { label, icon, button, url: compact }) });
   });
-  var Keyboard = (0, memo)(function Keyboard2({ onChange, onSubmit, url = false }) {
+  var Keyboard = memo(function Keyboard2({ onChange, onSubmit }) {
     const t2 = useT();
-    const { rtl } = useLocale();
-    const edge = rtl ? 0 : COLUMNS2 - 1;
-    const [upper, setUpper] = (0, useState)(false);
-    const characters = url ? [...CHARACTERS, ...":/._-?=&%+#@~".split("")] : CHARACTERS;
-    const onKey = (0, useCallback)(
-      (value) => value === "case" ? setUpper((value2) => !value2) : value === "done" ? onSubmit() : onChange((query) => edit(query, value, url ? 8192 : MAX_QUERY)),
-      [onChange, onSubmit, url]
-    );
+    useHints(HINTS);
+    const [upper, setUpper] = useState(false);
+    const onKey = useCallback((value) => value === "case" ? setUpper((now) => !now) : value === "done" ? onSubmit() : onChange((typed) => edit(typed, value, MAX_LINK)), [onChange, onSubmit]);
     const onAction = (action) => {
-      if (action === "square") onKey("delete");
-      else if (action === "triangle" && !url) onKey(" ");
-      else
-        return false;
+      if (action !== "square") return false;
+      onKey("delete");
       return true;
     };
-    return /* @__PURE__ */ (0, jsx)(FocusScope, { wrap: true, onAction, children: /* @__PURE__ */ (0, jsxs)(View, { style: [{ width: 564, flexDirection: "row", flexWrap: "wrap", gap: 12 }, LTR2], children: [
-      characters.map(
-        (character, i) => /* @__PURE__ */ (0, jsx)(
-          Key,
-          {
-            label: url && !upper ? character.toLowerCase() : character,
-            value: url && upper ? character : character.toLowerCase(),
-            onKey,
-            compact: url,
-            toResults: !url && i % COLUMNS2 === edge ? TO_RESULTS : void 0
-          },
-          character
-        )
-      ),
-      /* @__PURE__ */ (0, jsx)(
-        Key,
-        {
-          wide: true,
-          compact: url,
-          label: url ? upper ? t2("keyboard.lowercase") : t2("keyboard.uppercase") : t2("keyboard.space"),
-          value: url ? "case" : " ",
-          button: url ? void 0 : "triangle",
-          onKey,
-          toResults: url || !rtl ? void 0 : TO_RESULTS
-        }
-      ),
-      /* @__PURE__ */ (0, jsx)(
-        Key,
-        {
-          wide: true,
-          compact: url,
-          label: t2("keyboard.delete"),
-          icon: "delete",
-          button: "square",
-          value: "delete",
-          onKey,
-          toResults: url || rtl ? void 0 : TO_RESULTS
-        }
-      ),
-      /* @__PURE__ */ (0, jsx)(
-        Key,
-        {
-          wide: true,
-          compact: url,
-          label: t2("keyboard.clear"),
-          icon: "x",
-          button: url ? void 0 : "l2",
-          value: "clear",
-          onKey,
-          toResults: url || !rtl ? void 0 : TO_RESULTS
-        }
-      ),
-      /* @__PURE__ */ (0, jsx)(
-        Key,
-        {
-          wide: true,
-          compact: url,
-          label: t2("keyboard.done"),
-          button: "r2",
-          value: "done",
-          onKey,
-          toResults: url || rtl ? void 0 : TO_RESULTS
-        }
-      )
+    return jsx(FocusScope, { wrap: true, onAction, children: jsxs(View, { style: { width: 564, flexDirection: "row", flexWrap: "wrap", gap: 12, direction: "ltr" }, children: [
+      ...CHARACTERS.map((character) => {
+        const typed = upper ? character : character.toLowerCase();
+        return jsx(Key, { label: typed, value: typed, onKey }, character);
+      }),
+      jsx(Key, { wide: true, label: t2(upper ? "keyboard.lowercase" : "keyboard.uppercase"), value: "case", onKey }, "case"),
+      jsx(Key, { wide: true, label: t2("keyboard.delete"), value: "delete", onKey }, "delete"),
+      jsx(Key, { wide: true, label: t2("keyboard.clear"), value: "clear", onKey }, "clear"),
+      jsx(Key, { wide: true, label: t2("keyboard.done"), value: "done", onKey }, "done")
     ] }) });
   });
 

@@ -42,7 +42,7 @@
 > размещает и не распространяет; см. [уведомление о нейтральности контента и DMCA](#нейтральность-контента-и-уведомление-dmca).
 
 <p align="center">
-  <img src=".github/readme/ps5-discover.webp" alt="Главный экран Jobee'sLair: панель навигации, избранная игра и ряд «Featured»" width="100%">
+  <img src=".github/readme/ps5-discover.webp" alt="Обзор: выбранная игра крупно и полки под ней" width="100%">
 </p>
 
 > [!TIP]
@@ -84,13 +84,13 @@ Jobee'sLair — это обозреватель каталога и менедж
   14 языков.
 
 <p align="center">
-  <img src=".github/readme/ps5-homebrew.webp" alt="Раздел Homebrew: эмулятор в центре внимания и категории" width="49%">
-  <img src=".github/readme/ps5-homebrew-lists.webp" alt="Списки Homebrew: самые популярные приложения и свежие релизы" width="49%">
+  <img src=".github/readme/ps5-homebrew.webp" alt="Раздел Homebrew: выбранное приложение и полки по видам" width="49%">
+  <img src=".github/readme/ps5-downloads.webp" alt="Загрузки: текущая загрузка, её скорость, оставшееся время и очередь" width="49%">
 </p>
 
 <p align="center">
-  <img src=".github/readme/ps5-companion.webp" alt="Настройки: телефон-компаньон с QR-кодом, адресом и PIN" width="49%">
-  <img src=".github/readme/ps5-about.webp" alt="Настройки, «О программе и благодарности»: версия, проверка обновлений и поддержка разработки" width="49%">
+  <img src=".github/readme/ps5-game.webp" alt="Страница игры: кнопка загрузки, нужное место и источники файлов" width="49%">
+  <img src=".github/readme/ps5-entrance.webp" alt="Вход: знак JL в тёмном зале, условия и кнопка «Принять и войти»" width="49%">
 </p>
 
 ## Поддержать Jobee'sLair

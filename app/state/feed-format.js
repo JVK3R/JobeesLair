@@ -322,16 +322,22 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
   var STRUCTURE = /["{}[\],]/g;
   var NOT_SPACE = /\S/g;
   var TOKENS_PER_STEP = 4096;
+  // What a feed's text may hold in all: its objects and lists, and the values between their commas. A value is a few
+  // bytes of text and far more once read (a list of a million "0"s is 3 MB of text and over 250 MB read), so the text's
+  // size alone does not bound what reading it takes. The live catalog has about 11,500 and 45,000.
+  var MAX_CONTAINERS = 1e5, MAX_VALUES = 4e5;
+  var tooMuch = () => new Error("This feed holds more than the app reads.");
   // Each entry of the games list, as [start, end) in the text: what lies between its commas (an object, or anything
   // else a feed put there, which then counts as skipped as before). Null when there is no top-level "games" list.
   function* gameSpans(text) {
-    let depth = 0, at = 0, tokens = 0;
+    let depth = 0, at = 0, tokens = 0, containers = 0, values = 0;
     let arrayStart = -1, arrayEnd = -1, elementStart = -1, key = null, keyEnd = -1;
     const spans = [];
     const entry = (end) => {
       NOT_SPACE.lastIndex = elementStart;
       const first = NOT_SPACE.exec(text);
-      if (first && first.index < end) spans.push([elementStart, end]);
+      // (only the first MAX_GAMES entries are ever read: feedSteps)
+      if (first && first.index < end && spans.length < MAX_GAMES) spans.push([elementStart, end]);
     };
     for (; ; ) {
       STRUCTURE.lastIndex = at;
@@ -344,7 +350,7 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
         let end = index;
         for (; ; ) {
           end = text.indexOf('"', end + 1);
-          if (end < 0) return null;
+          if (end < 0) throw new SyntaxError("Unterminated string in JSON");
           let backslashes = 0;
           for (let b = end - 1; text.charCodeAt(b) === 92; b--) backslashes++;
           if (backslashes % 2 === 0) break;
@@ -355,12 +361,14 @@ import { isMagnetLink, sourceKind, webURL } from './download-sources.js';
         }
         at = end + 1;
       } else if (c === 44) {
+        if (++values > MAX_VALUES) throw tooMuch();
         if (inList && depth === 2) {
           entry(index);
           elementStart = index + 1;
         }
         at = index + 1;
       } else if (c === 123 || c === 91) {
+        if (++containers > MAX_CONTAINERS) throw tooMuch();
         if (depth === 1 && c === 91 && arrayStart < 0 && key === "games" && /^\s*:\s*$/.test(text.slice(keyEnd + 1, index))) {
           arrayStart = index;
           elementStart = index + 1;

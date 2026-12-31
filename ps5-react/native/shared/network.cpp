@@ -4,6 +4,7 @@
 #include "network.hpp"
 #include "digest.hpp"
 #include "thread_name.hpp"
+#include "disk_measure.hpp"
 #ifdef PROSPERO
 #include "app_config.hpp"
 #elif __has_include("app_config.hpp")
@@ -16,8 +17,10 @@
 #include <curl/curl.h>
 #ifdef __APPLE__
 #include <CommonCrypto/CommonDigest.h>
+#include <stdlib.h>
 #else
 #include <openssl/evp.h>
+#include <openssl/rand.h>
 #endif
 #include <algorithm>
 #include <array>
@@ -33,6 +36,9 @@
 #include <mutex>
 #include <pthread.h>
 #include <random>
+#ifdef __linux__
+#include <sys/file.h>  // flock (the PS5's and the Mac's <fcntl.h> declare it)
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -52,6 +58,17 @@ constexpr unsigned writer_count = 2;
 static_assert(sizeof(off_t) >= 8, "Large downloads require 64-bit file offsets");
 constexpr std::uint64_t safe_integer = 9007199254740991ULL;
 std::atomic<bool> downloading_file{false};
+// Jobee'sLair 1.0.2: the writer's name in the disk-measure lines ("app" here, "service" in the download service), and a
+// hook told of each file this code creates (the download service hands them to the app's user; unset in the app).
+std::atomic<const char*> log_tag{"app"};
+std::atomic<void (*)(int, const char*)> file_created{nullptr};
+int created(int fd, const std::string& path) {
+  if (fd >= 0) if (auto hook = file_created.load()) hook(fd, path.c_str());
+  return fd;
+}
+std::uint64_t steady_us() {
+  return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
+}
 
 // Used for optional final-file verification and checkpoint identity, off the JS thread.
 using integrity::Hash;
@@ -83,6 +100,9 @@ struct Job {
   // A strong ETag, else Last-Modified; without a strong ETag a resume first compares a sample (check_sample).
   std::string etag, last_modified, location, identity, response, receipt_identity, verified_digest;
   std::vector<unsigned char> completed;
+  // MODIFIED (Jobee'sLair 1.0.2): per range not yet completed, the bytes from its start already in the file (kept
+  // from a stopped or failed transfer, and saved in the checkpoint), so it goes on from there instead of from zero.
+  std::vector<std::uint64_t> partial;
   std::vector<Source> sources;
   // Mirrors whose size and ETag matched the primary; one that fails a range is emptied.
   std::vector<std::string> mirrors;
@@ -118,6 +138,11 @@ struct Transfer {
   std::uint64_t begin = 0, length = 0, requested = 0, accepted = 0, block_offset = 0;
   std::atomic<std::uint64_t> written{0};
   std::atomic<unsigned> pending{0};
+  // MODIFIED (Jobee'sLair 1.0.2): the bytes from `begin` the writers have put in the file with no gap before them (two
+  // writers can finish one transfer's batches out of order, and a failed write leaves a gap), and the batches that
+  // finished ahead of that point. Both are guarded by the service's disk mutex.
+  std::uint64_t contiguous = 0;
+  std::vector<std::pair<std::uint64_t, std::uint64_t>> ahead;
   // `attempt` counts this span's tries: the parts of a split range each get their own.
   unsigned piece = 0, source = 0, retry_after = 0, window = 0, attempt = 0;
   unsigned mirror = 0; // 0 is the primary URL, n is Job::mirrors[n-1]
@@ -197,6 +222,9 @@ bool accept_response(Transfer& t) {
 
 std::string describe(const Transfer& t) {
   if (!t.error.empty()) return t.error;
+  // The app's queue reads "retry after N s" to wait as long as the server asked before trying again by itself.
+  if ((t.status == 429 || t.status == 503) && t.retry_after)
+    return "server answered HTTP " + std::to_string(t.status) + "; retry after " + std::to_string(t.retry_after) + " s";
   if (t.status >= 400) return "server answered HTTP " + std::to_string(t.status);
   if (t.detail[0]) return std::string(curl_easy_strerror(t.result)) + " (" + t.detail + ")";
   return curl_easy_strerror(t.result);
@@ -306,6 +334,7 @@ struct Write {
   std::uint64_t offset = 0;
   std::size_t size = 0;
   std::vector<unsigned char> checkpoint;
+  std::vector<std::pair<std::uint32_t, std::uint64_t>> partials;
 };
 
 struct Checkpoint {
@@ -314,6 +343,36 @@ struct Checkpoint {
   std::uint32_t count = 0;
   char identity[65] = {};
 };
+// MODIFIED (Jobee'sLair 1.0.2): after the completed flags, the kept starts of unfinished ranges. Older builds read the
+// header and the flags only, so they still resume such a checkpoint (from the start of those ranges); a checkpoint
+// without this part loads as one with no kept starts.
+struct PartialsHeader {
+  char magic[8] = {'P','5','R','D','P','0','0','1'};
+  std::uint32_t count = 0;
+};
+struct PartialEntry {
+  std::uint32_t index = 0, reserved = 0;
+  std::uint64_t bytes = 0;
+};
+static_assert(sizeof(PartialEntry) == 16, "checkpoint entries are 16 bytes");
+
+std::uint64_t range_begin(const Job& job, std::size_t i) {
+  return job.sources.empty() ? i*job.request.range_bytes : job.segments[i].begin;
+}
+std::uint64_t range_length(const Job& job, std::size_t i) {
+  return job.sources.empty() ? std::min(job.request.range_bytes, job.total-range_begin(job, i)) : job.segments[i].length;
+}
+// A range can go on from the middle only when its server answers byte ranges.
+bool resumable_range(const Job& job, std::size_t i) {
+  return job.ranged && (job.sources.empty() || job.sources[job.segments[i].source].ranged);
+}
+// The kept starts as the checkpoint lists them: every unfinished range with bytes kept.
+std::vector<std::pair<std::uint32_t, std::uint64_t>> kept_starts(const Job& job) {
+  std::vector<std::pair<std::uint32_t, std::uint64_t>> out;
+  for (std::size_t i = 0; i < job.partial.size(); ++i)
+    if (job.partial[i] && !job.completed[i]) out.emplace_back(static_cast<std::uint32_t>(i), job.partial[i]);
+  return out;
+}
 
 bool write_all(int fd, const void* bytes, std::size_t size, std::uint64_t offset) {
   const char* data = static_cast<const char*>(bytes);
@@ -393,7 +452,7 @@ bool save_receipt(Job& job) {
   std::memcpy(receipt.sha256, job.verified_digest.data(), std::min<std::size_t>(64, job.verified_digest.size()));
   receipt.total = job.total; receipt.device = file.st_dev; receipt.inode = file.st_ino;
   const auto path = job.request.destination+".complete", temporary = path+".tmp";
-  const int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+  const int fd = created(open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600), temporary);
   if (fd < 0) { job.fail(system_error("open completion receipt")); return false; }
   bool ok = write_all(fd, &receipt, sizeof receipt, 0) && fsync(fd) == 0;
   if (close(fd) != 0) ok = false;
@@ -432,6 +491,20 @@ bool recover_file(Job& job) {
   return true;
 }
 
+// MODIFIED (Jobee'sLair 1.0.2 Pre Release 4): one writer per partial file. The app's engine and the download service
+// run this same code in two processes; each holds an advisory lock on the .part for as long as its transfer has it
+// open (released when the file is closed, after it is published), and a partial another one holds is refused with
+// PARTIAL_IN_USE, so the caller waits until it is let go. A drive whose file system keeps no locks is written as before.
+bool lock_partial(Job& job) {
+  if (flock(job.fd, LOCK_EX | LOCK_NB) == 0) return true;
+  if (errno == EWOULDBLOCK || errno == EAGAIN) {
+    close(job.fd); job.fd = -1;
+    job.fail(PARTIAL_IN_USE); return false;
+  }
+  platform_log(("download: no lock on the partial file (" + std::string(std::strerror(errno)) + "); writing without one").c_str());
+  return true;
+}
+
 // The PS5 libkernel gives titles no link(): its import binds to null and the first call faults.
 // Reporting ENOTSUP sends publication down the exclusive-reserve-and-rename path instead.
 int hard_link(const char* from, const char* to) {
@@ -455,7 +528,7 @@ bool publish_file(Job& job) {
       job.fail(system_error("publish completed file without overwriting")); return false;
     }
     // exFAT cannot create hard links. Reserve the destination exclusively before rename.
-    const int reserved = open(job.request.destination.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    const int reserved = created(open(job.request.destination.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600), job.request.destination);
     if (reserved < 0) { job.fail(system_error("reserve completed filename")); return false; }
     close(reserved);
     if (rename(partial.c_str(), job.request.destination.c_str()) != 0) {
@@ -468,18 +541,27 @@ bool publish_file(Job& job) {
   return true;
 }
 
-bool checkpoint(Job& job, const std::vector<unsigned char>& completed) {
+bool checkpoint(Job& job, const std::vector<unsigned char>& completed,
+                const std::vector<std::pair<std::uint32_t, std::uint64_t>>& partials) {
   if (!job.ranged) return true;
   if (fsync(job.fd) != 0) { job.fail(system_error("sync partial file")); return false; }
   Checkpoint header;
   header.total = job.total; header.range_bytes = job.request.range_bytes;
   header.count = static_cast<std::uint32_t>(completed.size());
   std::memcpy(header.identity, job.identity.c_str(), 64);
+  PartialsHeader kept;
+  kept.count = static_cast<std::uint32_t>(partials.size());
+  std::vector<PartialEntry> entries(partials.size());
+  for (std::size_t i = 0; i < partials.size(); ++i) { entries[i].index = partials[i].first; entries[i].bytes = partials[i].second; }
   const std::string path = job.request.destination + ".resume", temporary = path + ".tmp";
-  const int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+  const int fd = created(open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600), temporary);
   if (fd < 0) { job.fail(system_error("open checkpoint")); return false; }
+  const std::uint64_t trailer = sizeof header + completed.size();
   bool ok = write_all(fd, &header, sizeof header, 0) &&
-            write_all(fd, completed.data(), completed.size(), sizeof header) && fsync(fd) == 0;
+            write_all(fd, completed.data(), completed.size(), sizeof header) &&
+            write_all(fd, &kept, sizeof kept, trailer) &&
+            (entries.empty() || write_all(fd, entries.data(), entries.size()*sizeof(PartialEntry), trailer+sizeof kept)) &&
+            fsync(fd) == 0;
   if (close(fd) != 0) ok = false;
   if (ok) ok = rename(temporary.c_str(), path.c_str()) == 0;
   if (ok) ok = sync_parent(path);
@@ -557,7 +639,14 @@ bool configure_transport(void* handle, const std::string& url, bool follow_redir
     // high-latency origins; 2 MiB matches what Spectrum requests. A refusal keeps the default.
     int window = 2*1024*1024;
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &window, sizeof window);
+#ifdef JL_SERVICE
+    // Jobee'sLair 1.0.2: in the download service (a loader payload) the kernel's own sockets take libcurl's
+    // non-blocking mode; SO_NBIO is asked as in the app, and a refusal is not fatal there.
+    (void)setsockopt(fd, SOL_SOCKET, 0x1200, &enabled, sizeof enabled);
+    return CURL_SOCKOPT_OK;
+#else
     return setsockopt(fd, SOL_SOCKET, 0x1200, &enabled, sizeof enabled) == 0 ? CURL_SOCKOPT_OK : CURL_SOCKOPT_ERROR;
+#endif
   });
 #endif
   return ok;
@@ -664,6 +753,9 @@ private:
   std::atomic<bool> stopping_{false}, writer_stopping_{false};
   std::atomic<unsigned> write_max_us_{0}, sync_max_us_{0};
   std::atomic<std::uint64_t> write_calls_{0}, write_bytes_{0};
+  // Jobee'sLair 1.0.2: disk-measure lines (measure only), and the bytes received as of the last stats line.
+  DiskMeasure measure_;
+  std::atomic<std::uint64_t> measure_received_{0};
   // The rate limit: a budget of bytes refilled each pass of the transfer loop, which callbacks spend.
   // Only the network thread touches the budget; the limit itself is set from JavaScript's thread.
   std::atomic<std::uint64_t> rate_limit_{0};
@@ -701,6 +793,8 @@ private:
   void queue_checkpoint(const std::shared_ptr<Job>& job) {
     if (job->syncing.exchange(true)) return;
     Write command; command.job = job; command.checkpoint = job->completed;
+    // Bytes the writers finished before this point; the checkpoint's fsync makes them durable before it names them.
+    command.partials = live_starts(*job);
     ++job->pending;
     { std::lock_guard lock(disk_mutex_); syncs_.push_back(std::move(command)); }
     sync_wake_.notify_one();
@@ -718,8 +812,29 @@ private:
   void run_job(const std::shared_ptr<Job>& job);
   bool prepare(Job& job);
   bool probe_source(Job& job, unsigned source);
-  bool check_sample(Job& job, bool bytes_only = false);
+  bool check_sample(Job& job, bool bytes_only = false, unsigned samples = 1);
   void verify_mirrors(Job& job);
+  // MODIFIED (Jobee'sLair 1.0.2): a transfer's gap-free bytes, and the kept starts with what the transfers carrying
+  // them on from there have written since.
+  std::uint64_t contiguous(Transfer& t) { std::lock_guard lock(disk_mutex_); return t.contiguous; }
+  void restart_contiguous(Transfer& t) { std::lock_guard lock(disk_mutex_); t.contiguous = 0; t.ahead.clear(); }
+  std::uint64_t carried(Job& job, Transfer& t) {
+    if (!job.ranged || t.piece >= job.completed.size() || job.completed[t.piece] || !resumable_range(job, t.piece)) return 0;
+    const auto begin = range_begin(job, t.piece), kept = job.partial[t.piece];
+    if (t.begin != begin+kept) return 0;
+    const auto held = kept+contiguous(t);
+    return held < range_length(job, t.piece) ? held : 0;
+  }
+  std::vector<std::pair<std::uint32_t, std::uint64_t>> live_starts(Job& job) {
+    auto out = kept_starts(job);
+    for (Transfer& t : transfers_) if ((t.active || t.draining) && !t.probe) {
+      const auto held = carried(job, t);
+      if (!held || held <= job.partial[t.piece]) continue;
+      const auto at = std::find_if(out.begin(), out.end(), [&](const auto& entry) { return entry.first == t.piece; });
+      if (at != out.end()) at->second = held; else out.emplace_back(t.piece, held);
+    }
+    return out;
+  }
   CURLcode perform_probe(Transfer& probe);
   bool configure(Transfer& t);
   void finish_transfer(Transfer& t);
@@ -1152,28 +1267,70 @@ void Service::verify_mirrors(Job& job) {
 // appending, the tail of the last completed range is downloaded again and compared with the partial.
 // `bytes_only`: the bytes alone decide, whatever Last-Modified the server that answers gives (a host's servers each
 // give their own).
-bool Service::check_sample(Job& job, bool bytes_only) {
-  std::size_t last = job.completed.size();
-  while (last && !job.completed[last-1]) --last;
-  if (!last) return true;
-  const auto end = std::min(job.total, last*job.request.range_bytes);
-  const auto length = std::min<std::uint64_t>(64*1024, end-(last-1)*job.request.range_bytes);
+// MODIFIED (Jobee'sLair 1.0.2): the bytes held are whole ranges and the kept starts of others. One sample is the tail
+// of the last held stretch of at least 64 KiB (the last completed range's, as before); with `samples` more than one
+// (the identity changed: another server's ETag or Last-Modified, a renewed link), the rest are spread evenly over every
+// byte held, so a different file is caught wherever it differs, not only where the partial ends.
+bool Service::check_sample(Job& job, bool bytes_only, unsigned samples) {
+  using Extent = std::pair<std::uint64_t, std::uint64_t>;
+  std::vector<Extent> held; // [begin, end), in file order
+  for (std::size_t i = 0; i < job.completed.size(); ++i) {
+    const auto begin = range_begin(job, i);
+    const auto end = begin+(job.completed[i] ? range_length(job, i) : i < job.partial.size() ? job.partial[i] : 0);
+    if (end == begin) continue;
+    if (!held.empty() && held.back().second == begin) held.back().second = end;
+    else held.emplace_back(begin, end);
+  }
+  if (held.empty()) return true;
+  constexpr std::uint64_t sample_bytes = 64*1024;
+  std::vector<Extent> spots; // [from, length)
+  const auto add = [&](std::uint64_t from, std::uint64_t length) {
+    if (std::none_of(spots.begin(), spots.end(), [&](const Extent& spot) { return spot.first == from; }))
+      spots.emplace_back(from, length);
+  };
+  if (samples > 1) {
+    std::uint64_t all = 0;
+    for (const Extent& extent : held) all += extent.second-extent.first;
+    const std::uint64_t step = all/samples;
+    for (unsigned k = 0; k+1 < samples; ++k) {
+      std::uint64_t at = step*k+step/2;
+      for (const Extent& extent : held) {
+        const auto size = extent.second-extent.first;
+        if (at >= size) { at -= size; continue; }
+        const auto length = std::min(sample_bytes, size);
+        add(std::min(extent.first+at, extent.second-length), length);
+        break;
+      }
+    }
+  }
+  auto tail = held.back();
+  for (auto it = held.rbegin(); it != held.rend(); ++it)
+    if (it->second-it->first >= sample_bytes) { tail = *it; break; }
+  const auto tail_length = std::min(sample_bytes, tail.second-tail.first);
+  add(tail.second-tail_length, tail_length);
   Transfer& probe = transfers_[0];
-  probe.probe = true; probe.source = 0; probe.mirror = 0; probe.accepted = 0;
-  probe.probe_from = end-length; probe.probe_length = length;
-  const bool fetched = configure(probe) && perform_probe(probe) == CURLE_OK && probe.status == 206 && probe.content_range &&
-    probe.range_begin == end-length && probe.range_end == end-1 && probe.range_total == job.total &&
-    probe.sample.size() == length && (bytes_only || job.last_modified.empty() || probe.last_modified == job.last_modified);
-  probe.probe_from = 0; probe.probe_length = 1;
-  if (job.cancelled) return false;
-  if (!fetched) { job.fail(probe.error.empty() ? "could not re-read the partial file's tail from the server" : probe.error); return false; }
-  std::string local(length, '\0');
-  if (pread(job.fd, local.data(), local.size(), static_cast<off_t>(end-length)) != static_cast<ssize_t>(length)) {
-    job.fail(system_error("read partial file")); return false;
+  for (const auto& [from, length] : spots) {
+    bool fetched = false;
+    // Many samples are many requests: one that fails is asked once more before the download gives up.
+    for (unsigned attempt = 0; !fetched && !job.cancelled && attempt < (samples > 1 ? 2u : 1u); ++attempt) {
+      probe.probe = true; probe.source = 0; probe.mirror = 0; probe.accepted = 0;
+      probe.probe_from = from; probe.probe_length = length;
+      fetched = configure(probe) && perform_probe(probe) == CURLE_OK && probe.status == 206 && probe.content_range &&
+        probe.range_begin == from && probe.range_end == from+length-1 && probe.range_total == job.total &&
+        probe.sample.size() == length && (bytes_only || job.last_modified.empty() || probe.last_modified == job.last_modified);
+    }
+    probe.probe_from = 0; probe.probe_length = 1;
+    if (job.cancelled) return false;
+    if (!fetched) { job.fail(probe.error.empty() ? "could not re-read the partial file's tail from the server" : probe.error); return false; }
+    std::string local(length, '\0');
+    if (pread(job.fd, local.data(), local.size(), static_cast<off_t>(from)) != static_cast<ssize_t>(length)) {
+      job.fail(system_error("read partial file")); return false;
+    }
+    if (local != probe.sample) {
+      job.fail("the server's file changed since this partial download; restart from zero"); return false;
+    }
   }
-  if (local != probe.sample) {
-    job.fail("the server's file changed since this partial download; restart from zero"); return false;
-  }
+  if (spots.size() > 1) platform_log(("download checkpoint: " + std::to_string(spots.size()) + " samples of the kept bytes match the server's").c_str());
   return true;
 }
 
@@ -1216,6 +1373,7 @@ bool Service::prepare(Job& job) {
     const auto count = job.sources.empty() ? (job.total+job.request.range_bytes-1)/job.request.range_bytes : job.segments.size();
     if (count > max_ranges) { job.fail("too many ranges; increase rangeBytes (maximum 65536 ranges)"); return false; }
     job.completed.resize(static_cast<std::size_t>(count));
+    job.partial.assign(static_cast<std::size_t>(count), 0);
     // No URL: signed links change on every resolution while the file stays the same. The validator,
     // size and hashes identify the bytes; the storage root and the sidecar's path identify the place.
     Hash hash;
@@ -1241,9 +1399,11 @@ bool Service::prepare(Job& job) {
     job.fail("destination already exists or cannot be inspected; choose a new destination"); return false;
   }
   const std::string partial = job.request.destination+".part";
-  job.fd = open(partial.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+  job.fd = created(open(partial.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, 0600), partial);
+  if (job.fd >= 0 && !lock_partial(job)) return false;
   if (job.fd < 0 && errno == EEXIST && job.request.resume && job.ranged) {
     job.fd = open(partial.c_str(), O_RDWR | O_NOFOLLOW);
+    if (job.fd >= 0 && !lock_partial(job)) return false;
     const int meta = open((job.request.destination+".resume").c_str(), O_RDONLY | O_NOFOLLOW);
     Checkpoint saved, expected;
     bool sampled = false;
@@ -1252,8 +1412,25 @@ bool Service::prepare(Job& job) {
       !std::memcmp(saved.magic, expected.magic, sizeof saved.magic) && saved.total == job.total &&
       saved.range_bytes == job.request.range_bytes && saved.count == job.completed.size() &&
       read_all(meta, job.completed.data(), job.completed.size());
-    if (meta >= 0) close(meta);
     for (unsigned char value : job.completed) if (value > 1) valid = false;
+    // The kept starts, when the checkpoint has them. One that does not fit its range or the file is left out, and
+    // that range downloads from its start as before.
+    PartialsHeader kept, expected_kept;
+    if (valid && read_all(meta, &kept, sizeof kept) && !std::memcmp(kept.magic, expected_kept.magic, sizeof kept.magic) &&
+        kept.count <= job.completed.size()) {
+      std::vector<PartialEntry> entries(kept.count);
+      if (entries.empty() || read_all(meta, entries.data(), entries.size()*sizeof(PartialEntry))) {
+        unsigned dropped = 0;
+        for (const PartialEntry& entry : entries) {
+          const bool fits = entry.index < job.completed.size() && !job.completed[entry.index] &&
+            resumable_range(job, entry.index) && entry.bytes > 0 && entry.bytes < range_length(job, entry.index) &&
+            range_begin(job, entry.index)+entry.bytes <= static_cast<std::uint64_t>(existing.st_size);
+          if (fits) job.partial[entry.index] = entry.bytes; else ++dropped;
+        }
+        if (dropped) platform_log(("download checkpoint: " + std::to_string(dropped) + " kept range starts did not fit; those ranges start over").c_str());
+      }
+    }
+    if (meta >= 0) close(meta);
     // Jobee'sLair 0.5.6: the same size and ranges under another identity is most often the same file from another of
     // the host's servers (each gives its own ETag or Last-Modified), a renewed link, or the drive's numbers after a
     // remount: 13 players lost their progress to it in 0.5.5's first day (77 GB of one). A single-source file then
@@ -1274,7 +1451,9 @@ bool Service::prepare(Job& job) {
       if (end > static_cast<std::uint64_t>(existing.st_size)) { job.fail("partial file is shorter than its checkpoint"); return false; }
       job.committed += end-begin;
     }
-    if (job.committed && (sampled || job.etag.empty()) && job.sources.empty() && !check_sample(job, sampled)) return false;
+    for (const std::uint64_t kept_bytes : job.partial) job.committed += kept_bytes;
+    // Jobee'sLair 1.0.2: another identity is compared at 16 places spread over the bytes held, not only at their end.
+    if (job.committed && (sampled || job.etag.empty()) && job.sources.empty() && !check_sample(job, sampled, sampled ? 16 : 1)) return false;
   }
   if (job.fd < 0) { job.fail(system_error("open partial file (parent must exist; existing partial files require a valid checkpoint)")); return false; }
   struct stat partial_stat;
@@ -1284,7 +1463,7 @@ bool Service::prepare(Job& job) {
   }
   // Establish ownership and a recoverable empty checkpoint before accepting file bytes.
   job.checkpoint_ready = true;
-  if (job.ranged && !checkpoint(job, job.completed)) return false;
+  if (job.ranged && !checkpoint(job, job.completed, kept_starts(job))) return false;
   return true;
 }
 
@@ -1326,6 +1505,22 @@ void Service::writer_loop() {
     if (!job.failed && storage_matches(job) && write_all(job.fd, data, size, batch[0].offset)) {
       batch[0].transfer->written += size;
       ++write_calls_; write_bytes_ += size;
+      {
+        const auto took = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-started).count());
+        const std::string line = measure_.wrote(size, took, steady_us(), measure_received_.load());
+        if (!line.empty()) platform_log(line.c_str());
+      }
+      // Jobee'sLair 1.0.2: the transfer's gap-free bytes grow by this batch once every batch before it is in.
+      Transfer& transfer = *batch[0].transfer;
+      std::lock_guard lock(disk_mutex_);
+      transfer.ahead.emplace_back(batch[0].offset, size);
+      for (bool joined = true; joined;) {
+        joined = false;
+        for (auto it = transfer.ahead.begin(); it != transfer.ahead.end(); ++it)
+          if (it->first == transfer.begin+transfer.contiguous) {
+            transfer.contiguous += it->second; transfer.ahead.erase(it); joined = true; break;
+          }
+      }
     }
     else if (!job.failed) job.fail(system_error("write partial file"));
     record_max(write_max_us_, started);
@@ -1375,7 +1570,7 @@ void Service::sync_loop() {
     }
     Job& job = *command.job;
     const auto started = Clock::now();
-    if (job.fd >= 0 && job.checkpoint_ready) checkpoint(job, command.checkpoint);
+    if (job.fd >= 0 && job.checkpoint_ready) checkpoint(job, command.checkpoint, command.partials);
     record_max(sync_max_us_, started);
     job.syncing = false;
     --job.pending;
@@ -1405,6 +1600,7 @@ void Service::log_stats(const Job& job, unsigned allowed, std::uint64_t& previou
     job.splits);
   perform_us_ = 0;
   platform_log(line);
+  measure_received_ = received;
   previous_received = received; previous_written = written;
 }
 
@@ -1453,10 +1649,12 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
   for (Transfer& t : transfers_) {
     t.job = job; t.active = false; t.draining = false; t.probe = false; t.source = 0; t.mirror = 0;
     t.accepted = 0; t.written = 0; t.pending = 0;
+    restart_contiguous(t);
   }
   { std::lock_guard lock(job->mutex); job->snapshot.state = "connecting"; }
   const bool file = !job->request.destination.empty();
   downloading_file = file;
+  if (file) { measure_received_ = 0; measure_.begin(log_tag.load(), steady_us()); }
   const bool prepared = !file || prepare(*job);
   for (Transfer& t : transfers_) t.probe = false;
   if (prepared && !job->cancelled && !job->recovering) {
@@ -1494,8 +1692,24 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
     std::vector<Span> spans;
     std::vector<unsigned> open(count);
     std::vector<unsigned char> split(count);
-    const auto requeue = [&](const Transfer& t, unsigned attempt, Clock::time_point at) {
-      if (split[t.piece]) { spans.push_back({t.piece, attempt, t.begin, t.length, at}); return; }
+    // MODIFIED (Jobee'sLair 1.0.2): a failed transfer keeps the bytes it wrote without a gap: its retry asks for the
+    // rest only. A whole range goes on from its kept start; a part of a split one retries from where it stopped.
+    const auto keep = [&](Transfer& t) -> std::uint64_t {
+      const auto written = contiguous(t);
+      if (!written || written >= t.length) return 0;
+      if (!split[t.piece]) {
+        const auto held = carried(*job, t);
+        if (!held) return 0;
+        job->partial[t.piece] = held;
+      } else if (t.begin == range_begin(*job, t.piece)+job->partial[t.piece] && resumable_range(*job, t.piece)) {
+        job->partial[t.piece] += written;
+      }
+      job->committed += written;
+      return written;
+    };
+    const auto requeue = [&](Transfer& t, unsigned attempt, Clock::time_point at) {
+      const auto kept = job->ranged ? keep(t) : 0;
+      if (split[t.piece]) { spans.push_back({t.piece, attempt, t.begin+kept, t.length-kept, at}); return; }
       scheduled[t.piece] = 0; open[t.piece] = 0; attempts[t.piece] = attempt; retry_at[t.piece] = at;
     };
     for (std::size_t i = 0; i < count && job->ranged; ++i) scheduled[i] = job->completed[i];
@@ -1522,12 +1736,14 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
         if (t.draining && !t.pending) {
           t.draining = false; --in_flight; --windows[t.window].in_flight;
           if (t.result == CURLE_OK && t.error.empty()) {
+            // A finished part that carries the range's kept start on moves it to its own end (for the checkpoint).
+            const auto held = job->ranged && open[t.piece] > 1 ? carried(*job, t) : 0;
             job->committed += t.written;
             if (!t.cut) ++windows[t.window].idle;
             if (!--open[t.piece]) {
-              if (job->ranged) job->completed[t.piece] = 1;
+              if (job->ranged) { job->completed[t.piece] = 1; job->partial[t.piece] = 0; }
               ++finished;
-            }
+            } else if (held) job->partial[t.piece] = held;
           } else if (cut_by_suspension(t, now, grace_until)) {
             // Counted as a busy server, every range in flight across a rest-mode cycle shrank the window
             // for the rest of the job and spent an attempt on its way to failing the download.
@@ -1551,7 +1767,10 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
             unsigned allowed_attempts = attempt_limit(t);
             if (forget_mirror(*job, t)) allowed_attempts = std::max(allowed_attempts, 4u);
             else if (forget_redirect(*job, t, attempt)) allowed_attempts = std::max(allowed_attempts, 4u);
-            if (attempt >= allowed_attempts) { job->fail(describe(t)); break; }
+            if (attempt >= allowed_attempts) {
+              if (job->ranged) keep(t);
+              job->fail(describe(t)); break;
+            }
             ++job->retries;
             requeue(t, attempt, now+retry_delay(t, attempt));
           }
@@ -1596,10 +1815,13 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
             t.piece = static_cast<unsigned>(next); scheduled[next] = 1; open[next] = 1; t.attempt = ++attempts[next];
             if (!job->sources.empty()) {
               const auto& segment = job->segments[next];
-              t.begin = segment.begin; t.length = segment.length; t.source = segment.source;
+              t.begin = segment.begin+job->partial[next]; t.length = segment.length-job->partial[next]; t.source = segment.source;
             } else {
-              t.begin = job->ranged ? t.piece*job->request.range_bytes : 0;
-              t.length = job->ranged ? std::min(job->request.range_bytes, job->total-t.begin) : job->total;
+              // From the range's kept start (0 when it has none).
+              const auto start = job->ranged ? t.piece*job->request.range_bytes : 0;
+              const auto kept = job->ranged ? job->partial[next] : 0;
+              t.begin = start+kept;
+              t.length = job->ranged ? std::min(job->request.range_bytes, job->total-start)-kept : job->total;
               t.mirror = mirror;
             }
           } else {
@@ -1631,6 +1853,7 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
             t.mirror = mirror;
           }
           t.accepted = 0; t.written = 0;
+          restart_contiguous(t);
           if (!file) job->response.clear();
           if (!configure(t) || curl_multi_add_handle(multi_, t.curl) != CURLM_OK) {
             job->fail(t.error.empty() ? "could not schedule transfer" : t.error); break;
@@ -1671,12 +1894,23 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
       }
       if (finished < count) curl_multi_poll(multi_, nullptr, 0, 50, nullptr);
     }
+    std::vector<Transfer*> stopped;
     for (Transfer& t : transfers_) {
+      if (t.active || t.draining) stopped.push_back(&t);
       if (t.active) { curl_multi_remove_handle(multi_, t.curl); t.active = false; }
       flush(t);
     }
     // Draining pointers must remain stable until the writer has returned their blocks.
     while (job->pending) curl_multi_poll(multi_, nullptr, 0, 50, nullptr);
+    // Jobee'sLair 1.0.2: what the stopped transfers wrote, every block written now, is kept for the final checkpoint:
+    // a range carried on from its kept start keeps what came after it, and one whose every byte is in is complete.
+    for (Transfer* t : stopped) if (job->ranged && t->piece < count && !job->completed[t->piece]) {
+      const auto written = contiguous(*t);
+      if (!split[t->piece] && t->result == CURLE_OK && t->error.empty() &&
+          t->begin == range_begin(*job, t->piece)+job->partial[t->piece] && job->partial[t->piece]+written == range_length(*job, t->piece)) {
+        job->completed[t->piece] = 1; job->partial[t->piece] = 0;
+      } else if (const auto held = carried(*job, *t)) job->partial[t->piece] = held;
+    }
     snapshot(*job, 0, Clock::now(), previous, previous_written);
     { std::lock_guard lock(job->mutex); job->snapshot.connections = 0; }
   }
@@ -1686,7 +1920,7 @@ void Service::run_job(const std::shared_ptr<Job>& job) {
     job->snapshot.total = job->total; job->snapshot.total_known = true;
   }
   if (file && job->fd >= 0) {
-    if (job->checkpoint_ready) checkpoint(*job, job->completed);
+    if (job->checkpoint_ready) checkpoint(*job, job->completed, kept_starts(*job));
     finalize(*job);
   } else {
     std::lock_guard lock(job->mutex);
@@ -1711,6 +1945,7 @@ void Service::network_loop() {
     }
     run_job(job);
     downloading_file = false;
+    if (const std::string summary = measure_.end(steady_us()); !summary.empty()) platform_log(summary.c_str());
   }
 }
 } // namespace
@@ -1722,7 +1957,18 @@ std::vector<Snapshot> poll() { return service.poll(); }
 void set_rate_limit(std::uint64_t bytes_per_second) { service.set_rate_limit(bytes_per_second); }
 bool downloading() { return downloading_file; }
 bool running() { return service.running(); }
+void set_log_tag(const char* tag) { log_tag = tag ? tag : "app"; }
+void set_file_created(void (*hook)(int fd, const char* path)) { file_created = hook; }
 const char* version() { return curl_version(); }
+bool random_bytes(void* out, std::size_t size) {
+  if (!out || !size || size > 4096) return false;
+#ifdef __APPLE__
+  arc4random_buf(out, size);
+  return true;
+#else
+  return RAND_bytes(static_cast<unsigned char*>(out), static_cast<int>(size)) == 1;
+#endif
+}
 } // namespace network
 #else
 namespace network {
@@ -1736,7 +1982,10 @@ std::vector<Snapshot> poll() { return {}; }
 void set_rate_limit(std::uint64_t) {}
 bool downloading() { return false; }
 bool running() { return false; }
+void set_log_tag(const char*) {}
+void set_file_created(void (*)(int, const char*)) {}
 const char* version() { return "disabled"; }
+bool random_bytes(void*, std::size_t) { return false; }
 bool configure_transport(void*, const std::string&, bool) { return false; }
 } // namespace network
 #endif

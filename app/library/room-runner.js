@@ -44,6 +44,8 @@ import { t } from '../i18n/core.js';
           return void await removePath(action.path);
         case "deleteExtras":
           return void await queue.deleteExtras(action.jobId);
+        case "deleteLeftovers":
+          return void await queue.deleteLeftovers(action.jobId);
         case "cancelJob":
           return void await queue.cancel(action.jobId);
         case "deleteFile":

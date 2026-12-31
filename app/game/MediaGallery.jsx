@@ -1,7 +1,6 @@
 // ../pub-game-store/native/game/MediaGallery.jsx
 // reconstructed from the esbuild bundle in eboot.bin
 
-import '../assets/Exo2.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useState } from 'react';
 import { SHOT, THUMB } from './art.js';
@@ -10,13 +9,15 @@ import { FocusFrame } from '../ui/FocusRing.jsx';
 import { HINT, useHints } from '../ui/Legend.jsx';
 import { FocusScope, Image, Text, View, motion } from '@ps5-react/core';
 import { colors, radius } from '../ui/colors.js';
+import { SEMIBOLD, line } from '../ui/joui.jsx';
+import { noteImageError } from '../state/picture-route.js';
 
-  var HINTS6 = [{ button: "cross", label: "hints.view" }, HINT.back, HINT.favorite, HINT.sections];
+  var HINTS6 = [{ button: "cross", label: "hints.view" }, HINT.favorite, HINT.back];
   function MainShot({ shots, index }) {
     const t2 = useT();
-    return /* @__PURE__ */ (0, jsxs)(View, { style: [{ position: "relative", overflow: "hidden", roundedClip: true, borderRadius: radius.sm, backgroundColor: colors.surface2 }, SHOT], children: [
-      /* @__PURE__ */ (0, jsx)(Image, { source: { uri: shots[index].url }, style: [{ borderRadius: radius.sm }, SHOT], resizeMode: "cover" }),
-      /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", right: 24, bottom: 24, borderRadius: radius.sm, backgroundColor: `${colors.canvas}b3`, paddingHorizontal: 15, paddingVertical: 6 }, children: /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 21, color: colors.fg, lineHeight: 30 }, children: t2("game.shotPosition", { index: index + 1, total: shots.length }) }) })
+    return /* @__PURE__ */ (0, jsxs)(View, { style: [{ position: "relative", overflow: "hidden", roundedClip: true, borderRadius: radius.lg, backgroundColor: colors.surface2 }, SHOT], children: [
+      /* @__PURE__ */ (0, jsx)(Image, { source: { uri: shots[index].url }, style: [{ borderRadius: radius.lg }, SHOT], resizeMode: "cover", onError: (event) => noteImageError(shots[index].url, event?.nativeEvent?.error) }),
+      /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", right: 24, bottom: 24, borderRadius: radius.xs, backgroundColor: `${colors.canvas}b3`, paddingHorizontal: 14, paddingVertical: 5 }, children: /* @__PURE__ */ (0, jsx)(Text, { style: line(SEMIBOLD, 22, colors.fg), children: t2("game.shotPosition", { index: index + 1, total: shots.length }) }) })
     ] });
   }
   function MediaGallery({ shots, nextDown, onOpen }) {
@@ -24,8 +25,7 @@ import { colors, radius } from '../ui/colors.js';
     const [inside, setInside] = (0, useState)(false);
     useHints(inside ? HINTS6 : null);
     (0, useEffect)(() => {
-      for (const shot of shots.slice(1)) Image.prefetch(shot.url, SHOT).catch(() => {
-      });
+      for (const shot of shots.slice(1)) Image.prefetch(shot.url, SHOT).catch((error) => noteImageError(shot.url, error?.message));
     }, [shots]);
     return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: { width: 1308 }, children: [
       /* @__PURE__ */ (0, jsx)(MainShot, { shots, index }),

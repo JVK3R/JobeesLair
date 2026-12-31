@@ -16,7 +16,9 @@
 // left, "t <key>=<value>..." with where the time went (an engine that does not know a line or a key ignores
 // it), then "ok", "cancelled" or "fail <reason>". A set whose last volume is not the last fails before any
 // decoding with "fail Incomplete RAR archive or missing volume.", one whose first is not the first with
-// "fail Missing first RAR volume."; the app reads these two exactly.
+// "fail Missing first RAR volume."; the app reads these two exactly. Before either (1.0.2), a set whose
+// headers are encrypted fails with "fail RAR archive password is missing." or "fail Incorrect RAR archive
+// password." when the password is missing or does not open them, so the app tries its next one.
 #include "rar.hpp"
 #ifdef __APPLE__
 #include <CommonCrypto/CommonDigest.h>
@@ -782,6 +784,52 @@ void check_first(Session& session) {
   if (place.known && !place.first) session.error = missing_first;
 }
 
+int CALLBACK note_password_request(UINT message, LPARAM user, LPARAM, LPARAM) {
+  if (message == UCM_NEEDPASSWORD || message == UCM_NEEDPASSWORDW) *reinterpret_cast<bool*>(user) = true;
+  return -1;
+}
+
+// MODIFIED (Jobee'sLair 1.0.2): a set whose headers are encrypted says "password missing" or "wrong password"
+// before any volume check, from its first volume's first headers, so the app goes on to its next password.
+// RAR5 checks the password itself; RAR4 has no check, so its first encrypted header failing to decrypt
+// before any entry reads as a wrong password (it read as a damaged archive, which stopped the app's list and
+// sent the player to download it again). Empty when the headers are not encrypted or the password opens them.
+std::string password_refusal(const Options& options) {
+  const ErrorHandler saved = ErrHandler;
+  ErrHandler.Clean();
+  bool asked = false, entry = false, encrypted = false, failed = false;
+  CommandData command;
+  command.Callback = note_password_request;
+  command.UserData = LPARAM(&asked);
+  use_password(command, options);
+  try {
+    std::wstring name;
+    UtfToWide(options.sources.front().c_str(), name);
+    Archive archive(&command);
+    if (archive.Open(name)) {
+      const bool opened = archive.IsArchive(false);
+      if (opened && archive.Encrypted && archive.Format != RARFMT50) {
+        while (archive.ReadHeader() > 0) {
+          const HEADER_TYPE type = archive.GetHeaderType();
+          if (type == HEAD_FILE || type == HEAD_ENDARC) {
+            entry = true;
+            break;
+          }
+          archive.SeekToNext();
+        }
+      }
+      encrypted = archive.Encrypted;
+      failed = archive.FailedHeaderDecryption;
+    }
+  } catch (...) {
+  }
+  const int code = command.DllError ? command.DllError : ErrHandler.GetErrorCode() == RARX_BADPWD ? ERAR_BAD_PASSWORD : 0;
+  ErrHandler = saved;
+  if (asked || code == ERAR_MISSING_PASSWORD) return describe(ERAR_MISSING_PASSWORD);
+  if (code == ERAR_BAD_PASSWORD || (encrypted && failed && !entry)) return describe(ERAR_BAD_PASSWORD);
+  return {};
+}
+
 std::string run(Session& session) {
   const Options& options = session.options;
   CommandData command;
@@ -833,7 +881,9 @@ int main() {
   {
     Session session{options};
     try {
-      check_last(session);
+      // A password the headers need, missing or wrong, is said before any volume check.
+      if (const auto refusal = password_refusal(options); !refusal.empty()) session.error = refusal;
+      if (session.error.empty()) check_last(session);
       if (session.error.empty()) check_first(session);
       if (session.error.empty()) {
         if (const uint64 total = declared_total(options)) say("d " + std::to_string(total));

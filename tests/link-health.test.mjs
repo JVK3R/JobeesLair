@@ -30,13 +30,13 @@ function scripted(table) {
   return {
     calls,
     async request(url, options) {
-      calls.push({ url, method: options.method, maxBytes: options.maxBytes });
+      calls.push({ url, method: options.method, maxBytes: options.maxBytes, range: options.headers?.Range });
       const answers = table[url] ?? [200];
       const answer = answers.length > 1 ? answers.shift() : answers[0];
       if (answer === 'timeout') return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }))));
       if (answer === 'reset') throw new Error('Http.request: Connection reset by peer');
       const response = typeof answer === 'number' ? { status: answer } : answer;
-      return { ok: response.status < 300, url: response.url ?? url, headers: response.headers ?? {}, status: response.status };
+      return { ok: response.status < 300, url: response.url ?? url, headers: response.headers ?? {}, status: response.status, ...response.body !== undefined ? { bytes: async () => response.body } : {} };
     },
     count: (url) => calls.filter((call) => call.url === url).length,
   };
@@ -106,7 +106,8 @@ test('200 OK: one HEAD request, the link is active, and the source ranks ahead o
   health.want('game', releases);
   const progress = await done('game');
   assert.deepEqual(progress.summary, { active: 2, unreachable: 0, dead: 0, unknown: 0, skipped: 0 });
-  assert.deepEqual(http.calls.map(({ method, maxBytes }) => ({ method, maxBytes })), [{ method: 'HEAD', maxBytes: 4096 }, { method: 'HEAD', maxBytes: 4096 }], 'no file is downloaded');
+  // 1.0.2: a file link's first 1 KB (Range bytes=0-1023), never more.
+  assert.deepEqual(http.calls.map(({ method, maxBytes, range }) => ({ method, maxBytes, range })), [{ method: undefined, maxBytes: 4096, range: 'bytes=0-1023' }, { method: undefined, maxBytes: 4096, range: 'bytes=0-1023' }], 'no file is downloaded');
   assert.equal(health.recordOf(MIRROR).s, 'active');
   const shown = health.overlay(releases);
   assert.equal(shown[0].health, 'ok');
@@ -354,11 +355,12 @@ function nodeHttp() {
   // The runtime's Http.request contract (ps5-react docs/NETWORKING.md) over Node's fetch: redirects
   // followed, non-2xx resolved, lowercase headers, a signal with addEventListener.
   return {
-    async request(url, { method = 'GET', signal } = {}) {
+    async request(url, { method = 'GET', signal, headers, binary } = {}) {
       const controller = new AbortController();
       signal?.addEventListener('abort', () => controller.abort());
-      const response = await fetch(url, { method, redirect: 'follow', signal: controller.signal });
-      return { status: response.status, ok: response.ok, url: response.url, headers: Object.fromEntries([...response.headers].map(([k, v]) => [k.toLowerCase(), v])) };
+      const response = await fetch(url, { method, headers, redirect: 'follow', signal: controller.signal });
+      const body = method === 'HEAD' ? '' : Buffer.from(await response.arrayBuffer()).toString('latin1');
+      return { status: response.status, ok: response.ok, url: response.url, headers: Object.fromEntries([...response.headers].map(([k, v]) => [k.toLowerCase(), v])), ...binary ? { bytes: async () => body } : {} };
     },
   };
 }
@@ -368,8 +370,12 @@ test('integration: a local server answering 200, 302, 404, 410, 503-then-200, 42
   const server = createServer((request, response) => {
     const route = request.url;
     hits[route] = (hits[route] ?? 0) + 1;
-    if (request.method !== 'HEAD') { response.writeHead(405).end(); return; }
-    if (route === '/ok.pkg') response.writeHead(200, { 'Content-Length': '4000000000', 'Content-Type': 'application/octet-stream' }).end();
+    // 1.0.2: a file link is asked for its first 1 KB (GET with Range); a page answers with its HTML.
+    const ranged = request.method === 'GET' && request.headers.range === 'bytes=0-1023';
+    if (request.method !== 'HEAD' && !ranged) { response.writeHead(405).end(); return; }
+    if (route === '/ok.pkg' && ranged) response.writeHead(206, { 'Content-Range': 'bytes 0-1023/4000000000', 'Content-Type': 'application/octet-stream' }).end(Buffer.concat([Buffer.from('\x7fCNT', 'latin1'), Buffer.alloc(1020)]));
+    else if (route === '/ok.pkg') response.writeHead(200, { 'Content-Length': '4000000000', 'Content-Type': 'application/octet-stream' }).end();
+    else if (route === '/landing.pkg' && ranged) response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!DOCTYPE html><html><body>File not found</body></html>');
     else if (route === '/moved.pkg') response.writeHead(302, { Location: '/ok.pkg' }).end();
     else if (route === '/gone.pkg') response.writeHead(404).end();
     else if (route === '/removed.pkg') response.writeHead(410).end();
@@ -396,8 +402,10 @@ test('integration: a local server answering 200, 302, 404, 410, 503-then-200, 42
   });
   const summary = await health.checkNow('game', releases);
   const status = Object.fromEntries(names.map((name) => [name, health.recordOf(`${base}/${name}.pkg`)?.s ?? 'not marked']));
-  assert.deepEqual(status, { ok: 'active', moved: 'active', gone: 'dead', removed: 'dead', busy: 'active', limited: 'not marked', landing: 'unknown', silent: 'unreachable' });
-  assert.deepEqual(summary, { active: 3, unreachable: 1, dead: 2, unknown: 1, skipped: 1 });
+  // 1.0.2: the page where a package should be is flagged (its first bytes are HTML).
+  assert.deepEqual(status, { ok: 'active', moved: 'active', gone: 'dead', removed: 'dead', busy: 'active', limited: 'not marked', landing: 'dead', silent: 'unreachable' });
+  assert.equal(health.recordOf(`${base}/landing.pkg`).c, 'page');
+  assert.deepEqual(summary, { active: 3, unreachable: 1, dead: 3, unknown: 0, skipped: 1 });
   assert.deepEqual([hits['/gone.pkg'], hits['/busy.pkg'], hits['/limited.pkg'], hits['/silent.pkg']], [2, 3, 1, 3], 'confirmed, retried, left alone, tried three times');
   assert.equal(hits['/ok.pkg'], 2, 'the 4 GB file was asked about (directly and through the redirect), never downloaded');
   const shown = health.overlay(releases);

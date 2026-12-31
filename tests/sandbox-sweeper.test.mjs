@@ -57,9 +57,9 @@ function console_(name) {
     rmdirSync(at(folder, 'app0'));
   };
   const log = () => (existsSync(path.join(state, 'sandbox.log')) ? readFileSync(path.join(state, 'sandbox.log'), 'utf8') : '');
-  const start = () => {
+  const start = (env = {}) => {
     const child = spawn(binary, [], {
-      env: { ...process.env, SWEEPER_TEST_ROOT: root, SWEEPER_TEST_STATE: state, SWEEPER_TIME_SCALE: '20' },
+      env: { ...process.env, SWEEPER_TEST_ROOT: root, SWEEPER_TEST_STATE: state, SWEEPER_TIME_SCALE: '20', ...env },
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     child.stdin.end('SWP1\nPPSA99471\n');
@@ -74,7 +74,7 @@ function console_(name) {
     });
     return { child, answer, exited };
   };
-  return { root, at, mounts, mount, launch, close, log, start };
+  return { root, state, at, mounts, mount, launch, close, log, start };
 }
 
 test('the sandbox sweeper is sent once, on the console only, with its request', async () => {
@@ -233,4 +233,37 @@ test('never goes into an alias it cannot unmount, never deletes a file, and touc
   await until(() => unclear.log().includes('in use: left alone'), 'the sweeper to decide');
   assert.equal(unclear.mounts().length, 2);
   assert.ok(existsSync(unclear.at('PPSA99471_006', 'data')) && existsSync(unclear.at('PPSA99471_007', 'data')));
+});
+
+// 1.0.2 cycle 2: the console's true system software for the app (state/device.js), from the kernel's number.
+test('the sweeper writes the kernel\'s system software number for the app, whole, and only a real one', { skip }, async (t) => {
+  assert.equal(build().status, 0, build().stderr);
+  const file = (ps5) => path.join(ps5.state, 'firmware.txt');
+  const real = console_('firmware');
+  const first = real.start({ SWEEPER_FIRMWARE: '1440' });
+  t.after(() => first.child.kill());
+  assert.equal(await first.answer, 'ready');
+  await until(() => existsSync(file(real)), 'firmware.txt');
+  assert.equal(readFileSync(file(real), 'utf8'), 'fw 0x1440\n');
+  assert.match(real.log(), /system software 14\.40/);
+  await first.exited;
+  // A firmware update: written again.
+  const second = real.start({ SWEEPER_FIRMWARE: '1442' });
+  t.after(() => second.child.kill());
+  await second.answer;
+  await until(() => readFileSync(file(real), 'utf8') === 'fw 0x1442\n', 'the new number');
+  await second.exited;
+  // Not BCD (an SDK that can't read this kernel), or nothing: no file.
+  for (const [name, value] of [['bad', '14a0'], ['none', undefined]]) {
+    const ps5 = console_(`firmware-${name}`);
+    const run = ps5.start(value ? { SWEEPER_FIRMWARE: value } : {});
+    t.after(() => run.child.kill());
+    await run.answer;
+    await run.exited;
+    assert.ok(!existsSync(file(ps5)), name);
+  }
+  const { firmwareFromFile } = await import('../app/state/device.js');
+  assert.equal(firmwareFromFile('fw 0x1440\n'), '14.40');
+  assert.equal(firmwareFromFile('fw 0x0900'), '9.00');
+  assert.equal(firmwareFromFile('fw 0x14a0'), null);
 });

@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from 'react';
 import { alertsBetween } from './alerts.js';
+import { recordTraces } from './trace.js';
 import { downloadQueue } from '../state/downloads.js';
 
   function useDownloadAlerts(onAlert) {
@@ -12,6 +13,7 @@ import { downloadQueue } from '../state/downloads.js';
       let previous = null;
       try {
         return downloadQueue().subscribe((jobs) => {
+          recordTraces(jobs);
           if (previous) for (const alert of alertsBetween(previous, jobs)) current.current(alert);
           previous = jobs;
         });

@@ -10,6 +10,7 @@ import { describeSource, fallbacks, preferredRelease } from '../game/sources.js'
 import { debridSource, debridSupports, serviceName } from '../state/debrid.js';
 import { downloadQueue, freeBytes, storageRoots } from '../state/downloads.js';
 import { linkHealth } from '../state/links.js';
+import { kindOf } from '../state/release-kind.js';
 import { MARGIN2 } from '../state/space.js';
 
   // Whether `release` can go through the debrid service set up now (only one the app cannot fetch on its own).
@@ -21,6 +22,8 @@ import { MARGIN2 } from '../state/space.js';
     if (source !== null && !(source >= 0 && source < releases.length)) throw new Error("That source is no longer listed.");
     const selected = source ?? preferredRelease(releases);
     const picked = releases[selected];
+    // 1.0.2: with only updates, DLC or backports listed, none of them is taken for the game: the phone picks one itself.
+    if (source === null && kindOf(picked) !== "game") throw new Error("Only extras are listed for this game, not the game itself. Pick a source from its list.");
     const { group, host } = describeSource(picked);
     if (group === "unavailable") throw new Error(picked.unavailableReason || "Its sources are unavailable.");
     const viaDebrid = debrid ?? (source === null && throughDebrid(picked));

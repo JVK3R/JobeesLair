@@ -50,7 +50,7 @@ import { t } from '../i18n/core.js';
     for (const job2 of jobs) {
       const ready = readinessOf(job2);
       if (!ready) continue;
-      const own = job2.role === "backport" || job2.role === "dlc" ? 1 : 0;
+      const own = job2.role === "backport" || job2.role === "dlc" || job2.role === "update" ? 1 : 0;
       const score = own * 10 + WEIGHT[ready.stage];
       if (!best || score < best.score) best = { score, job: job2, ready };
     }

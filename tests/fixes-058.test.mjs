@@ -16,7 +16,7 @@ test('TorBox: its CDN nodes and torbox.app are told apart from every other host'
     assert.equal(torboxCdn(url), true, url);
   for (const url of ['https://tb-cdnx.st/f', 'https://notb-cdn.example.com/f', 'https://example.com/tb-cdn/f', 'https://mytorbox.app/x', 'https://vikingfile.com/f/x', 'not a url'])
     assert.equal(torboxCdn(url), false, url);
-  assert.equal(connectionsFor('https://nexus-180.neur.tb-cdn.st/dl/x'), 4, "TorBox asks download managers for 4");
+  assert.equal(connectionsFor('https://nexus-180.neur.tb-cdn.st/dl/x'), 8, "1.0.2: TorBox's servers get 8 (with 128 MiB ranges)");
   assert.equal(connectionsFor('https://download1234.mediafire.com/x/file.rar'), 64, 'every other host as before');
 });
 

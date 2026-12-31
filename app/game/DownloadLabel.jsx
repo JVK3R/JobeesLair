@@ -1,7 +1,6 @@
 // ../pub-game-store/native/game/DownloadLabel.jsx
 // reconstructed from the esbuild bundle in eboot.bin
 
-import '../assets/Exo2.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { hasStateLabel, stateLabel } from '../downloads/labels.js';
 import { t } from '../i18n/core.js';
@@ -9,11 +8,13 @@ import { useT } from '../i18n/index.js';
 import { BUSY, COMPLETE } from '../state/download-queue.js';
 import { formatSize } from '../state/size.js';
 import { Icon } from '../ui/Icon.jsx';
-import { colors } from '../ui/colors.js';
+import { SEMIBOLD, line } from '../ui/joui.jsx';
 import { Text, View } from '@ps5-react/core';
 
   var DISABLED = ["unavailable", "no-space", "removing"];
   var CONTENT = {
+    // Nothing but updates, add-ons or backports listed: pressing goes to the list, and the player picks.
+    choose: { icon: "list", text: "sources.title" },
     idle: { icon: "download", text: "download.button.idle" },
     unavailable: { icon: "download", text: "download.button.unavailable" },
     "awaiting-browser": { icon: "external", text: "download.button.awaiting-browser" },
@@ -47,7 +48,6 @@ import { Text, View } from '@ps5-react/core';
     "extraction-required": { icon: "circleCheck", text: "download.button.extraction-required" },
     removing: { icon: "delete", text: "download.button.removing" }
   };
-  var INK = { dark: { color: "#ffffff" }, light: { color: colors.fg }, disabled: { color: colors.muted } };
   function statusLine(status, progress, sizeGb) {
     if (status === "unavailable") return [t("download.status.unavailable"), null];
     if (status === "awaiting-browser") return [t("download.status.awaitingLink"), null];
@@ -58,18 +58,20 @@ import { Text, View } from '@ps5-react/core';
     if (hasStateLabel(status)) return [stateLabel(status), of];
     return [t("download.status.ready"), sizeGb && formatSize(sizeGb)];
   }
-  function DownloadLabel({ status, amount, dark }) {
+  // The button's face in one ink: drawn twice while something is under way (DownloadButton.jsx), dark where the fill has
+  // passed. `strong`: its word alone, larger.
+  // 1.0.2: `via`, the debrid service the chosen copy goes through ("TorBox", "AllDebrid"): the idle button says so.
+  function DownloadLabel({ status, amount, color, strong, via }) {
     const t2 = useT();
     const { icon, text } = CONTENT[status];
+    const words = status === "idle" && via ? t2("download.button.idleVia", { service: via }) : t2(text);
     const inProgress = BUSY.includes(status) || status === "paused";
-    const disabled = DISABLED.includes(status);
-    const ink2 = dark ? INK.dark : disabled ? INK.disabled : INK.light;
-    return /* @__PURE__ */ (0, jsxs)(View, { style: [{ height: 72, width: 408, flexDirection: "row", alignItems: "center", paddingHorizontal: 30 }, inProgress ? { justifyContent: "space-between" } : { justifyContent: "center" }], children: [
-      /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 12 }, children: [
-        /* @__PURE__ */ (0, jsx)(Icon, { name: icon, size: 16, color: dark ? colors.accentFg : disabled ? colors.muted : colors.fg }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: [{ fontFamily: "Exo2", fontSize: 23 }, ink2], children: t2(text) })
+    return jsxs(View, { style: [{ height: 66, width: 448, flexDirection: "row", alignItems: "center", paddingHorizontal: 28 }, inProgress ? { justifyContent: "space-between" } : { justifyContent: "center" }], children: [
+      jsxs(View, { style: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 12 }, children: [
+        icon === "download" ? null : jsx(Icon, { name: icon, size: 18, color }),
+        jsx(Text, { style: line(SEMIBOLD, strong ? 26 : 24, color, { flexShrink: 1 }), children: words })
       ] }),
-      inProgress && /* @__PURE__ */ (0, jsx)(Text, { style: [{ fontFamily: "Exo2", fontSize: 23 }, ink2], children: amount })
+      inProgress && jsx(Text, { style: line(SEMIBOLD, 24, color, { flexShrink: 0 }), children: amount })
     ] });
   }
 

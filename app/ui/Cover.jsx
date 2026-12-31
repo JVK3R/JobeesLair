@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, Text, View, motion } from '@ps5-react/core';
 import { colors } from './colors.js';
 import { EASE_OUT } from './ease.js';
+import { noteImageError, usablePicture, useSonyRefused } from '../state/picture-route.js';
 
   var SKELETON = { backgroundColor: colors.surface2 };
   var tinted = /* @__PURE__ */ new Map();
@@ -45,7 +46,9 @@ import { EASE_OUT } from './ease.js';
     const [loaded, setLoaded] = (0, useState)(null);
     const since = (0, useRef)(Date.now());
     const late = (0, useRef)(false);
-    const copies = [game.art.cover, ...game.art.coverFallbacks || []].filter((url) => url && !failed.includes(url));
+    // Cycle 2: Sony's copies are skipped once their hosts refused (state/picture-route.js): the next copy or the tint.
+    useSonyRefused();
+    const copies = [game.art.cover, ...game.art.coverFallbacks || []].filter((url) => url && !failed.includes(url) && usablePicture(url));
     const uri = copies[0];
     const last = copies.length < 2;
     (0, useEffect)(() => {
@@ -72,7 +75,10 @@ import { EASE_OUT } from './ease.js';
               late.current = Date.now() - since.current > ARRIVE_MS;
               setLoaded(uri);
             },
-            onError: () => setFailed((previous) => [...previous, uri])
+            onError: (event) => {
+              noteImageError(uri, event?.nativeEvent?.error);
+              setFailed((previous) => [...previous, uri]);
+            }
           }
         )
       }, uri) });

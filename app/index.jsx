@@ -3,9 +3,8 @@
 // MODIFIED: Jobee'sLair; catalog feeds refresh in the background once the store is up.
 // MODIFIED: the phone companion starts with the store when Settings left it on.
 // MODIFIED: pages run from under the floating top island to above the button hints (PAGE_TOP, PAGE_BOTTOM).
-// MODIFIED: after the startup notice the store comes out of a vortex reveal (ui/Reveal.jsx).
-// MODIFIED: every launch shows the terms of use and legal notice (ui/Disclaimer.jsx) between the intro and the
-// store; plain text, it stays until the player presses ✕ (Continue), then the store mounts.
+// MODIFIED (1.0.2 Pre Release 8): one shot from launch to store (ui/entrance/): the boot film, the terms every launch shows beside the
+// mark, and, once the player accepts them, the store mounted in the dark and entered through the mark.
 // MODIFIED (0.5.0 Pre Release 4): a one-time "What's new" panel (ui/WhatsNew.jsx) and the screen saver
 // (ui/ScreenSaver.jsx) sit over the whole app.
 // MODIFIED: the DualSense status light follows the download queue (ui/lightBar.js), and a theme chosen in
@@ -13,7 +12,7 @@
 
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { memo, useEffect, useState } from 'react';
-import { AppRegistry, FocusScope, ReleaseImages, View, motion } from '@ps5-react/core';
+import { AppRegistry, FileSystem, FocusScope, Platform, ReleaseImages, View, motion, useFocusActions } from '@ps5-react/core';
 // First of the app's own imports: the earlier version's files are carried over before any module reads one.
 import { migrationLog } from './state/title-migration-run.js';
 // Second: light motion on the PS4 is set before anything animates.
@@ -42,23 +41,27 @@ import { startOnline, watchInstalls } from './state/online.js';
 import { startSharedLinks } from './state/links.js';
 import { applySpeedLimit } from './state/speed-limit.js';
 import { installLogger } from './services/logger.js';
-import { VERSION } from './version.js';
+import { TITLE_ID, VERSION } from './version.js';
 import { HOMEBREW_ONLY } from './edition.js';
 import { deviceFacts } from './state/device.js';
 import { NavProvider, useIsImmersive, useNavActions, useNavState } from './state/nav.jsx';
 import { StoreFreeze, StoreProvider } from './state/store.jsx';
 import { Header } from './ui/Header.jsx';
 import { Legend } from './ui/Legend.jsx';
-import { Splash } from './ui/Splash.jsx';
-import { Reveal } from './ui/Reveal.jsx';
+import { Entrance } from './ui/entrance/Entrance.jsx';
+import { end as endEntrance, enter as enterStore, live as entranceLive } from './ui/entrance/lair.js';
 import { laterReady } from './ui/later.js';
-import { Disclaimer } from './ui/Disclaimer.jsx';
 import { UpdateDialog } from './ui/UpdateDialog.jsx';
 import { AutoReportAsk } from './ui/AutoReportAsk.jsx';
+import { UpdateGuardAsk } from './ui/UpdateGuardAsk.jsx';
+import { checkSystemUpdate } from './state/update-guard.js';
+import { refreshInstalled, setInstalledSource } from './state/installed-titles.js';
+import { refreshHomePicture } from './state/home-picture.js';
 import { startAutoReports } from './state/bug-report.js';
 import { ScreenSaver } from './ui/ScreenSaver.jsx';
 import { WhatsNew } from './ui/WhatsNew.jsx';
-import { AnnouncementBar, usePageGlide } from './ui/AnnouncementBar.jsx';
+import { AnnouncementBar } from './ui/AnnouncementBar.jsx';
+import { Room } from './ui/Room.jsx';
 import { useInterfaceHaptics } from './ui/haptics.js';
 import { useInterfaceSounds } from './ui/sounds.js';
 import './state/picture-route.js';
@@ -81,37 +84,36 @@ import './state/picture-route.js';
   // Pages start under the top island (Header.jsx: 24 from the top, 80 tall) with a gap, and end above
   // the button hints (Legend, 60 tall). 0.5.2: while announcements are up, they start under their bar too, and
   // glide there when it comes or goes (ui/AnnouncementBar.jsx, usePageGlide).
-  var PAGE_TOP = 128, PAGE_BOTTOM = 60;
-  // The store comes up out of the vortex (ui/Reveal.jsx): it is mounted, still, under the reveal's backdrop,
-  // which fades once the JL mark has popped and flown toward the island; the reveal unmounts when done.
-  // CURTAIN_MS only covers a reveal that never reports back.
-  var CURTAIN_MS = 3600;
+  // 1.0.2: Browse is laid out on the whole screen, as the PS4 app's pages are.
+  var PAGE_TOP = 128, PAGE_BOTTOM = 84;
+  // CURTAIN_MS only covers an entrance that never ends by itself: the scene is let go and the store is there.
+  var CURTAIN_MS = 6e3;
+  // The store's first frame, and the covers already on disk, before the door opens on it.
+  var READY_MS = 140;
   // A screen slides in over the one it replaces: the full-screen container is translated, never faded or
   // scaled (a full-screen fade repaints every frame of it).
   var SCREEN_FADE = { type: "tween", duration: 0.32, ease: [0.22, 1, 0.36, 1] };
   // While another page is up, the store's art goes (ReleaseImages): the engine registers at most 256
   // images, and the Homebrew section alone draws a few dozen.
   function BrowseLayer({ shown }) {
-    const glide = usePageGlide();
-    const top = PAGE_TOP + glide.top;
-    return /* @__PURE__ */ (0, jsx)(motion.View, { initial: false, animate: { y: glide.y }, transition: { y: glide.transition }, style: shown ? { position: "absolute", left: 0, right: 0, top, bottom: PAGE_BOTTOM } : { position: "absolute", left: 0, right: 0, top, bottom: PAGE_BOTTOM, display: "none" }, children: /* @__PURE__ */ (0, jsx)(ReleaseImages, { when: !shown, children: /* @__PURE__ */ (0, jsx)(StoreFreeze, { frozen: !shown, children: /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "page", autoFocus: true, inert: !shown, children: /* @__PURE__ */ (0, jsx)(BrowsePage, {}) }) }) }) });
+    return /* @__PURE__ */ (0, jsx)(View, { style: shown ? { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 } : { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, display: "none" }, children: /* @__PURE__ */ (0, jsx)(ReleaseImages, { when: !shown, children: /* @__PURE__ */ (0, jsx)(StoreFreeze, { frozen: !shown, children: /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "page", autoFocus: true, inert: !shown, children: /* @__PURE__ */ (0, jsx)(BrowsePage, {}) }) }) }) });
   }
   // Any other page. It slides in over the one it replaces, and glides with the announcement bar; an immersive one
   // covers the whole screen (the bar is not shown then) and stays put.
   function ScreenFrame({ immersive, children }) {
-    const glide = usePageGlide();
-    const y = immersive ? 0 : glide.y;
-    return jsx(motion.View, { initial: { x: 56, y }, animate: { x: 0, y }, transition: { ...SCREEN_FADE, y: glide.transition }, style: immersive ? { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } : { position: "absolute", left: 0, right: 0, top: PAGE_TOP + glide.top, bottom: PAGE_BOTTOM }, children });
+    return jsx(motion.View, { initial: { x: 56 }, animate: { x: 0 }, transition: SCREEN_FADE, style: immersive ? { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } : { position: "absolute", left: 0, right: 0, top: PAGE_TOP, bottom: PAGE_BOTTOM }, children });
   }
   // 1.0: the root re-renders on every push and pop (it reads the navigation's top), and each of these re-rendered with it:
   // the whole Browse layer behind a game page, the legend, the bar, the dialogs and the screen saver, none of which
   // takes anything from the root but `shown` / `screen`. Each reads what it shows through its own hooks, so it still
   // updates when that changes.
+  var RoomShown = memo(Room);
   var BrowseLayerShown = memo(BrowseLayer);
   var LegendShown = memo(Legend);
   var AnnouncementBarShown = memo(AnnouncementBar);
   var UpdateDialogShown = memo(UpdateDialog);
   var AutoReportAskShown = memo(AutoReportAsk);
+  var UpdateGuardAskShown = memo(UpdateGuardAsk);
   var WhatsNewShown = memo(WhatsNew);
   var ScreenSaverShown = memo(ScreenSaver);
   var WARM_DELAY_MS = 3e3;
@@ -150,6 +152,25 @@ import './state/picture-route.js';
       const id = setTimeout(startSharedLinks, 25e3);
       return () => clearTimeout(id);
     }, []);
+    // 1.0.2: a system update the console downloaded is offered for deleting, once per file (state/update-guard.js).
+    (0, useEffect)(() => {
+      if (Platform.OS !== "ps5") return void 0;
+      const id = setTimeout(() => checkSystemUpdate(FileSystem), 6e3);
+      return () => clearTimeout(id);
+    }, []);
+    // 1.0.2: the console's installed games (state/installed-titles.js), read once a while after launch.
+    (0, useEffect)(() => {
+      if (Platform.OS !== "ps5" || HOMEBREW_ONLY) return void 0;
+      setInstalledSource(FileSystem);
+      const id = setTimeout(() => refreshInstalled({ force: true }), 12e3);
+      return () => clearTimeout(id);
+    }, []);
+    // 1.0.2: this version's picture on the console's home screen (state/home-picture.js); an update alone never changes it.
+    (0, useEffect)(() => {
+      if (Platform.OS !== "ps5") return void 0;
+      const id = setTimeout(() => void refreshHomePicture(FileSystem, TITLE_ID), 2e4);
+      return () => clearTimeout(id);
+    }, []);
     // The update check: once at launch (after the store is up), then every 24 hours.
     (0, useEffect)(() => startUpdateChecks(), []);
     // The Homebrew section's live index, fetched once a while after launch (state/homebrew-store.js).
@@ -168,6 +189,7 @@ import './state/picture-route.js';
     return (
       // Arabic and Urdu mirror every row and right-align every paragraph from here.
       /* @__PURE__ */ (0, jsxs)(View, { style: [{ width: 1920, height: 1080, backgroundColor: colors.canvas }, { direction: rtl ? "rtl" : "ltr" }], children: [
+        jsx(RoomShown, {}),
         /* @__PURE__ */ (0, jsxs)(Header, { children: [
           HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(BrowseLayerShown, { shown: onBrowse }),
           onBrowse ? null : (
@@ -178,7 +200,8 @@ import './state/picture-route.js';
           immersive ? null : /* @__PURE__ */ (0, jsx)(LegendShown, { screen: top.name }),
           immersive ? null : jsx(AnnouncementBarShown, {}),
           /* @__PURE__ */ (0, jsx)(UpdateDialogShown, {}),
-          HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(AutoReportAskShown, {})
+          HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(AutoReportAskShown, {}),
+          /* @__PURE__ */ (0, jsx)(UpdateGuardAskShown, {})
         ] }),
         // 0.5.0 Pre Release 4: the one-time What's new, and the screen saver over everything.
         HOMEBREW_ONLY ? null : /* @__PURE__ */ (0, jsx)(WhatsNewShown, {}),
@@ -186,15 +209,21 @@ import './state/picture-route.js';
       ] })
     );
   }
-  // The intro owns the screen until it ends, then the startup notice does: the store is mounted by the
-  // notice's `onDone`, so no page, cover or catalog work happens underneath either of them.
+  // Nothing in the store could take focus while it was inert: once the camera is through, the page's own first stop has it.
+  function Arrive({ curtain }) {
+    const { focus } = useFocusActions();
+    (0, useEffect)(() => {
+      if (!curtain) focus(HOMEBREW_ONLY ? "screen" : "page");
+    }, [curtain]);
+    return null;
+  }
+  // The entrance owns the screen until its terms are accepted: the store is mounted by its `onDone`, so no page, cover
+  // or catalog work happens underneath it.
   function Boot() {
-    const [introDone, setIntroDone] = (0, useState)(false);
-    // The intro starts leaving (it slides up) while the startup notice is already mounted under it.
-    const [introLeaving, setIntroLeaving] = (0, useState)(false);
     const [booted, setBooted] = (0, useState)(false);
-    // The PS4 skips the vortex (light-motion.js): the store comes up right after the startup notice.
-    const [curtain, setCurtain] = (0, useState)(!LIGHT);
+    // Up until the camera is through the mark; without a GPU scene the store comes up right after the terms. Until then
+    // the store takes no presses: one more X on Accept opened the game in focus before anyone had seen it.
+    const [curtain, setCurtain] = (0, useState)(true);
     const theme = useThemeEpoch();
     // This build says it started right away (state/update.js startInstaller): after an update the updater
     // waits for that, and the startup notice below can stay up for as long as the player likes.
@@ -202,7 +231,8 @@ import './state/picture-route.js';
     (0, useEffect)(() => {
       let facts = {};
       try {
-        facts = { version: VERSION, firmware: deviceFacts().firmware ?? "unknown" };
+        // Cycle 2: the true firmware once the sandbox sweeper has said it, and the engine's SDK reading beside it.
+        facts = { version: VERSION, firmware: deviceFacts().firmware ?? "unknown", sdk: deviceFacts().sdkFirmware ?? "unknown" };
       } catch {
       }
       installLogger(facts);
@@ -218,21 +248,35 @@ import './state/picture-route.js';
     (0, useEffect)(() => applySpeedLimit(), []);
     (0, useEffect)(() => {
       if (!booted) return void 0;
-      const id = setTimeout(() => setCurtain(false), CURTAIN_MS);
-      return () => clearTimeout(id);
+      if (!entranceLive()) {
+        setCurtain(false);
+        return void 0;
+      }
+      const lift = () => {
+        endEntrance();
+        setCurtain(false);
+      };
+      // The scene ends itself as the camera arrives; until it has, however slowly it was drawn, the store waits.
+      let watch = null;
+      const ids = [setTimeout(() => {
+        enterStore();
+        watch = setInterval(() => {
+          if (entranceLive()) return;
+          clearInterval(watch);
+          setCurtain(false);
+        }, 33);
+      }, READY_MS), setTimeout(lift, CURTAIN_MS)];
+      return () => {
+        ids.forEach(clearTimeout);
+        clearInterval(watch);
+      };
     }, [booted]);
-    // 0.5.3: once the reveal is over, the store's parts below its first screenful are built (ui/later.js).
+    // 0.5.3: once the entrance is over, the store's parts below its first screenful are built (ui/later.js).
     (0, useEffect)(() => {
       if (booted && !curtain) laterReady();
     }, [booted, curtain]);
-    // The intro reports itself (about 2.5s); this only covers an animation callback that never
-    // arrives, where a stuck intro forever is worse than a store without it.
-    (0, useEffect)(() => {
-      const id = setTimeout(() => setIntroDone(true), 5e3);
-      return () => clearTimeout(id);
-    }, []);
     return /* @__PURE__ */ (0, jsx)(View, { style: { width: 1920, height: 1080, backgroundColor: colors.canvas }, children: booted
-      ? [/* @__PURE__ */ (0, jsx)(View, { style: { width: 1920, height: 1080 }, children: /* @__PURE__ */ (0, jsx)(LocaleProvider, { children: /* @__PURE__ */ (0, jsx)(StoreProvider, { children: /* @__PURE__ */ (0, jsx)(NavProvider, { children: /* @__PURE__ */ (0, jsx)(App, {}) }) }) }) }, `store:${theme}`), curtain ? /* @__PURE__ */ (0, jsx)(Reveal, { onDone: () => setCurtain(false) }, "curtain") : null]
-      : [introDone || introLeaving ? /* @__PURE__ */ (0, jsx)(Disclaimer, { onDone: () => setBooted(true) }, "notice") : null, introDone ? null : /* @__PURE__ */ (0, jsx)(Splash, { onExit: () => setIntroLeaving(true), onDone: () => setIntroDone(true) }, "intro")] });
+      ? [/* @__PURE__ */ (0, jsx)(View, { style: { width: 1920, height: 1080 }, children: /* @__PURE__ */ (0, jsx)(LocaleProvider, { children: /* @__PURE__ */ (0, jsx)(StoreProvider, { children: /* @__PURE__ */ (0, jsx)(NavProvider, { children: /* @__PURE__ */ (0, jsx)(FocusScope, { focusKey: "store", autoFocus: true, inert: curtain, children: [/* @__PURE__ */ (0, jsx)(App, {}, "app"), /* @__PURE__ */ (0, jsx)(Arrive, { curtain }, "arrive")] }) }) }) }) }, `store:${theme}`)]
+      : /* @__PURE__ */ (0, jsx)(Entrance, { onDone: () => setBooted(true) }, "entrance") });
   }
   AppRegistry.registerComponent("jobeeslair", () => () => /* @__PURE__ */ (0, jsx)(Boot, {}));

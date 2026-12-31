@@ -562,6 +562,46 @@ def main():
         assert len([item for item in requests if item[1] != "bytes=0-0"]) < 16, requests
         assert all(item[2] == '"fixture-v1"' for item in requests if item[1] != "bytes=0-0")
         path.unlink()
+        # Jobee'sLair 1.0.2: a stopped range keeps the bytes it wrote (the checkpoint names them after its completed
+        # flags), and the resume asks for the rest of it only. A kept start that does not fit is dropped, and a
+        # checkpoint without them (an older build's) still resumes, from the ranges' starts.
+        eight = 8*1024*1024
+        header = struct.calcsize("<8sQQI65s3x")+2
+        def kept_starts(path):
+            resume = Path(str(path)+".resume").read_bytes()
+            magic, count = struct.unpack_from("<8sI", resume, header)
+            assert magic == b"P5RDP001", resume[header:header+12]
+            return [struct.unpack_from("<IIQ", resume, header+12+16*i) for i in range(count)]
+        def asked(before):
+            return [tuple(map(int, r[1][6:].split("-"))) for r in Handler.requests[before:] if r[1] and r[1] != "bytes=0-0"]
+        path = directory / "partial-ranges"
+        assert run("/slow", path, connections=2, cancel=400, range_bytes=eight)["state"] == "cancelled"
+        kept = kept_starts(path)
+        assert kept and all(0 < held < eight and index < 2 for index, _, held in kept), kept
+        before = len(Handler.requests)
+        resumed = run("/slow", path, connections=2, range_bytes=eight)
+        assert resumed["state"] == "completed", resumed
+        assert path.read_bytes() == DATA
+        starts = {first for first, _ in asked(before)}
+        for index, _, held in kept:
+            assert index*eight+held in starts and index*eight not in starts, (kept, asked(before))
+        path.unlink()
+        for damage in ("too long", "no kept starts"):
+            path = directory / ("partial-" + damage.replace(" ", "-"))
+            assert run("/slow", path, connections=2, cancel=400, range_bytes=eight)["state"] == "cancelled"
+            kept = kept_starts(path)
+            assert kept, kept
+            resume = bytearray(Path(str(path)+".resume").read_bytes())
+            if damage == "too long": struct.pack_into("<Q", resume, header+12+8, eight)
+            else: del resume[header:]
+            Path(str(path)+".resume").write_bytes(bytes(resume))
+            before = len(Handler.requests)
+            resumed = run("/slow", path, connections=2, range_bytes=eight)
+            assert resumed["state"] == "completed", (damage, resumed)
+            assert path.read_bytes() == DATA, damage
+            starts = {first for first, _ in asked(before)}
+            assert kept[0][0]*eight in starts, (damage, kept, asked(before))
+            path.unlink()
         # A signed link that expires mid-download resumes from a freshly resolved one: the checkpoint
         # names the bytes (validator, size), not the URL.
         path = directory / "signed"
@@ -589,7 +629,9 @@ def main():
         ranged = [r for r in requests if r[1] and r[1] != "bytes=0-0"]
         assert any(span(r) == 65536 and r[2] is None for r in ranged), requests  # The tail check.
         assert all(r[2] == Handler.modified for r in ranged if span(r) != 65536), requests
-        assert len([r for r in requests if r[1] != "bytes=0-0"]) < 17, requests
+        # The range requests only (If-Range): the tail check and the kept-bytes samples carry none (1.0.2 pre.4: a cancel
+        # that caught no whole range still samples, so counting those too failed under load).
+        assert len([r for r in requests if r[1] != "bytes=0-0" and r[2] is not None]) < 17, requests
         path.unlink()
         # Jobee'sLair 0.5.6: another Last-Modified for the same size, as another of a host's servers gives: the kept
         # tail is compared, and the same bytes resume; other bytes fail as a changed file.
@@ -615,7 +657,10 @@ def main():
         Handler.etag = '"fixture-v1"'
         assert resumed["state"] == "completed", resumed
         assert path.read_bytes() == DATA
-        assert len([r for r in Handler.requests[before:] if r[1] != "bytes=0-0"]) < 17, Handler.requests[before:]
+        # 1.0.2: the bytes held are compared at up to 16 places (requests without If-Range), not only their end.
+        samples = [r for r in Handler.requests[before:] if r[1] not in (None, "bytes=0-0") and r[2] is None]
+        assert 8 <= len(samples) <= 16, samples
+        assert len([r for r in Handler.requests[before:] if r[1] != "bytes=0-0" and r[2] is not None]) < 17, Handler.requests[before:]
         path.unlink()
         # No validator at all: ranges still resume once the server's tail matches the partial's.
         for endpoint in ("/slow-no-validator", "/slow-no-validator-mutable"):
@@ -694,7 +739,8 @@ def main():
         assert existing.read_bytes() == b"preserve"
         print("Native networking: HTTP methods/status/limits, exact ranges, bounded buffering, redirects, "
               "sequential fallbacks, truncation, 64-bit offsets, retries, cancellation/resume, re-resolved and expired "
-              "links, Last-Modified and validator-less resume, full-disk and killed-process resume, hashes, "
+              "links, Last-Modified and validator-less resume, kept range starts, 16-place resume checks, full-disk and "
+              "killed-process resume, hashes, "
               "TLS verification and destination preservation passed.")
     server.shutdown()
 

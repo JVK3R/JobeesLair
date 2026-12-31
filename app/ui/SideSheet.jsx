@@ -9,6 +9,7 @@ import { HINT, useHints } from './Legend.jsx';
 import { EASE_OUT } from './ease.js';
 import { FocusScope, ScrollView, Text, View, motion } from '@ps5-react/core';
 import { colors } from './colors.js';
+import { SEMIBOLD, line } from './joui.jsx';
 
   var enter = { type: "tween", duration: 0.28, ease: EASE_OUT };
   // 0.5.1: the way out, shorter (ANIMATION.md: exits are quick), inside an AnimatePresence at the mount.
@@ -54,7 +55,7 @@ import { colors } from './colors.js';
         transition: enter,
         children: [
           /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 6, paddingHorizontal: 18 }, children: [
-            /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 30, fontWeight: 600, color: colors.fg, lineHeight: 42, letterSpacing: 0.4 }, children: title }),
+            /* @__PURE__ */ (0, jsx)(Text, { style: line(SEMIBOLD, 30, colors.fg), children: title }),
             subtitle ? /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 21, color: colors.muted, numberOfLines: 1, ellipsizeMode: "tail", lineHeight: 30 }, children: subtitle }) : null
           ] }),
           /* @__PURE__ */ (0, jsx)(ScrollView, { style: { flex: 1 }, children })

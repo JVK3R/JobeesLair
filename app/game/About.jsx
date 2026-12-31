@@ -1,49 +1,50 @@
 // ../pub-game-store/native/game/About.jsx
 // reconstructed from the esbuild bundle in eboot.bin
+// MODIFIED (1.0.2): folded, the story shows its first paragraphs whole instead of fading into a band of the canvas's
+// color, which drew a slab over the room.
 
-import '../assets/Exo2.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useState } from 'react';
-import { LayoutAnimation, Text, View, motion, useIsFocused } from '@ps5-react/core';
+import { LayoutAnimation, Text, View } from '@ps5-react/core';
+import { Heading } from './Heading.jsx';
 import { LATIN_IN_RTL, useLocale, useT } from '../i18n/index.js';
 import { FocusRing } from '../ui/FocusRing.jsx';
 import { colors, radius } from '../ui/colors.js';
+import { GLASS, GLASS_STRONG, REGULAR, SEMIBOLD, line } from '../ui/joui.jsx';
 import { LIGHT } from '../ui/light-motion.js';
 
-  var isHeading = (line) => line.length < 70 && line === line.toUpperCase() && line !== line.toLowerCase();
-  function ToggleLabel({ expanded }) {
-    const t2 = useT();
-    const focused = useIsFocused();
-    return /* @__PURE__ */ (0, jsx)(Text, { focused, style: [{ fontFamily: "Exo2", fontSize: 21, color: colors.muted, lineHeight: 30 }, focused ? { color: colors.fg } : null], children: t2(expanded ? "game.showLess" : "game.showMore") });
+  var WIDTH = 1060, FOLDED = 520;
+  var isHeading = (text) => text.length < 70 && text === text.toUpperCase() && text !== text.toLowerCase();
+  // The paragraphs shown folded: the first ones, up to about FOLDED letters, never ending on a heading.
+  function firstOf(paragraphs) {
+    let count = 0, letters = 0;
+    while (count < paragraphs.length && (count === 0 || letters + paragraphs[count].length <= FOLDED)) letters += paragraphs[count++].length;
+    while (count > 1 && count < paragraphs.length && isHeading(paragraphs[count - 1])) count--;
+    return paragraphs.slice(0, count);
   }
+  var toggleBox = ({ focused }) => ({ marginTop: 24, alignSelf: "flex-start", height: 52, justifyContent: "center", borderRadius: radius.md, backgroundColor: focused ? GLASS_STRONG : GLASS, paddingHorizontal: 24 });
   function About({ paragraphs }) {
     const t2 = useT();
     const { rtl } = useLocale();
     const latin2 = rtl ? LATIN_IN_RTL : void 0;
-    const [expanded, setExpanded] = (0, useState)(false);
+    const [expanded, setExpanded] = useState(false);
+    const first = firstOf(paragraphs);
+    const more = first.length < paragraphs.length;
     const toggle = () => {
       if (!LIGHT) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setExpanded((value) => !value);
     };
-    return /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, children: [
-      /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 30, fontWeight: 600, color: colors.fg, lineHeight: 42, letterSpacing: 0.4 }, children: t2("game.about") }),
-      /* @__PURE__ */ (0, jsxs)(View, { style: [{ position: "relative", marginTop: 24, overflow: "hidden" }, expanded ? null : { height: 288 }], children: [
-        /* @__PURE__ */ (0, jsx)(View, { style: { width: 900, gap: 18 }, children: paragraphs.map(
-          (paragraph, i) => isHeading(paragraph) ? /* @__PURE__ */ (0, jsx)(Text, { style: [{ paddingTop: 18, fontFamily: "Exo2", fontSize: 21, fontWeight: 600, color: colors.fg, lineHeight: 30, letterSpacing: 1.26 }, latin2], children: paragraph }, i) : /* @__PURE__ */ (0, jsx)(Text, { style: [{ width: 900, fontFamily: "Exo2", fontSize: 23, color: colors.muted, lineHeight: 37 }, latin2], children: paragraph }, i)
-        ) }),
-        /* @__PURE__ */ (0, jsx)(
-          motion.View,
-          {
-            style: { position: "absolute", left: 0, right: 0, bottom: 0, height: 120, backgroundGradient: { type: "linear", to: "top", stops: [{ color: colors.canvas, offset: 0 }, { color: `${colors.canvas}00`, offset: 1 }] } },
-            pointerEvents: "none",
-            initial: false,
-            animate: { opacity: expanded ? 0 : 1 }
-          }
-        )
-      ] }),
-      /* @__PURE__ */ (0, jsxs)(View, { focusKey: "game:about", onPress: toggle, style: { position: "relative", marginTop: 18, alignSelf: "flex-start", borderRadius: radius.sm }, children: [
-        /* @__PURE__ */ (0, jsx)(ToggleLabel, { expanded }),
-        /* @__PURE__ */ (0, jsx)(FocusRing, {})
+    const story = jsx(View, { style: { marginTop: 18, width: WIDTH, gap: 16 }, children: (expanded ? paragraphs : first).map((paragraph, i) => isHeading(paragraph)
+      ? jsx(Text, { style: [line(SEMIBOLD, 24, colors.fg, { width: WIDTH, marginTop: i ? 12 : 0 }), latin2], children: paragraph }, i)
+      : jsx(Text, { style: [{ width: WIDTH, fontFamily: REGULAR, fontSize: 24, color: colors.muted, lineHeight: 37 }, latin2], children: paragraph }, i)) });
+    // A story that is all in view is one thing to land on, so the page scrolls to it with the d-pad.
+    if (!more) return jsxs(View, { scrollAnchor: true, focusKey: "game:about", focusable: true, style: { width: WIDTH + 40, marginHorizontal: -20, marginVertical: -12, borderRadius: radius.md, paddingHorizontal: 20, paddingVertical: 12 }, children: [jsx(FocusRing, {}), jsx(Heading, { children: t2("game.about") }), story] });
+    return jsxs(View, { scrollAnchor: true, children: [
+      jsx(Heading, { children: t2("game.about") }),
+      story,
+      jsxs(View, { focusKey: "game:about", onPress: toggle, style: toggleBox, children: [
+        jsx(FocusRing, {}),
+        jsx(Text, { style: line(SEMIBOLD, 22, colors.fg), children: t2(expanded ? "game.showLess" : "game.showMore") })
       ] })
     ] });
   }

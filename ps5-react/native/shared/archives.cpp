@@ -480,16 +480,46 @@ struct MemoryHold {
   const bool room = hold_memory(true);
   ~MemoryHold() { hold_memory(false); }
 };
+// RAR5 and RAR 1.5-4 signatures.
+constexpr std::array<std::string_view, 2> rar_signatures{std::string_view("Rar!\x1A\x07\x01\x00", 8), std::string_view("Rar!\x1A\x07\x00", 7)};
+// What a TAR inside gzip, bzip2, xz, zstd or lzip opens on.
+constexpr std::array<std::string_view, 5> packed_tar_signatures{std::string_view("\x1F\x8B", 2), std::string_view("BZh", 3),
+    std::string_view("\xFD" "7zXZ", 5), std::string_view("\x28\xB5\x2F\xFD", 4), std::string_view("LZIP", 4)};
+template <std::size_t Count> bool opens_on(const std::string& path, const std::array<std::string_view, Count>& signatures) {
+  char head[8] = {};
+  const int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW);
+  const auto count = fd < 0 ? -1 : read(fd, head, sizeof head);
+  if (fd >= 0) close(fd);
+  const std::string_view bytes(head, count < 0 ? 0 : count);
+  return std::any_of(signatures.begin(), signatures.end(), [&](std::string_view signature) { return bytes.starts_with(signature); });
+}
+bool rar_volumes(const Request& request);
 archive* open_archive(Job& job, std::string& error, std::unique_ptr<Rar5PasswordReader>& decrypted) {
   const auto& request = job.request;
   use_utf8_names();
   auto* archive = archive_read_new();
-  archive_read_support_filter_all(archive);
-  archive_read_support_format_zip(archive);
-  archive_read_support_format_rar(archive);
-  archive_read_support_format_rar5(archive);
-  archive_read_support_format_7zip(archive);
-  archive_read_support_format_tar(archive);
+  // The first bytes name the one reader that opens the archive, as the preflight read them: a packed stream
+  // holds a TAR, and the rest is ZIP, 7z or TAR as stored. No format is looked for inside another. RAR comes
+  // here only when the RAR worker could not start, and then as volumes: a set cut into other pieces stops here.
+  if (opens_on(request.sources.front(), packed_tar_signatures)) {
+    archive_read_support_filter_gzip(archive);
+    archive_read_support_filter_bzip2(archive);
+    archive_read_support_filter_xz(archive);
+    archive_read_support_filter_zstd(archive);
+    archive_read_support_filter_lzip(archive);
+    archive_read_support_format_tar(archive);
+  } else if (opens_on(request.sources.front(), rar_signatures)) {
+    if (!rar_volumes(request)) {
+      error = "This RAR is cut into pieces that are not RAR volumes.";
+      return archive;
+    }
+    archive_read_support_format_rar(archive);
+    archive_read_support_format_rar5(archive);
+  } else {
+    archive_read_support_format_zip(archive);
+    archive_read_support_format_7zip(archive);
+    archive_read_support_format_tar(archive);
+  }
   if (!request.password.empty() && archive_read_add_passphrase(archive, request.password.c_str()) != ARCHIVE_OK) {
     error = archive_error(archive, "Cannot configure archive password.");
     return archive;
@@ -568,23 +598,15 @@ std::string extract(Job& job, archive* archive, const std::string& staging, std:
   if (!job.cancelled && result != ARCHIVE_EOF) return archive_error(archive, "Incomplete archive headers.");
   return {};
 }
-// RAR5 and RAR 1.5-4 signatures. UnRAR reads volumes, not one byte stream cut into pieces (the libarchive
-// path takes those), so every part must start a volume.
-constexpr std::array<std::string_view, 2> rar_signatures{std::string_view("Rar!\x1A\x07\x01\x00", 8), std::string_view("Rar!\x1A\x07\x00", 7)};
 // The decoder window the worker accepts, the RAR5 window the preflight admits for libarchive.
 constexpr std::uint64_t rar_window = 32ULL * 1024 * 1024;
 // Reports come a few times a second; read_rar_worker waits about a quarter second each time.
 constexpr unsigned rar_silent_reads = 120, rar_cancel_reads = 40;
+// UnRAR reads volumes, not one byte stream cut into pieces, so every part must start a volume.
 bool rar_volumes(const Request& request) {
   if (request.destination.find('\n') != std::string::npos) return false;
   return std::all_of(request.sources.begin(), request.sources.end(), [](const std::string& path) {
-    if (path.find('\n') != std::string::npos) return false;
-    char head[8] = {};
-    const int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW);
-    const auto count = fd < 0 ? -1 : read(fd, head, sizeof head);
-    if (fd >= 0) close(fd);
-    const std::string_view bytes(head, count < 0 ? 0 : count);
-    return std::any_of(rar_signatures.begin(), rar_signatures.end(), [&](std::string_view signature) { return bytes.starts_with(signature); });
+    return path.find('\n') == std::string::npos && opens_on(path, rar_signatures);
   });
 }
 // Decoder threads: PS5 has 8 cores; the interface keeps two either way, and downloads (a streamed set's own

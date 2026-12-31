@@ -15,19 +15,26 @@
 
 /* No private structure offsets, ptrace, writes, code injection or process kills. */
 #define METADATA_LIMIT (4U * 1024U * 1024U)
+/* JobeesLair 1.0.2: the browser's memory map grows while a page opens, between asking its size and reading it, and
+ * one such read used to end the capture ("Could not read the browser memory map"). The read now leaves room to grow
+ * and is asked again, a few times, before it counts as failed. */
 static void *query(int kind, int pid, size_t *size) {
     int mib[] = {CTL_KERN, KERN_PROC, kind, pid};
-    *size = 0;
-    if (sysctl(mib, 4, NULL, size, NULL, 0) || !*size || *size > METADATA_LIMIT)
-        return NULL;
-    void *bytes = calloc(1, *size);
-    if (!bytes) return NULL;
-    size_t capacity = *size;
-    if (sysctl(mib, 4, bytes, size, NULL, 0) || *size > capacity) {
+    for (int attempt = 0; attempt < 4; attempt++) {
+        *size = 0;
+        if (sysctl(mib, 4, NULL, size, NULL, 0) || !*size || *size > METADATA_LIMIT)
+            return NULL;
+        size_t capacity = *size + *size / 4 + 16384;
+        if (capacity > METADATA_LIMIT) capacity = METADATA_LIMIT;
+        void *bytes = calloc(1, capacity);
+        if (!bytes) return NULL;
+        *size = capacity;
+        if (!sysctl(mib, 4, bytes, size, NULL, 0) && *size <= capacity) return bytes;
         free(bytes);
-        return NULL;
+        usleep(20000);
     }
-    return bytes;
+    *size = 0;
+    return NULL;
 }
 
 static bool network_name(const char *name, size_t size) {

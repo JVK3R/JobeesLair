@@ -7,33 +7,35 @@
 // color (the Homebrew section's own).
 
 import '../assets/Exo2.ttf';
+import '../assets/Exo2-SemiBold.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { FocusRing } from './FocusRing.jsx';
 import { Icon } from './Icon.jsx';
 import { colors, radius } from './colors.js';
 import { Text, motion, useIsFocused } from '@ps5-react/core';
 
-  var BASE = { flexDirection: "row", flexShrink: 0, alignItems: "center", justifyContent: "center", gap: 12, borderRadius: radius.md };
+  var BASE = { flexDirection: "row", flexShrink: 0, alignItems: "center", justifyContent: "center", gap: 12, borderRadius: radius.sm };
   var SIZE2 = { sm: { height: 48, paddingHorizontal: 20 }, md: { height: 60, paddingHorizontal: 28 }, lg: { height: 72, paddingHorizontal: 34 }, icon: { width: 60, height: 60 } };
   // The fills follow the theme's accent (colors.js): built again only when the accent changes.
-  var boxes = (accent, hi) => ({
-    primary: { backgroundColor: accent },
-    secondary: { backgroundColor: colors.surface3 },
-    // Over light art a bare line vanishes: a solid near-black fill keeps the button readable anywhere.
-    outline: { borderWidth: 1, borderColor: colors.glassEdge, backgroundColor: colors.canvas2 },
+  // 1.0.2: the PS4 app's buttons: the main one white with dark words, the others glass. Focus is the ring around it
+  // (FocusRing.jsx), and a lighter glass.
+  var boxes = () => ({
+    primary: { backgroundColor: colors.fg },
+    secondary: { backgroundColor: "#ffffff22" },
+    outline: { backgroundColor: "#ffffff16" },
     ghost: null,
-    focused: { primary: { backgroundColor: hi }, secondary: { backgroundColor: "#27344d" }, outline: { backgroundColor: colors.surface3 }, ghost: { backgroundColor: colors.surface2 } }
+    focused: { primary: null, secondary: { backgroundColor: "#ffffff34" }, outline: { backgroundColor: "#ffffff2c" }, ghost: { backgroundColor: "#ffffff16" } }
   });
   var tinted = null;
   function looks() {
     if (!tinted || tinted.accent !== colors.accent || tinted.hi !== colors.accentHi) tinted = { accent: colors.accent, hi: colors.accentHi, box: boxes(colors.accent, colors.accentHi) };
     return tinted.box;
   }
-  var TEXT = { fontFamily: "Exo2", fontWeight: 600, letterSpacing: 0.2 };
+  var TEXT = { fontFamily: "Exo2-SemiBold" };
   var TEXT_SIZE = { sm: { fontSize: 21, lineHeight: 30 }, md: { fontSize: 22, lineHeight: 30 }, lg: { fontSize: 24 }, icon: { fontSize: 21, lineHeight: 30 } };
   var press2 = { scale: 0.97 };
   var pressMotion = { type: "tween", duration: 0.12, ease: "easeOut" };
-  var ink = (variant, focused, tint) => variant === "primary" ? tint ? focused ? tint.fgHi ?? tint.fg : tint.fg : colors.accentFg : variant === "ghost" && !focused ? colors.muted : colors.fg;
+  var ink = (variant, focused, tint) => variant === "primary" ? tint ? focused ? tint.fgHi ?? tint.fg : tint.fg : colors.canvas : variant === "ghost" && !focused ? colors.muted : colors.fg;
   function Content({ variant, size, label, icon, iconFill, tint }) {
     const focused = useIsFocused();
     const color = ink(variant, focused, tint);

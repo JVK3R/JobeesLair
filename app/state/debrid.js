@@ -32,6 +32,9 @@ import { Http } from '@ps5-react/core';
   var HOSTERS_MS = 24 * 36e5;
   var INSTANT_MS = 30 * 6e4;
   var KEPT_ITEMS = 200;
+  // TorBox's requestdl links are open for three hours; one is used again for two.
+  var LINK_REUSE_MS = 2 * 36e5;
+  var cdnLinks = /* @__PURE__ */ new Map();
   var store = null;
   var saved = () => store ?? (store = savedList("debrid.json", "debrid settings"));
   var record = () => saved().get().torbox ?? {};
@@ -116,6 +119,7 @@ import { Http } from '@ps5-react/core';
     log("torbox", key ? "API key set" : "API key removed");
     update({ key: key || void 0, account: void 0, items: void 0 });
     instant.clear();
+    cdnLinks.clear();
   }
   // The hosts TorBox lists, kept for the rows; an empty answer says nothing (the rows treat it as unknown).
   function saveHosters(list) {
@@ -230,14 +234,32 @@ import { Http } from '@ps5-react/core';
         if (!allKeyOf()) throw new Error("AllDebrid isn't set up any more. Add its API key in Settings, or choose another source.");
         const result = torrent ? await alldebrid().resolveMagnet(link, { filename: source.filename, signal }) : await alldebrid().resolve(link, { signal });
         log("alldebrid", `${torrent ? "torrent" : "link"} unlocked (${md5(link).slice(0, 8)})`);
-        return torrent ? { url: result.url, expectedBytes: result.size || null } : { url: result.url };
+        const cap = result.maxChunks ? { maxConnections: result.maxChunks } : {};
+        return torrent ? { url: result.url, expectedBytes: result.size || null, ...cap } : { url: result.url, ...cap };
       }
       if (!keyOf()) throw new Error("TorBox isn't set up any more. Add its API key in Settings, or choose another source.");
       const hash = md5(link);
-      const result = await torbox().resolve(link, { known: record().items?.[hash], filename: source.filename, signal, onItem: (entry) => remember(hash, entry) });
-      remember(hash, result);
-      log("torbox", `${result.kind} ${result.id}: ${result.repacked ? "all files as one zip" : `file ${result.fileId}`} ready (${hash.slice(0, 8)})`);
+      // 1.0.2: TorBox's link to a file (requestdl) stays open for hours: a resume or an automatic try within LINK_REUSE_MS
+      // takes the one it already gave rather than asking TorBox for another each time (which counts against its 300
+      // requests a minute and, on tb-cdn, the ~550 after which a node answers 429). A refused one is forgotten (forget).
+      const key = `${hash}|${source.filename || ""}`;
+      const kept = cdnLinks.get(key);
+      let result;
+      if (kept && Date.now() - kept.at < LINK_REUSE_MS) {
+        result = kept.result;
+        log("torbox", `${result.kind} ${result.id}: its link from ${Math.round((Date.now() - kept.at) / 6e4)} min ago used again (${hash.slice(0, 8)})`);
+      } else {
+        result = await torbox().resolve(link, { known: record().items?.[hash], filename: source.filename, signal, onItem: (entry) => remember(hash, entry) });
+        remember(hash, result);
+        cdnLinks.set(key, { result, at: Date.now() });
+        log("torbox", `${result.kind} ${result.id}: ${result.repacked ? "all files as one zip" : `file ${result.fileId}`} ready (${hash.slice(0, 8)})`);
+      }
       return torrent ? { url: result.url, expectedBytes: result.repacked ? null : result.size || null, repacked: Boolean(result.repacked) } : { url: result.url };
+    },
+    /** Forgets the link last given for `source` (it was refused or ran out). */
+    forget(source) {
+      const prefix = `${md5(linkOf(source))}|`;
+      for (const key of [...cdnLinks.keys()]) if (key.startsWith(prefix)) cdnLinks.delete(key);
     }
   };
 
@@ -293,4 +315,4 @@ import { Http } from '@ps5-react/core';
     }, [stale.join("\n")]);
   }
 
-export { activeService, askInstant as askTorBoxInstant, debridResolver, debridSnapshot, debridSource, debridStatus, debridSupports, heldByTorBox, masked, serviceName, setAllDebridClient, setAllDebridKey, setTorBoxClient, setTorBoxKey, testAllDebrid, testTorBox, useDebrid, useTorBoxInstant };
+export { activeService, askInstant as askTorBoxInstant, torbox as torboxClient, debridResolver, debridSnapshot, debridSource, debridStatus, debridSupports, heldByTorBox, masked, serviceName, setAllDebridClient, setAllDebridKey, setTorBoxClient, setTorBoxKey, testAllDebrid, testTorBox, useDebrid, useTorBoxInstant };

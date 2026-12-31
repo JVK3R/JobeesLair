@@ -139,6 +139,7 @@ Pressing the touchpad stays the `touchpad` button of `useGamepad`.
 | `autoFocus` | Takes focus when mounted if nothing in its scope has it |
 | `focusKey` | Stable id for `focus(key)` and `nextFocus*` |
 | `nextFocusUp`, `nextFocusDown`, `nextFocusLeft`, `nextFocusRight` | `focusKey` that overrides the spatial choice for that direction |
+| `onMove(direction)` | The element moves something of its own (a carousel's selection): returning true takes the direction, and focus stays |
 | `style` | May be a function `({focused, pressed}) => style` |
 
 `pressed` is true for about 120 ms after Cross (for press feedback).

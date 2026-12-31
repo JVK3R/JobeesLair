@@ -13,6 +13,7 @@ import { formatBytes } from '../state/size.js';
 import { canInstall, cancelUpdate, closeUpdateDialog, downloadUpdate, restartToApply, useInstall, useUpdate, useUpdateDialog } from '../state/update.js';
 import { VERSION_LABEL } from '../version.js';
 import { Button2 } from './Button.jsx';
+import { HEAVY, SEMIBOLD, line } from './joui.jsx';
 import { ProgressBar } from './ProgressBar.jsx';
 import { colors, radius } from './colors.js';
 import { FocusScope, Linking, Text, View, motion } from '@ps5-react/core';
@@ -32,9 +33,9 @@ import { FocusScope, Linking, Text, View, motion } from '@ps5-react/core';
       case "checking":
         return [t2("update.install.checking"), colors.muted];
       case "paused":
-        return [t2("update.install.paused"), "#fbbf24"];
+        return [t2("update.install.paused"), "#ff6b72"];
       case "ready":
-        return [install.error ? t2("update.install.failed", { error: install.error }) : t2("update.install.readyDetail"), install.error ? "#fbbf24" : colors.muted];
+        return [install.error ? t2("update.install.failed", { error: install.error }) : t2("update.install.readyDetail"), install.error ? "#ff6b72" : colors.muted];
       case "armed":
         return [t2("update.install.armed"), colors.muted];
       case "failed":
@@ -92,15 +93,15 @@ import { FocusScope, Linking, Text, View, motion } from '@ps5-react/core';
         style: { width: 860, gap: 26, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 52 },
         children: [
           /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 10 }, children: [
-            /* @__PURE__ */ (0, jsx)(View, { style: { alignSelf: "flex-start", borderRadius: radius.pill, backgroundColor: colors.accent, paddingHorizontal: 18, paddingVertical: 4 }, children: /* @__PURE__ */ (0, jsx)(Text, { style: sans(19, colors.accentFg, { fontWeight: 600 }), children: t2(ready ? "update.install.ready" : "update.available") }) }),
-            /* @__PURE__ */ (0, jsx)(Text, { style: sans(60, colors.fg, { fontWeight: 600 }), children: `v${update.version}` }),
-            /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "JetBrainsMono-Regular", fontSize: 21, lineHeight: 30, color: colors.muted }, children: `v${VERSION_LABEL}  →  v${update.version}` })
+            jsx(Text, { style: line(SEMIBOLD, 26, colors.accentHi), children: t2(ready ? "update.install.ready" : "update.available") }),
+            /* @__PURE__ */ (0, jsx)(Text, { style: line(HEAVY, 62, colors.fg), children: `v${update.version}` }),
+            /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 24, lineHeight: 34, color: colors.muted }, children: `v${VERSION_LABEL}  →  v${update.version}` })
           ] }),
           update.notes ? /* @__PURE__ */ (0, jsx)(Text, { style: sans(22, colors.fg, { numberOfLines: busy || ready ? 4 : 7, ellipsizeMode: "tail", lineHeight: 33 }), children: update.notes }) : null,
           busy ? /* @__PURE__ */ (0, jsx)(ProgressBar, { fraction: fractionOf(install), width: BAR, active: phase === "downloading" }) : null,
           said ? /* @__PURE__ */ (0, jsx)(Text, { style: sans(21, said[1]), children: said[0] }) : null,
           /* @__PURE__ */ (0, jsx)(Text, { style: sans(21, colors.subtle), children: t2(installable ? "update.howTo" : "update.howToManual") }),
-          note ? /* @__PURE__ */ (0, jsx)(Text, { style: sans(20, "#fbbf24"), children: note }) : null,
+          note ? /* @__PURE__ */ (0, jsx)(Text, { style: sans(20, "#ff6b72"), children: note }) : null,
           /* @__PURE__ */ (0, jsx)(View, { style: { flexDirection: "row", flexWrap: "wrap", gap: 16 }, children: actions })
         ]
       }) }) })

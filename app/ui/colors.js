@@ -15,21 +15,21 @@ import { activeTheme, presetOf, saveTheme } from './themes.js';
   var accentOf = (preset) => ({ accent: preset.accent, accentHi: preset.hi, accentDeep: preset.deep, accentFg: preset.fg, glow: preset.hi });
   var colors = {
     canvas: "#05070d",
-    canvas2: "#090d16",
-    surface: "#0f1520",
-    surface2: "#151d2b",
-    surface3: "#1d2738",
-    line: "#243047",
+    canvas2: "#0a0d15",
+    surface: "#10141d",
+    surface2: "#181d28",
+    surface3: "#242a37",
+    line: "#ffffff22",
     fg: "#f3f6fb",
-    muted: "#a6b1c4",
-    subtle: "#75839a",
+    muted: "#c3ccda", // 1.0.2: the PS4 app's two greys
+    subtle: "#8a96aa",
     glass: "#0f1520f2", // nearly opaque; the renderer has no blur
-    glassEdge: "#2f3d58",
+    glassEdge: "#ffffff3c",
     ...accentOf(presetOf(activeTheme()))
   };
   // The shape scale. Small tags, controls and rows, cards, panels and sheets, and the full round of a pill
   // (a radius past half the height draws a pill). Everything rounded in the interface takes one of these.
-  var radius = { xs: 6, sm: 10, md: 14, lg: 20, xl: 28, pill: 999 };
+  var radius = { xs: 6, sm: 8, md: 10, lg: 16, xl: 20, pill: 999 };
   // The store is drawn again in the new accent once Settings closes (commitTheme), not while it is open:
   // a redraw remounts the store, which would close Settings under the player's hands.
   var epoch = 0, pending = false;

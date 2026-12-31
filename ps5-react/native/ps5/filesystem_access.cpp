@@ -238,7 +238,19 @@ void initialize_filesystem_access() {
     for (int i = 0; i < 3; ++i) sandbox_root(names[i], before[i], roots[i], sizeof app_root);
   for (const Before& held : before)
     if (held.fd >= 0) close(held.fd);
-  if (status != elevation::Status::ok) return;
+  if (status != elevation::Status::ok) {
+    // MODIFIED (Jobee'sLair 1.0.2): without console access the title keeps its sandbox paths, but app.log is still
+    // kept in the title's data folder when the sandbox lets it write there, so a failed request leaves a log to read.
+    char title_data[256];
+    std::snprintf(title_data, sizeof title_data, "/data/ps5-react/%s", PS5_REACT_TITLE);
+    if (ensure_directory("/data/ps5-react") && ensure_directory(title_data) && writable(title_data)) {
+      crash_log::start(title_data);
+      hui::sys::log("[PS5-REACT] no console access; logging to %s", title_data);
+    } else {
+      hui::sys::log("[PS5-REACT] no console access, and %s is not writable errno=%d; no log file", title_data, errno);
+    }
+    return;
+  }
   console_access = true;
   remove_legacy_image_cache();
   if (!writable(data_root)) {

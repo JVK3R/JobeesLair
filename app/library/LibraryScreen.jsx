@@ -1,193 +1,122 @@
-// Jobee'sLair library: the games on the console, as a console's own library shows them. Wide tiles, three to
-// a row: the game's banner art with its readiness badge (Installed, Played, Won't start...) over it, the title
-// large beneath, a line for where it stands and one for how much it was played ("42 hours played · Last
-// played yesterday"). A focused tile lifts and shows its buttons: ✕ the one thing to do (See why, Install,
-// Check again, else the game page), △ the game page, ▢ delete (press twice), Options the game's menu (move
-// it to another drive, keep it on internal storage). Above the tiles: Make Room, the sort order, and the
-// files themselves (packages, archives, extracted folders) under Manage files.
+// Jobee'sLair library: the games and apps on the console, 1.0.2 as the PS4 app shows them: the title in focus large over its
+// art's light (EntryHero.jsx), its buttons beside it, and under it one row of square tiles, games and Homebrew apps apart
+// (L2 and R2 between them). X on a tile does its one thing (Fix it, Install, Check again, else the game page), Triangle
+// the game page, Square deletes (pressed twice), Options the game's menu (move it to another drive, keep it on internal
+// storage). At the row's end: Make Room, the sort order, and the files themselves (packages, archives, extracted
+// folders) under Manage files.
 
-import '../assets/Exo2.ttf';
-import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
+import { jsx, jsxs } from 'react/jsx-runtime';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, FocusScope, Text, View } from '@ps5-react/core';
+import { Art } from './Art.jsx';
+import { EntryHero, firstButton, mainOf } from './EntryHero.jsx';
 import { MakeRoomSheet } from './MakeRoomSheet.jsx';
+import { ART, Mark, RING, ROUND, TileRow } from './TileRow.jsx';
 import { titleOf } from './make-room.js';
-import { useRoomRunner } from './room-runner.js';
 import { heldReason, runner } from './services.js';
-import { useShelf } from './useShelf.js';
+import { SORTS, secondsOf, useEntries } from './useEntries.js';
+import { TILE } from '../browse/Shelf.jsx';
+import { joinFacts } from '../downloads/format.js';
 import { deleteFile } from '../files/useFiles.js';
 import { DiagnosisSheet } from '../game/DiagnosisSheet.jsx';
 import { fixStateText, fixText } from '../game/fix-text.js';
 import { OptionsSheet } from '../game/OptionsSheet.jsx';
+import { RemoveSheet } from '../homebrew/RemoveSheet.jsx';
 import { formatNumber2, formatPercent2 } from '../i18n/core.js';
-import { useT } from '../i18n/index.js';
+import { useLocale, useT } from '../i18n/index.js';
 import { driveName, downloadQueue } from '../state/downloads.js';
 import { refreshDrives } from '../state/drives.js';
-import { setKeptInternal, useKeptInternal } from '../state/keep-internal.js';
 import { readFakelib, setFakelib } from '../state/fakelib.js';
-import { useMounts } from '../state/mount-monitor.js';
+import { homebrew } from '../state/homebrew-store.js';
+import { setKeptInternal } from '../state/keep-internal.js';
 import { useNavActions } from '../state/nav.jsx';
-import { playParts, usePlaytimes } from '../state/playtime.js';
-import { readinessText } from '../state/readiness.js';
 import { formatBytes } from '../state/size.js';
 import { MARGIN2 } from '../state/space.js';
 import { Button2 } from '../ui/Button.jsx';
-import { ButtonGlyph, ButtonHints } from '../ui/ButtonHints.jsx';
-import { HomebrewArt, gradientOf } from '../homebrew/HomebrewArt.jsx';
-import { RemoveSheet } from '../homebrew/RemoveSheet.jsx';
-import { homebrew } from '../state/homebrew-store.js';
-import { Cover } from '../ui/Cover.jsx';
-import { JLMark } from '../ui/JLMark.jsx';
-import { FocusRing } from '../ui/FocusRing.jsx';
-import { Icon } from '../ui/Icon.jsx';
-import { HINT } from '../ui/Legend.jsx';
-import { colors, radius } from '../ui/colors.js';
-import { EASE_OUT } from '../ui/ease.js';
-import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View, motion, useIsFocused } from '@ps5-react/core';
+import { HINT, useHints } from '../ui/Legend.jsx';
+import { colors } from '../ui/colors.js';
+import { EDGE, HEAVY, Keycap, REGULAR, SEMIBOLD, Title, line } from '../ui/joui.jsx';
+import { lightGame, unlight } from '../ui/lightBar.js';
 
-  var PER_ROW = 3, GAP = 36;
-  var TILE = Math.floor((1920 - 2 * 48 - (PER_ROW - 1) * GAP) / PER_ROW);
-  var BANNER = Math.round(TILE * 9 / 16);
-  var COVER = { position: "absolute", left: 0, top: 0, width: Math.round(BANNER * 3 / 4), height: BANNER };
+  var PAGE_TOP = 128; // where a page's own frame starts on the screen (index.jsx); places here are the screen's
+  var at = (y) => y - PAGE_TOP;
   var ARM_MS = 4e3;
-  var GREEN = "#4ade80", RED = "#f87171", AMBER = "#fbbf24";
-  var MANAGE_KEY = "library:manage";
-  var ROOM_KEY = "library:room";
-  var SORT_KEY = "library:sort";
-  var EMPTY_KEY = "library:browse";
-  var SORTS = ["recent", "played", "most", "size"];
-  var tileKey = (key) => `library:${key}`;
-  var lift = { type: "tween", duration: 0.24, ease: EASE_OUT };
-  var offset = () => {
-    try {
-      return DeviceInfo.utcOffset(Date.now());
-    } catch {
-      return 0;
-    }
-  };
-  // "42 hours played · Last played yesterday", or "Not played yet".
-  function playLine(t2, record) {
-    const { time, last } = playParts(record, { now: Date.now(), offsetMinutes: offset() });
-    if (!time && !last) return t2("shelf.notPlayed");
-    return [time && t2(time.key, time.params), last && t2(last.key, last.params)].filter(Boolean).join(" \xB7 ");
-  }
-  // The badge: the stage in words beside its icon, solid red for "Won't start", graphite glass otherwise; a
-  // game on its way to another drive reads "Moving".
-  function Badge({ ready, moving }) {
-    const t2 = useT();
-    const bad = ready.tone === "bad" && !moving;
-    const ink2 = bad ? "#1c0a0a" : moving ? colors.accentHi : ready.tone === "good" ? GREEN : colors.accentHi;
-    return /* @__PURE__ */ (0, jsxs)(View, { style: { position: "absolute", left: 18, top: 18, height: 46, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: radius.sm, backgroundColor: bad ? RED : `${colors.canvas}e6`, paddingHorizontal: 18 }, children: [
-      /* @__PURE__ */ (0, jsx)(Icon, { name: moving ? "hardDrive" : ready.icon, size: 17, color: ink2 }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 21, fontWeight: 600, lineHeight: 28, color: bad ? ink2 : colors.fg }, children: moving ? t2("shelf.badge.moving") : t2(`ready.stage.${ready.stage}`) })
+  var ROW = "library:row", MANAGE_KEY = "library:manage", ROOM_KEY = "library:room", SORT_KEY = "library:sort", EMPTY_KEY = "library:browse";
+  var GROUPS = [["games", "search.games"], ["apps", "homebrew.title"]];
+  var groupOf = (entry) => entry.game.homebrewApp ? "apps" : "games";
+  var keyOf = (entry) => entry.key;
+  var BOTH = ["games", "apps"], GAMES = ["games"], APPS = ["apps"]; // the same arrays each time, for memo()
+  // Where the page was left: the group, the title chosen in each, and the order. A visit to a game's page comes back to it.
+  var left = { group: "games", chosen: {}, sort: "recent" };
+  // An app's own picture lights the room as a game's cover does.
+  var lightOf = ({ game }) => game.homebrewApp ? { art: { cover: game.homebrewApp.icon ?? game.homebrewApp.logo ?? game.homebrewApp.hero } } : game;
+
+  // A tile says only what is not plain "installed": won't start, still getting ready, moving (and how far), going.
+  var Face = memo(function Face2({ item: entry, on }) {
+    const { motion, ready } = entry;
+    const moving = motion?.kind === "moving";
+    const mark = entry.removing ? ["trash", "accent"] : motion ? ["hardDrive", moving ? "accent" : "bad"] : entry.health && entry.health !== "checking" ? ["alert", "bad"] : ready.tone === "good" ? null : [ready.icon, ready.tone];
+    return jsxs(View, { style: { width: TILE + 2 * RING, height: TILE + 2 * RING }, children: [
+      jsx(Art, { game: entry.game, size: TILE, round: ROUND, style: ART }),
+      on && !entry.removing ? null : jsx(View, { style: [ART, { backgroundColor: entry.removing ? "#05070db4" : "#05070d2e" }] }),
+      mark ? jsx(Mark, { icon: mark[0], tone: mark[1] }) : null,
+      moving ? jsx(View, { style: { position: "absolute", left: RING + 12, bottom: RING + 20, width: Math.max(6, Math.round((TILE - 64) * (motion.fraction ?? 0))), height: 6, borderRadius: 3, backgroundColor: colors.fg } }) : null
     ] });
-  }
-  // The game's wide art; without any, its cover at the left over the game's own tint.
-  function Banner({ game }) {
-    // A Homebrew app: its own picture on its category's colors; Jobee'sLair itself, its mark.
-    const app = game.homebrewApp;
-    if (app?.self) return /* @__PURE__ */ (0, jsx)(View, { style: { width: TILE, height: BANNER, alignItems: "center", justifyContent: "center", backgroundColor: colors.canvas2 }, children: /* @__PURE__ */ (0, jsx)(JLMark, { height: 64 }) });
-    if (app) return /* @__PURE__ */ (0, jsx)(View, { style: { width: TILE, height: BANNER, alignItems: "center", justifyContent: "center", backgroundGradient: gradientOf(app.category) }, children: /* @__PURE__ */ (0, jsx)(HomebrewArt, { app, size: BANNER - 40, round: radius.lg }) });
-    if (game.art?.hero) return /* @__PURE__ */ (0, jsx)(Image, { source: { uri: game.art.hero }, resizeMode: "cover", style: { width: TILE, height: BANNER } });
-    if (game.art?.cover) return /* @__PURE__ */ (0, jsx)(Cover, { game, label: false, style: COVER });
-    return /* @__PURE__ */ (0, jsx)(View, { style: { width: TILE, height: BANNER, alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ (0, jsx)(Icon, { name: "disc", size: 48, color: colors.subtle }) });
-  }
-  function Hint({ button, label }) {
-    return /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 9 }, children: [
-      /* @__PURE__ */ (0, jsx)(ButtonGlyph, { button, size: 17 }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 20, fontWeight: 600, lineHeight: 28, color: colors.fg }, children: label })
-    ] });
-  }
-  // Where the game stands, in one line: moving (and how far), a move that stopped, what ShadowMount's health
-  // check found, else its readiness, size and drive.
-  function statusLine(t2, entry) {
-    if (entry.motion?.kind === "moving") return { text: t2("shelf.moving", { drive: driveName(entry.motion.to), percent: formatPercent2(Math.round((entry.motion.fraction ?? 0) * 100)) }), tone: colors.accentHi };
-    if (entry.motion?.kind === "stopped") return { text: [t2("shelf.moveStopped", { drive: driveName(entry.motion.to) }), entry.motion.error].filter(Boolean).join(" \xB7 "), tone: AMBER };
-    if (entry.health) return { text: t2(`shelf.health.${entry.health}`), tone: entry.health === "checking" ? colors.muted : RED };
-    const text = [readinessText(entry.ready), entry.size ? formatBytes(entry.size) : "", entry.root ? driveName(entry.root) : ""].filter(Boolean).join(" \xB7 ");
-    return { text, tone: entry.ready.tone === "bad" ? RED : colors.muted };
-  }
-  function TileBody({ entry, armed }) {
-    const t2 = useT();
-    const focused = useIsFocused();
-    const { game, action } = entry;
-    const status = statusLine(t2, entry);
-    const busy = entry.removing || entry.motion?.kind === "moving";
-    return /* @__PURE__ */ (0, jsxs)(motion.View, { initial: false, animate: { y: focused ? -6 : 0 }, transition: lift, children: [
-      /* @__PURE__ */ (0, jsxs)(View, { style: { position: "relative", width: TILE, height: BANNER }, children: [
-        /* @__PURE__ */ (0, jsxs)(View, { style: { width: TILE, height: BANNER, overflow: "hidden", roundedClip: true, borderRadius: radius.lg, backgroundColor: game.art?.tint || colors.surface2 }, children: [
-          /* @__PURE__ */ (0, jsx)(Banner, { game }),
-          /* @__PURE__ */ (0, jsx)(Badge, { ready: entry.ready, moving: entry.motion?.kind === "moving" }),
-          entry.kept ? /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", right: 18, top: 18, height: 46, width: 46, alignItems: "center", justifyContent: "center", borderRadius: radius.pill, backgroundColor: `${colors.canvas}e6` }, children: /* @__PURE__ */ (0, jsx)(Icon, { name: "star", size: 18, color: colors.accentHi }) }) : null,
-          entry.motion?.kind === "moving" ? /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", left: 0, bottom: 0, height: 6, width: Math.max(6, Math.round(TILE * (entry.motion.fraction ?? 0))), backgroundColor: colors.accent } }) : null,
-          entry.removing || armed ? /* @__PURE__ */ (0, jsxs)(View, { style: { position: "absolute", left: 0, top: 0, width: TILE, height: BANNER, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: `${colors.canvas}d9` }, children: [
-            /* @__PURE__ */ (0, jsx)(Icon, { name: "trash", size: 30, color: armed ? RED : colors.muted }),
-            /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 23, fontWeight: 600, lineHeight: 32, color: colors.fg }, children: entry.removing ? t2("shelf.deleting") : t2("files.confirmDelete", { size: formatBytes(entry.size) }) })
-          ] }) : null
-        ] }),
-        /* @__PURE__ */ (0, jsx)(FocusRing, { round: "lg" })
-      ] }),
-      /* @__PURE__ */ (0, jsxs)(View, { style: { width: TILE, gap: 2, paddingTop: 18, paddingHorizontal: 4 }, children: [
-        /* @__PURE__ */ (0, jsx)(Text, { style: { width: TILE - 8, fontFamily: "Exo2", fontSize: 28, fontWeight: 600, lineHeight: 38, color: colors.fg, numberOfLines: 1, ellipsizeMode: "tail" }, children: game.title }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: { width: TILE - 8, fontFamily: "Exo2", fontSize: 21, lineHeight: 30, color: status.tone, numberOfLines: 1, ellipsizeMode: "tail" }, children: status.text || " " }),
-        /* @__PURE__ */ (0, jsx)(Text, { style: { width: TILE - 8, fontFamily: "Exo2", fontSize: 21, lineHeight: 30, color: colors.subtle, numberOfLines: 1, ellipsizeMode: "tail" }, children: [playLine(t2, entry.played), entry.kept ? t2("shelf.keptTag") : ""].filter(Boolean).join(" \xB7 ") }),
-        // The tile's buttons, shown while it has focus; the row keeps its height so nothing moves.
-        /* @__PURE__ */ (0, jsx)(View, { style: { height: 44, flexDirection: "row", alignItems: "center", gap: 30, paddingTop: 10 }, children: focused && !busy ? /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
-          action ? /* @__PURE__ */ (0, jsx)(Hint, { button: "cross", label: t2(action.label) }) : null,
-          entry.catalog && action?.name !== "gamePage" ? /* @__PURE__ */ (0, jsx)(Hint, { button: "triangle", label: t2("hints.gamePage") }) : null,
-          /* @__PURE__ */ (0, jsx)(Hint, { button: "square", label: t2(armed ? "hints.confirmDelete" : "hints.delete") }),
-          /* @__PURE__ */ (0, jsx)(Hint, { button: "options", label: t2("hints.options") })
-        ] }) : null })
-      ] })
-    ] });
-  }
-  // `handlers` is one object for the screen's life, so a focus move redraws only the tiles it changes.
-  var Tile = (0, memo)(function Tile2({ entry, armed, autoFocus, handlers }) {
-    return /* @__PURE__ */ (0, jsx)(View, { focusKey: tileKey(entry.key), autoFocus, onPress: () => handlers.press(entry.key), onFocus: () => handlers.focus(entry.key), style: { width: TILE }, children: /* @__PURE__ */ (0, jsx)(TileBody, { entry, armed }) });
   });
-  function Empty({ onBack, onManage }) {
+
+  // The row's line: the groups there are, between L2 and R2 when there are two, and the page's own buttons.
+  var NAME = line(SEMIBOLD, 30, colors.subtle), HERE = line(HEAVY, 38, colors.fg);
+  var Heading = memo(function Heading2({ group, groups, sort, handlers }) {
     const t2 = useT();
-    return /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 96 }, children: [
-      /* @__PURE__ */ (0, jsx)(View, { style: { width: 96, height: 96, alignItems: "center", justifyContent: "center", borderRadius: radius.lg, backgroundColor: colors.surface2 }, children: /* @__PURE__ */ (0, jsx)(Icon, { name: "grid", size: 40, color: colors.glow }) }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: { marginTop: 30, fontFamily: "Exo2", fontSize: 32, fontWeight: 600, lineHeight: 44, color: colors.fg }, children: t2("shelf.empty") }),
-      /* @__PURE__ */ (0, jsx)(Text, { style: { marginTop: 9, width: 760, textAlign: "center", fontFamily: "Exo2", fontSize: 23, lineHeight: 34, color: colors.muted, numberOfLines: 3, ellipsizeMode: "tail" }, children: t2("shelf.emptyDetail") }),
-      /* @__PURE__ */ (0, jsxs)(View, { style: { marginTop: 36, flexDirection: "row", gap: 18 }, children: [
-        /* @__PURE__ */ (0, jsx)(Button2, { variant: "primary", label: t2("downloads.browseGames"), focusKey: EMPTY_KEY, autoFocus: true, onPress: onBack }),
-        /* @__PURE__ */ (0, jsx)(Button2, { variant: "secondary", icon: "folder", label: t2("shelf.manage"), focusKey: MANAGE_KEY, onPress: onManage })
+    const two = groups.length > 1;
+    const button = (focusKey, label, onPress) => jsx(Button2, { size: "sm", variant: "outline", label, focusKey, onFocus: () => handlers.focus(focusKey), onPress }, focusKey);
+    return jsxs(View, { style: { position: "absolute", start: EDGE, top: at(700), width: 1920 - 2 * EDGE, height: 50, flexDirection: "row", alignItems: "center", gap: 24 }, children: [
+      two ? jsx(Keycap, { label: "L2" }) : null,
+      ...GROUPS.filter(([name]) => groups.includes(name)).map(([name, label]) => jsx(Text, { style: name === group ? HERE : NAME, children: t2(label) }, name)),
+      two ? jsx(Keycap, { label: "R2" }) : null,
+      jsx(View, { style: { flex: 1 } }),
+      button(ROOM_KEY, t2("shelf.makeRoom"), handlers.room),
+      button(SORT_KEY, t2(`shelf.sort.${sort}`), handlers.sort),
+      button(MANAGE_KEY, t2("shelf.manage"), handlers.manage)
+    ] });
+  });
+  function Empty({ notice, onBack, onManage }) {
+    const t2 = useT();
+    return jsxs(View, { style: { position: "absolute", start: EDGE, top: at(204), width: 1300 }, children: [
+      jsx(Text, { style: line(SEMIBOLD, 26, colors.accentHi), children: t2("shelf.title") }),
+      jsx(Title, { width: 1300, style: { marginTop: 8 }, children: t2("shelf.empty") }),
+      jsx(Text, { style: { marginTop: 14, fontFamily: REGULAR, fontSize: 30, lineHeight: 42, color: colors.muted, numberOfLines: 3, ellipsizeMode: "tail" }, children: notice.text || t2("shelf.emptyDetail") }),
+      jsxs(View, { style: { marginTop: 42, flexDirection: "row", gap: 16 }, children: [
+        jsx(Button2, { variant: "primary", size: "lg", label: t2("downloads.browseGames"), focusKey: EMPTY_KEY, autoFocus: true, onPress: onBack }),
+        jsx(Button2, { variant: "outline", size: "lg", label: t2("shelf.manage"), focusKey: MANAGE_KEY, onPress: onManage })
       ] })
     ] });
   }
-  var lastPlayedOf = (entry) => entry.played?.lastPlayed ?? 0;
-  var secondsOf = (entry) => entry.played?.seconds ?? 0;
-  var ORDER = {
-    recent: null,
-    played: (a, b) => lastPlayedOf(b) - lastPlayedOf(a),
-    most: (a, b) => secondsOf(b) - secondsOf(a) || lastPlayedOf(b) - lastPlayedOf(a),
-    size: (a, b) => b.size - a.size
-  };
   function LibraryScreen({ onBack, onOpenGame }) {
     const t2 = useT();
+    const { rtl } = useLocale();
     const [version2, setVersion] = (0, useState)(0);
     runner();
-    const { jobs, entries: shelf, drives, ready } = useShelf(version2);
-    const mounts = useMounts();
-    const playtimes = usePlaytimes();
-    const kept = useKeptInternal();
-    const room = useRoomRunner();
-    const [sort, setSort] = (0, useState)("recent");
-    // Each game with what the screen adds to the shelf: its play time, whether it is kept on internal
-    // storage, how a move of it is going, and what ShadowMount's health check says.
-    const entries = (0, useMemo)(() => {
-      const list = shelf.map((entry) => {
-        const title = titleOf(entry);
-        const moving = entry.jobs.find((job) => job.moving)?.moving;
-        const running = room.entries?.[entry.key];
-        const motion2 = running?.kind === "moving" ? running : moving && !moving.interrupted ? { kind: "moving", to: moving.to, fraction: moving.total ? moving.written / moving.total : 0 } : moving ? { kind: "stopped", to: moving.to, error: moving.error } : null;
-        const health = mounts.titles?.[title]?.problem ?? null;
-        return { ...entry, played: playtimes[title] ?? null, kept: kept.has(entry.key), motion: motion2, health, removing: entry.removing || running?.kind === "removing" };
-      });
-      return ORDER[sort] ? [...list].sort(ORDER[sort]) : list;
-    }, [shelf, playtimes, kept, room.entries, mounts.titles, sort]);
+    const [sort, setSort] = (0, useState)(left.sort);
+    const { entries, jobs, drives, ready, mounts, room } = useEntries(version2, sort);
     const { push, focusLater } = useNavActions();
+    // The group shown (the other one when it has nothing) and the title chosen in each, by its key; a chosen one that is
+    // gone leaves its place to the next.
+    const [asked, setGroup] = (0, useState)(left.group);
+    const [chosen, setChosen] = (0, useState)(left.chosen);
+    const groups = GROUPS.map(([name]) => name).filter((name) => entries.some((entry) => groupOf(entry) === name));
+    const group = groups.includes(asked) ? asked : groups[0] ?? "games";
+    const list = (0, useMemo)(() => entries.filter((entry) => groupOf(entry) === group), [entries, group]);
+    const place = (0, useRef)({});
+    const found = list.findIndex((entry) => entry.key === chosen[group]);
+    const on = found >= 0 ? found : Math.max(0, Math.min(place.current[group] ?? 0, list.length - 1));
+    place.current[group] = on;
+    const current = list[on];
+    left = { group: asked, chosen, sort };
+    (0, useEffect)(() => {
+      if (current) lightGame("library", lightOf(current));
+      return () => unlight("library");
+    }, [current?.key]);
     const [armed, setArmed] = (0, useState)(null);
     const [notice, setNotice] = (0, useState)({ text: "", bad: false });
     const [sheet, setSheet] = (0, useState)(null);
@@ -195,8 +124,8 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
     const [fakelib, setFakelibShown] = (0, useState)(null);
     // The title whose Options sheet is open: a slow reply for an earlier sheet is dropped (0.5.1).
     const fakelibFor = (0, useRef)(null);
-    // The focused tile's key (null: a header button or nothing), for the button hints and the actions.
-    const [focusedKey, setFocusedKey] = (0, useState)(null);
+    // Where focus is on the page: the row, or a button's key.
+    const [focused, setFocused] = (0, useState)(ROW);
     const latest2 = (0, useRef)(entries);
     latest2.current = entries;
     (0, useEffect)(() => {
@@ -211,9 +140,8 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
       const timer = setTimeout(() => setArmed(null), ARM_MS);
       return () => clearTimeout(timer);
     }, [armed]);
-    const find = (key) => latest2.current.find((entry) => entry.key === key);
     const openGame = (entry) => {
-      if (entry.catalog) onOpenGame(entry.game.id, tileKey(entry.key));
+      if (entry.catalog) onOpenGame(entry.game.id, focused);
     };
     const fail = (error2) => setNotice({ text: error2.message, bad: true });
     const run = (entry) => {
@@ -291,7 +219,7 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
         }
       }
       if (entry.root === "/data") items.push(entry.kept ? { icon: "star", label: t2("shelf.unkeep"), detail: t2("shelf.unkeepDetail"), onSelect: () => setKeptInternal(entry.key, false) } : { icon: "star", label: t2("shelf.keep"), detail: t2("shelf.keepDetail"), onSelect: () => setKeptInternal(entry.key, true) });
-      items.push({ icon: "hardDrive", label: t2("shelf.makeRoom"), detail: t2("shelf.makeRoomDetail"), onSelect: () => setSheet({ kind: "room", from: tileKey(entry.key) }), next: true });
+      items.push({ icon: "hardDrive", label: t2("shelf.makeRoom"), detail: t2("shelf.makeRoomDetail"), onSelect: () => setSheet({ kind: "room", from: ROW }), next: true });
       // 0.5.2: a game or app ShadowMount runs: Fix it (✕ on a tile that won't start), saying where it stands before
       // it is pressed (not started yet, started fine, what it would do), and what its logs say.
       const target = fixTarget(entry);
@@ -343,38 +271,19 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
       for (const file of entry.files) note = (await deleteFile(file, file.root))?.note ?? note;
       return note;
     };
-    const live = (0, useRef)(null);
-    live.current = { run, armed };
-    const [handlers] = (0, useState)(() => ({
-      press: (key) => {
-        const entry = find(key);
-        if (entry) live.current.run(entry);
-      },
-      focus: (key) => {
-        setFocusedKey(key);
-        if (live.current.armed && live.current.armed !== key) setArmed(null);
-      }
-    }));
-    const onAction = (action) => {
-      const entry = focusedKey && find(focusedKey);
-      if (!entry || entry.removing) return false;
-      if (action === "options") {
-        setSheet({ kind: "options", entry });
-        setFakelibShown(null);
-        const titleId = entry.job?.installedTitleId ?? entry.job?.consoleTitleId ?? entry.files[0]?.titleId ?? entry.game.id;
-        fakelibFor.current = titleId;
-        if (!entry.game.homebrewApp) void readFakelib(titleId, downloadQueue()).then((state) => state && fakelibFor.current === titleId && setFakelibShown(state));
-        return true;
-      }
-      if (entry.motion?.kind === "moving") return false;
-      if (action === "triangle" && entry.catalog) {
-        openGame(entry);
-        return true;
-      }
-      if (action !== "square") return false;
+    const openOptions = (entry) => {
+      setSheet({ kind: "options", entry, from: focused });
+      setFakelibShown(null);
+      const titleId = entry.job?.installedTitleId ?? entry.job?.consoleTitleId ?? entry.files[0]?.titleId ?? entry.game.id;
+      fakelibFor.current = titleId;
+      if (!entry.game.homebrewApp) void readFakelib(titleId, downloadQueue()).then((state) => state && fakelibFor.current === titleId && setFakelibShown(state));
+    };
+    // The first press arms it, the second deletes; an app that saved something in its folder is asked about first.
+    const askRemove = (entry) => {
       if (armed !== entry.key) {
+        setNotice({ text: "", bad: false });
         setArmed(entry.key);
-        return true;
+        return;
       }
       setArmed(null);
       const app = installedApp(entry);
@@ -383,22 +292,37 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
         saved = app ? homebrew().savedData(app.id) : null;
       } catch {
       }
-      if (saved) {
-        setSheet({ kind: "removeApp", entry, app, saved });
+      if (saved) setSheet({ kind: "removeApp", entry, app, saved, from: ROW });
+      else removeEntry(entry, false);
+    };
+    const turn = (forward) => {
+      const next = groups[groups.indexOf(group) + (forward ? 1 : -1)];
+      if (!next) return false;
+      setArmed(null);
+      setGroup(next);
+      return true;
+    };
+    const onAction = (action) => {
+      if (action === "l2" || action === "r2") return turn(action === "r2");
+      if (!current || current.removing) return false;
+      if (action === "options") {
+        openOptions(current);
         return true;
       }
-      removeEntry(entry, false);
+      if (current.motion?.kind === "moving") return false;
+      if (action === "triangle" && current.catalog) openGame(current);
+      else if (action === "square") askRemove(current);
+      else return false;
       return true;
     };
     // Deletes a tile's game or app, says how it went, and moves the focus to its neighbour.
     function removeEntry(entry, keep) {
-      const list = latest2.current;
-      const index = list.indexOf(entry);
-      const next = list[index + 1] ?? list[index - 1];
       setNotice({ text: t2("shelf.deleting"), bad: false });
+      // Off its buttons, which are the next one's once it is gone.
+      focusLater(ROW);
       remove(entry, keep).then((note) => {
         setNotice({ text: [t2("files.deleted", { name: entry.game.title }), note].filter(Boolean).join(". "), bad: false });
-        focusLater(next ? tileKey(next.key) : EMPTY_KEY);
+        if (!latest2.current.some((other) => other.key !== entry.key)) focusLater(EMPTY_KEY);
       }, (error2) => setNotice({ text: /ShadowMount|download|move|keep/i.test(error2.message) ? error2.message : t2("files.deleteFailed"), bad: true })).finally(() => {
         setVersion((value) => value + 1);
         void refreshDrives();
@@ -409,64 +333,62 @@ import { AnimatePresence, DeviceInfo, FocusScope, Image, ScrollView, Text, View,
       else onBack();
       return true;
     };
-    const manage = () => push({ name: "storage" }, MANAGE_KEY);
     const closeSheet = () => {
-      const from = sheet?.from ?? (sheet?.entry ? tileKey(sheet.entry.key) : null);
+      const from = sheet?.from ?? ROW;
       setSheet(null);
       setVersion((value) => value + 1);
-      if (from) focusLater(from);
+      focusLater(from);
     };
-    const rows = [];
-    for (let at = 0; at < entries.length; at += PER_ROW) rows.push(entries.slice(at, at + PER_ROW));
-    const played = entries.filter((entry) => entry.ready.stage === "played").length;
-    const total = entries.reduce((sum, entry) => sum + entry.size, 0);
-    const hours = Math.round(entries.reduce((sum, entry) => sum + secondsOf(entry), 0) / 3600);
-    const current = focusedKey && find(focusedKey);
-    const hints = !current ? [HINT.select, HINT.back] : [
-      current.action ? { button: "cross", label: current.action.label } : null,
-      current.catalog && current.action?.name !== "gamePage" ? { button: "triangle", label: "hints.gamePage" } : null,
-      { button: "square", label: armed === current.key ? "hints.confirmDelete" : "hints.delete" },
-      { button: "options", label: "hints.options" },
+    // One object for the page's life, so a focus move redraws only what shows it; each call does what the page now would.
+    const now = (0, useRef)(null);
+    now.current = { current, press: () => current && run(current), page: () => current && openGame(current), options: () => current && openOptions(current), remove: () => current && askRemove(current), sort };
+    const [handlers] = (0, useState)(() => ({
+      focus: setFocused,
+      main: () => now.current.press(),
+      page: () => now.current.page(),
+      options: () => now.current.options(),
+      remove: () => now.current.remove(),
+      room: () => setSheet({ kind: "room", from: ROOM_KEY }),
+      manage: () => push({ name: "storage" }, MANAGE_KEY),
+      // Another order starts at its own first title.
+      sort: () => {
+        setSort(SORTS[(SORTS.indexOf(now.current.sort) + 1) % SORTS.length]);
+        place.current = {};
+        setChosen({});
+      }
+    }));
+    const move2 = (next) => {
+      setArmed(null);
+      setNotice((last) => last.text ? { text: "", bad: false } : last);
+      setChosen((last) => ({ ...last, [group]: list[next].key }));
+    };
+    const main = current && mainOf(current);
+    const onRow = focused === ROW, onEntry = onRow || focused.startsWith("library:") && ![ROOM_KEY, SORT_KEY, MANAGE_KEY].includes(focused);
+    const isArmed = Boolean(current) && armed === current.key, still = Boolean(current) && !current.removing && current.motion?.kind !== "moving";
+    const page = still && current.catalog && !(onRow && main?.name === "gamePage");
+    const hints = (0, useMemo)(() => [
+      !onRow ? HINT.select : main ? { button: "cross", label: main.label } : null,
+      onEntry && page ? { button: "triangle", label: "hints.gamePage" } : null,
+      onEntry && still ? { button: "square", label: isArmed ? "hints.confirmDelete" : "hints.delete" } : null,
+      onEntry && current && !current.removing ? { button: "options", label: "hints.options" } : null,
       HINT.back
-    ].filter(Boolean);
-    const summary = room.running ? t2("room.working") : entries.length ? [t2("shelf.summary", { count: entries.length }), played ? t2("shelf.played", { count: formatNumber2(played) }) : "", hours ? t2("shelf.hours", { count: hours }) : "", formatBytes(total)].filter(Boolean).join(" \xB7 ") : " ";
-    const Sheet = sheet?.kind === "options" ? /* @__PURE__ */ (0, jsx)(OptionsSheet, { title: sheet.entry.game.title, items: options(sheet.entry), onClose: closeSheet }) : sheet?.kind === "room" ? /* @__PURE__ */ (0, jsx)(MakeRoomSheet, { onClose: closeSheet }) : sheet?.kind === "diagnosis" ? /* @__PURE__ */ (0, jsx)(DiagnosisSheet, { title: sheet.entry.game.title, ...fixTarget(sheet.entry), onClose: closeSheet }) : sheet?.kind === "removeApp" ? /* @__PURE__ */ (0, jsx)(RemoveSheet, { name: sheet.app.name, saved: sheet.saved, onClose: closeSheet, onChoose: (keep) => {
+    ].filter(Boolean), [onRow, onEntry, main?.label, main?.name, page, still, isArmed, Boolean(current?.removing), Boolean(current)]);
+    useHints(hints);
+    const total = list.reduce((sum, entry) => sum + entry.size, 0);
+    const played = list.filter((entry) => entry.ready.stage === "played").length;
+    const hours = Math.round(list.reduce((sum, entry) => sum + secondsOf(entry), 0) / 3600);
+    const summary = room.running ? t2("room.working") : joinFacts(rtl, [t2("browse.place", { at: formatNumber2(on + 1), count: formatNumber2(list.length) }), played ? t2("shelf.played", { count: formatNumber2(played) }) : "", hours ? t2("shelf.hours", { count: hours }) : "", formatBytes(total)]);
+    const Sheet = sheet?.kind === "options" ? jsx(OptionsSheet, { title: sheet.entry.game.title, items: options(sheet.entry), onClose: closeSheet }) : sheet?.kind === "room" ? jsx(MakeRoomSheet, { onClose: closeSheet }) : sheet?.kind === "diagnosis" ? jsx(DiagnosisSheet, { title: sheet.entry.game.title, ...fixTarget(sheet.entry), onClose: closeSheet }) : sheet?.kind === "removeApp" ? jsx(RemoveSheet, { name: sheet.app.name, saved: sheet.saved, onClose: closeSheet, onChoose: (keep) => {
       const entry = sheet.entry;
       setSheet(null);
       removeEntry(entry, keep);
     } }) : null;
-    return /* @__PURE__ */ (0, jsx)(FocusScope, { autoFocus: true, onBack: back2, onAction, children: /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1 }, children: [
-      /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: 48, paddingTop: 12, paddingBottom: 30 }, children: [
-        /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 4 }, children: [
-          /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Exo2", fontSize: 40, fontWeight: 600, lineHeight: 52, letterSpacing: 0.4, color: colors.fg }, children: t2("shelf.title") }),
-          /* @__PURE__ */ (0, jsx)(Text, { style: { width: 1000, fontFamily: "Exo2", fontSize: 22, lineHeight: 30, color: notice.bad ? RED : colors.subtle, numberOfLines: 2, ellipsizeMode: "tail" }, children: notice.text || summary })
-        ] }),
-        entries.length ? /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 18 }, children: [
-          /* @__PURE__ */ (0, jsx)(Button2, { variant: "primary", icon: "hardDrive", label: t2("shelf.makeRoom"), focusKey: ROOM_KEY, onPress: () => setSheet({ kind: "room", from: ROOM_KEY }), onFocus: () => setFocusedKey(null) }),
-          /* @__PURE__ */ (0, jsx)(Button2, { variant: "outline", icon: "list", label: t2(`shelf.sort.${sort}`), focusKey: SORT_KEY, onPress: () => setSort((value) => SORTS[(SORTS.indexOf(value) + 1) % SORTS.length]), onFocus: () => setFocusedKey(null) }),
-          /* @__PURE__ */ (0, jsx)(Button2, { variant: "outline", icon: "folder", label: t2("shelf.manage"), focusKey: MANAGE_KEY, onPress: manage, onFocus: () => setFocusedKey(null) })
-        ] }) : null
-      ] }),
-      entries.length ? /* @__PURE__ */ (0, jsx)(ScrollView, { style: { flex: 1 }, children: /* @__PURE__ */ (0, jsx)(View, { style: { gap: 30, paddingHorizontal: 48, paddingTop: 12, paddingBottom: 48 }, children: rows.map(
-        (row, index) => (
-          // Each row is a scroll anchor: moving up or down shows a row whole, lift and buttons included,
-          // and the first row scrolls the list to its very top.
-          /* @__PURE__ */ (0, jsx)(View, { scrollAnchor: true, style: { flexDirection: "row", gap: GAP }, children: row.map(
-            (entry, column) => /* @__PURE__ */ (0, jsx)(
-              Tile,
-              {
-                entry,
-                armed: armed === entry.key,
-                autoFocus: index === 0 && column === 0,
-                handlers
-              },
-              entry.key
-            )
-          ) }, row[0].key)
-        )
-      ) }) }) : ready ? /* @__PURE__ */ (0, jsx)(Empty, { onBack, onManage: manage }) : null,
-      /* @__PURE__ */ (0, jsx)(ButtonHints, { hints }),
-      /* @__PURE__ */ (0, jsx)(AnimatePresence, { children: Sheet ? /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, children: Sheet }, sheet.kind) : null })
+    return jsx(FocusScope, { autoFocus: true, onBack: back2, onAction, children: jsxs(View, { style: { flex: 1 }, children: [
+      current ? jsx(EntryHero, { entry: current, armed: isArmed, notice, handlers }) : ready ? jsx(Empty, { notice, onBack, onManage: handlers.manage }) : null,
+      current ? jsx(Heading, { group, groups: groups.join() === "games,apps" ? BOTH : groups[0] === "apps" ? APPS : GAMES, sort, handlers }) : null,
+      current ? jsx(Text, { style: line(REGULAR, 22, colors.subtle, { position: "absolute", start: EDGE, top: at(752), width: 1920 - 2 * EDGE }), children: summary }) : null,
+      current ? jsx(TileRow, { list, at: on, top: at(806), focusKey: ROW, up: firstButton(current) ?? void 0, keyOf, Face, onMove: move2, onPress: handlers.main, onFocus: () => handlers.focus(ROW) }, group) : null,
+      jsx(AnimatePresence, { children: Sheet ? jsx(View, { style: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 50 }, children: Sheet }, sheet.kind) : null })
     ] }) });
   }
 

@@ -6,6 +6,7 @@
 // Homebrew app or a game copied by hand comes by its title ID (`titleId`, `folders`, `root`) instead of `jobId`.
 
 import '../assets/Exo2.ttf';
+import '../assets/Exo2-SemiBold.ttf';
 import '../assets/JetBrainsMono-Regular.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useState } from 'react';
@@ -17,20 +18,21 @@ import { fixNeeded, fixStateText, fixText } from './fix-text.js';
 import { SideSheet } from '../ui/SideSheet.jsx';
 import { LongText } from '../ui/LongText.jsx';
 import { colors, radius } from '../ui/colors.js';
+import { GLASS_STRONG } from '../ui/joui.jsx';
 import { Text, View } from '@ps5-react/core';
 
   var BODY = { width: 690, fontFamily: "Exo2", fontSize: 22, lineHeight: 32 };
   var LINE = { width: 690, fontFamily: "JetBrainsMono-Regular", fontSize: 16, lineHeight: 24, color: colors.muted };
   // Every block is focusable, so the controller walks down the sheet and it scrolls along.
   function Block({ autoFocus, children }) {
-    return /* @__PURE__ */ (0, jsxs)(View, { focusable: true, autoFocus, style: (_state) => [{ position: "relative", gap: 6, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 12 }, _state.focused ? { backgroundColor: colors.surface2 } : null], children: [
+    return /* @__PURE__ */ (0, jsxs)(View, { focusable: true, autoFocus, style: (_state) => [{ position: "relative", gap: 6, borderRadius: radius.sm, paddingHorizontal: 18, paddingVertical: 12 }, _state.focused ? { backgroundColor: GLASS_STRONG } : null], children: [
       /* @__PURE__ */ (0, jsx)(FocusRing, {}),
       children
     ] });
   }
   function Lines({ heading, lines }) {
     return /* @__PURE__ */ (0, jsxs)(Block, { children: [
-      /* @__PURE__ */ (0, jsx)(Text, { style: [BODY, { fontWeight: 600, color: colors.fg }], children: heading }),
+      /* @__PURE__ */ (0, jsx)(Text, { style: [BODY, { fontFamily: "Exo2-SemiBold", color: colors.fg }], children: heading }),
       ...lines.map((line, index) => /* @__PURE__ */ (0, jsx)(Text, { style: LINE, children: line }, index))
     ] });
   }
@@ -77,7 +79,7 @@ import { Text, View } from '@ps5-react/core';
       now ? /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 10, paddingHorizontal: 18, paddingVertical: 6 }, children: [
         // Once pressed it stays where the focus is, and a press again says where things stand.
         fixNeeded(now) || fix ? /* @__PURE__ */ (0, jsx)(Button2, { variant: "primary", icon: "restart", label: t2("fix.label"), focusKey: "diagnosis:fix", onPress: runFix, style: { alignSelf: "flex-start" } }) : null,
-        /* @__PURE__ */ (0, jsx)(Text, { style: [BODY, { fontSize: 19, color: fix?.bad ? "#f87171" : fix ? colors.fg : colors.subtle }], children: fix?.text ?? fixStateText(t2, now, title) })
+        /* @__PURE__ */ (0, jsx)(Text, { style: [BODY, { fontSize: 19, color: fix?.bad ? "#ff6b72" : fix ? colors.fg : colors.subtle }], children: fix?.text ?? fixStateText(t2, now, title) })
       ] }, "fix") : null,
       // 0.5.1: it loaded its own fakelib; turning that off is the first thing to try when it crashes.
       result.fakelib ? /* @__PURE__ */ (0, jsx)(Block, { children: /* @__PURE__ */ (0, jsx)(Text, { style: [BODY, { color: colors.fg }], children: t2("diagnosis.fakelibTip") }) }, "fakelib") : null,

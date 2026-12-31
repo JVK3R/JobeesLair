@@ -47,6 +47,10 @@ them with no opt-in.
   corner. A screen holds at most 8 layers. Otherwise, and on a host without layers, it is rasterized as usual; the result
   looks the same. Changing between the two repaints the image's box once.
   Screenshots (`shot:`) composite the layers on the CPU.
+- **Wash.** `<Image wash layer>` draws the art as a field of its own colours: a
+  32 × 32 copy, blurred, its saturation raised and its brightness brought into a
+  dark range, stretched over the box, for a full-screen background behind type.
+  As a layer, one game's wash fading into the next repaints nothing.
 - **Placeholder.** Until the image arrives the element draws only its own style:
   give it a `backgroundColor` (as above) for a tile of that color. The image
   replaces it in one frame, without a fade.

@@ -142,7 +142,8 @@ elevation::Status elevation::request(Capability, const char*) noexcept {
   if (fixture::elevate) fixture::elevate();
   return status;
 }
-void crash_log::start(const char*) {}
+std::string log_directory;
+void crash_log::start(const char* directory) { log_directory = directory; }
 const char* elevation::path() noexcept { return "fixture"; }
 extern "C" int sceNetInit() { return 0; }
 extern "C" int sceNetTerm() { return 0; }
@@ -196,11 +197,23 @@ int main() {
   assert(!writable("/download0"));
   assert(fixture::files.empty() && fixture::handles.empty());
 
+  // Jobee'sLair 1.0.2: a failed request keeps the sandbox's paths, but app.log still goes to the title's data folder
+  // when /data takes writes; when it does not, nothing is made there.
   reset(false);
+  log_directory.clear();
   status = elevation::Status::transport_error;
   initialize_filesystem_access();
   assert(!console_filesystem_accessible());
-  assert(!fixture::directories.contains("/data/ps5-react"));
+  assert(fixture::directories.contains("/data/ps5-react/PPSA99058") && log_directory == "/data/ps5-react/PPSA99058");
+  assert(fixture::files.empty() && fixture::handles.empty());
+  expect_path("/download0/file", "/download0/file");
+  reset(false);
+  fixture::directories["/data"] = false;
+  log_directory.clear();
+  status = elevation::Status::transport_error;
+  initialize_filesystem_access();
+  assert(!console_filesystem_accessible());
+  assert(!fixture::directories.contains("/data/ps5-react") && log_directory.empty());
   expect_path("/download0/file", "/download0/file");
 
   // Elevation moved the root, and another instance's sandbox holds _000: each root is the

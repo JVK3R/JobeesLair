@@ -7,6 +7,8 @@
 //   "notes"     the notes an archive came with, kept beside its game (<name>-extras)
 //   "backport"  homebrew/backports/<TITLE> for a game no longer installed
 //   "copy"      a move's copy so far (homebrew/<name>.partial) that no move will carry on
+//   "package"   1.0.2: what an installed package's download left (its package, unpacked folder, archive): the
+//               console has the game (state/download-queue.js leftoversOf, deleteLeftovers)
 // Only files a download put there, or ones nothing owns under downloads/, are ever offered: a game in
 // homebrew/ is a game, and Make Room offers it in the next tiers.
 
@@ -63,12 +65,17 @@ import { STAGING_SUFFIXES } from '../state/extraction-staging.js';
     };
     for (const job of jobs) {
       if (job.state === "removing" || job.moving) continue;
+      // Its archive is among them: counted once, here.
+      if (job.state === "installed" && job.leftovers > 0) {
+        add({ id: `package:${job.id}`, kind: "package", root: job.root, path: job.downloadDestination || job.artifact?.destination, bytes: job.leftovers, title: job.title, selected: !job.byHand, action: { type: "deleteLeftovers", jobId: job.id } });
+        continue;
+      }
       const done = COMPLETE.includes(job.state) && job.state !== "extraction-required" && exists(fs, job.artifact?.destination);
       // The archive a finished game was unpacked from, still beside it.
       const archives = [job.downloadDestination !== job.artifact?.destination && job.downloadDestination, job.release?.parts && job.artifact?.directory].filter(Boolean);
       for (const path of done ? archives : []) {
         if (job.artifact.destination.startsWith(`${path}/`) || !exists(fs, path)) continue;
-        add({ id: `archive:${path}`, kind: "archive", root: job.root, path, bytes: sizeOf(fs, path), title: job.title, selected: true, action: { type: "path", path } });
+        add({ id: `archive:${path}`, kind: "archive", root: job.root, path, bytes: sizeOf(fs, path), title: job.title, selected: !job.byHand, action: { type: "path", path } });
       }
       if (done && job.extras && exists(fs, job.extras)) {
         add({ id: `notes:${job.extras}`, kind: "notes", root: job.root, path: job.extras, bytes: sizeOf(fs, job.extras), title: job.title, selected: true, action: { type: "deleteExtras", jobId: job.id } });

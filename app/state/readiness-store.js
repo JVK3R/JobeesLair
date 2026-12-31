@@ -4,6 +4,8 @@
 import { useEffect, useState } from 'react';
 import { downloadQueue } from './downloads.js';
 import { cardReadiness } from './readiness.js';
+import { installedTitle, subscribeInstalled } from './installed-titles.js';
+import { getGame } from './catalog.js';
 
   var listeners = /* @__PURE__ */ new Map();
   var current = /* @__PURE__ */ new Map();
@@ -30,7 +32,7 @@ import { cardReadiness } from './readiness.js';
       if (byGame.has(id)) continue;
       keys.delete(id);
       current.delete(id);
-      tell(id, null);
+      tell(id, consoleReadiness(id));
     }
   }
   function start() {
@@ -41,18 +43,36 @@ import { cardReadiness } from './readiness.js';
     } catch {
     }
   }
+  // 1.0.2: a game with no download that the console has installed (state/installed-titles.js) reads Installed too.
+  var INSTALLED = { stage: "installed", icon: "circleCheck", tone: "good", note: null, action: null };
+  function consoleReadiness(gameId) {
+    try {
+      return installedTitle(getGame(gameId)?.titleId) ? INSTALLED : null;
+    } catch {
+      return null;
+    }
+  }
+  var installedWatched = false;
+  function watchInstalled() {
+    if (installedWatched) return;
+    installedWatched = true;
+    subscribeInstalled(() => {
+      for (const [id, own] of listeners) if (!current.has(id)) for (const listener of own) listener(consoleReadiness(id));
+    });
+  }
   /** The readiness that speaks for game `gameId`'s card (state/readiness.js), or null when it has no job. */
   function useCardReadiness(gameId) {
     const [ready, setReady] = (0, useState)(() => {
       start();
-      return current.get(gameId) ?? null;
+      watchInstalled();
+      return current.get(gameId) ?? consoleReadiness(gameId);
     });
     (0, useEffect)(() => {
       start();
       if (!listeners.has(gameId)) listeners.set(gameId, /* @__PURE__ */ new Set());
       const own = listeners.get(gameId);
       own.add(setReady);
-      setReady(current.get(gameId) ?? null);
+      setReady(current.get(gameId) ?? consoleReadiness(gameId));
       return () => {
         own.delete(setReady);
       };

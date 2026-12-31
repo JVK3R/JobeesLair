@@ -61,7 +61,7 @@ import { AnimatePresence, FocusScope, Text, View, motion } from '@ps5-react/core
             closePreview();
             openGame(game.id, from ?? void 0);
           } }),
-          /* @__PURE__ */ (0, jsx)(Button2, { variant: "outline", size: "lg", icon: "heart", iconFill: wished ? colors.fg : void 0, label: wished ? t2("browse.favorited") : t2("browse.addToFavorites"), onPress: () => toggleWish(game.id) }),
+          /* @__PURE__ */ (0, jsx)(Button2, { variant: "outline", size: "lg", label: wished ? t2("browse.favorited") : t2("browse.addToFavorites"), onPress: () => toggleWish(game.id) }),
           /* @__PURE__ */ (0, jsx)(Button2, { variant: "ghost", size: "lg", label: t2("hints.close"), onPress: closePreview })
         ] })
       ] })

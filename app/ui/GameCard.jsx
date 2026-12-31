@@ -68,7 +68,7 @@ import { Text, View, motion, transitions, useIsFocused } from '@ps5-react/core';
         initial: false,
         animate: { scale: 1 },
         transition: transitions.pop,
-        children: /* @__PURE__ */ (0, jsx)(Icon, { name: "heart", size: 14, color: colors.fg, fill: colors.fg })
+        children: /* @__PURE__ */ (0, jsx)(Icon, { name: "star", size: 14, color: colors.fg, fill: colors.fg })
       },
       added.current
     ) });
@@ -102,7 +102,7 @@ import { Text, View, motion, transitions, useIsFocused } from '@ps5-react/core';
     }
     return boxes.get(id);
   }
-  var STAR_GOLD = "#fbbf24";
+  var STAR_GOLD = colors.fg;
   function Details({ game, focused, box }) {
     const { rtl } = useLocale();
     return /* @__PURE__ */ (0, jsxs)(View, { style: [{ height: 144, paddingTop: 15 }, box.text], children: [

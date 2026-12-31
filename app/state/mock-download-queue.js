@@ -87,6 +87,10 @@ import { preferredRelease } from '../game/sources.js';
       },
       deleteExtras: async () => {
       },
+      deleteLeftovers: async (id) => {
+        update(id, { leftovers: 0 });
+        return { note: null };
+      },
       quietNetwork: async (_reason, work) => work(),
       // A move in the preview takes two seconds and changes the drive it reads.
       relocate(id, to, { onProgress = () => {

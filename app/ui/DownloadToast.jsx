@@ -14,6 +14,9 @@ import { AnimatePresence } from '@ps5-react/core';
 
   var TOAST_MS2 = 6e3;
   var THANKS_MS = 10e3;     // two sentences to read
+  // 1.0.2: pages where R2 turns to the next shelf or part. A toast there only tells: taking R2 for its six seconds would
+  // open a page under a player who is turning shelves. My PS5's count in the bar leads to the downloads.
+  var R2_TAKEN = new Set(["browse", "homebrew", "files", "downloads", "storage"]);
   function DownloadToast({ actionRef }) {
     const t2 = useT();
     const [alert, setAlert] = (0, useState)(null);
@@ -41,7 +44,8 @@ import { AnimatePresence } from '@ps5-react/core';
       }, thanking ? THANKS_MS : TOAST_MS2);
       return () => clearTimeout(id);
     }, [alert]);
-    actionRef.current = shown && (() => {
+    const offers = !R2_TAKEN.has(top.name);
+    actionRef.current = shown && offers && (() => {
       setAlert(null);
       if (thanking) {
         nav.push({ name: "settings" });
@@ -52,10 +56,10 @@ import { AnimatePresence } from '@ps5-react/core';
     return /* @__PURE__ */ (0, jsx)(AnimatePresence, { children: shown && /* @__PURE__ */ (0, jsx)(
       Toast,
       thanking ? {
-        icon: "heart",
+        icon: "star",
         title: t2("thanks.title"),
         status: t2("thanks.text"),
-        action: { button: "r2", label: t2("thanks.open") },
+        action: offers ? { button: "r2", label: t2("thanks.open") } : null,
         duration: THANKS_MS
       } : {
         game,
@@ -63,7 +67,7 @@ import { AnimatePresence } from '@ps5-react/core';
         status: shown.message,
         title: shown.title,
         failed,
-        action: { button: "r2", label: t2(failed ? "toast.openDownloads" : "toast.viewGame") },
+        action: offers ? { button: "r2", label: t2(failed ? "toast.openDownloads" : "toast.viewGame") } : null,
         duration: TOAST_MS2
       },
       shown.n

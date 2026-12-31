@@ -8,6 +8,9 @@ import {setFrameBatcher} from './frame.js';
 import {inspectableText} from './focus/inspect-text.js';
 export {AppRegistry, Animated, useAnimatedValue, Easing, LayoutAnimation, Svg, Path, Circle, Rect, Line, G}
   from 'embedded-react';
+// Text and vector writes that skip React, for numbers that move every second (the app's ui/LiveText.jsx): a ref on
+// a Text or Svg is the node's handle.
+export {updateText, updateVector} from 'embedded-react';
 export const Text = inspectableText(EngineText);
 setFrameBatcher(unstable_batchedUpdates);
 export {View, Image, ReleaseImages, Pressable, ScrollView, VirtualList, FocusScope, useFocusable, useFocus, useFocusActions,
@@ -44,3 +47,4 @@ export function useController(handler) {
 export function tw(classes) {
   throw new Error(`tw\`${classes.join('')}\` was not compiled; use it in an app source file`);
 }
+export {Scene, SceneBackdrop} from './scene.js';

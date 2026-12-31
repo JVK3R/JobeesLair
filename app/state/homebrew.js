@@ -34,6 +34,7 @@ import { normalizeIndex, roleOf } from './homebrew-index.js';
   var INDEX_URL = "https://raw.githubusercontent.com/JVK3R/JobeesLair-Homebrew/main/index.json";
   // Http.request takes at most 4 MiB; the index is about half a megabyte.
   var MAX_INDEX_BYTES = 4 * 1024 * 1024;
+  var AHEAD_MS = 7 * 24 * 36e5;
   var slugOf = (id) => id.replace("/", "__").replace(/[^A-Za-z0-9_.-]/g, "_");
   var baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
   var parentOf = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
@@ -118,10 +119,16 @@ import { normalizeIndex, roleOf } from './homebrew-index.js';
       fs.rename(`${path}.tmp`, path);
     };
     // ---- The index ----------------------------------------------------------------------------------
+    // The build's own index's time: a live index older than it is never taken.
+    let bundledAt = 0;
     function adopt(doc, from) {
       const next = normalizeIndex(doc);
       if (!next || !next.apps.length) return false;
-      if (index && next.generated <= index.generated) return false;
+      // The newest wins, by its `generated` time. One exception: the live index replaces the last download when that one
+      // says it was made more than AHEAD_MS after the live one. The index is built every few hours, so a kept copy that
+      // far ahead of what the repository serves is not an index of its; left in place, it would keep every later one out.
+      const stale = from === "GitHub" && index?.from === "the last download" && index.generated - next.generated > AHEAD_MS && next.generated >= bundledAt;
+      if (index && next.generated <= index.generated && !stale) return false;
       // 0.5.3: an app whose newest release holds only stand-ins keeps the release the index before had, when that
       // one has the app in it, so it still installs and no "update" to nothing is offered (an index built before
       // the builder passed such releases over listed Spectrum Library 1.4.9, a 4-byte Void.pkg).
@@ -137,7 +144,7 @@ import { normalizeIndex, roleOf } from './homebrew-index.js';
       if (index) return index;
       try {
         const text = readBundled();
-        if (text) adopt(JSON.parse(text), "the app");
+        if (text && adopt(JSON.parse(text), "the app")) bundledAt = index.generated;
       } catch (error) {
         log(`the app's own index not read: ${error.message}`);
       }

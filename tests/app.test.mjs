@@ -20,6 +20,8 @@ const { scanDrive } = await load('app/files/scan.js');
 const { busyWhileOpen, shadowRequest } = await load('app/state/shadowmount.js');
 const { DownloadFormats } = await load('ps5-react/runtime/js/download-formats.js');
 const en = JSON.parse(readFileSync(path.join(repo, 'app/i18n/locales/en.json'), 'utf8'));
+// 1.0.2: an install's message while its download's files are still on the drive (download-queue.js leftoversOf).
+const LEFTOVERS_KEPT = new RegExp(`^${en['downloads.leftoversKept'].split('{size}')[0].replace(/[.]/g, '\\.')}`);
 configure(() => en, en);
 
 function memoryFs() {
@@ -160,12 +162,12 @@ function shadowMount(state) {
   };
 }
 
-function queueWith({ fs, downloads, archives, http, firmware, packages = null, onLaunch }) {
+function queueWith({ fs, downloads, archives, http, firmware, packages = null, onLaunch, streamInstall, sources, relinkPersonal }) {
   return createDownloadQueue({
     fs, downloads, http: http ?? shadowMount({ images: [], games: {} }), formats: DownloadFormats, dataDir: '/data/app', platform: 'ps5',
     notifications: { show() {} }, power: { keepAwake() {} }, linking: null,
-    sources: { resolve: async (release) => ({ url: release.url }) }, archives, packages, wait: async () => {},
-    firmware: firmware ?? (() => '13.60'), onLaunch,
+    sources: sources ?? { resolve: async (release) => ({ url: release.url }) }, archives, packages, wait: async () => {},
+    firmware: firmware ?? (() => '13.60'), onLaunch, streamInstall, relinkPersonal,
   });
 }
 
@@ -250,13 +252,22 @@ test('a size read that failed is asked again on Retry, and a path-relative redir
   assert.deepEqual(http.asked.map((a) => a.url), ['https://example.com/Game.exfat', 'https://example.com/Game.exfat', 'https://example.com/x/Game.exfat'], 'the relative redirect resolved against the link');
 });
 
-test('a server size far from the listing\'s is not taken (a host\'s stand-in stays refused)', async () => {
+test('a host\'s stand-in stays refused; a real file far from the listing\'s size is taken at the server\'s (12-30)', async () => {
   const fs = memoryFs();
   const downloads = engine(fs);
   const http = sizedServer({ 'https://example.com/Game.exfat': { size: 989 } });
   const queue = queueWith({ fs, downloads, http });
-  await settle(queue, queue.enqueue(game, image('Game.exfat', 1e9), '/data'));
-  assert.equal(downloads.requests[0].expectedBytes, 1e9, 'the listing\'s size kept, so the engine refuses the 989 bytes');
+  const job = await settle(queue, queue.enqueue(game, image('Game.exfat', 1e9), '/data'));
+  // Cycle 2: refused before a byte (it was downloaded and then refused by the engine on the listing's size).
+  assert.equal(downloads.requests.length, 0, 'not downloaded');
+  assert.match(job.error, /^Not a game file/);
+  // 30% of the listing: not a stand-in by size. 12-30: the server's size is taken (1.0.1 kept the listing's, and the engine
+  // refused every such file: compressed copies listed with the installed size, add-ons with the whole game's).
+  const fs2 = memoryFs();
+  const downloads2 = engine(fs2);
+  const queue2 = queueWith({ fs: fs2, downloads: downloads2, http: sizedServer({ 'https://example.com/Game.exfat': { size: 3e8 } }) });
+  await settle(queue2, queue2.enqueue(game, image('Game.exfat', 1e9), '/data'));
+  assert.equal(downloads2.requests[0].expectedBytes, 3e8, 'the server\'s size taken');
 });
 
 test('the server\'s size is read through the host\'s redirect to its file', async () => {
@@ -1161,10 +1172,11 @@ test('a backport that is a disk image stays out of homebrew', async () => {
 
 test('source rows lead with what the gamer gets: format, region, version', () => {
   const row = describeSource({ provider: 'VikingFile', format: 'exfat', label: 'USA Base (v01.10) - VikingFile', sizeBytes: 22e9 });
-  assert.equal(row.name, 'Disk image · USA v1.10');
+  // 1.0.2: the region in the player's own words (release-kind.js regionOf, region.*).
+  assert.equal(row.name, 'Disk image · US v1.10');
   assert.match(row.detail, /^VikingFile/);
   assert.equal(row.host, 'VikingFile');
-  assert.equal(describeSource({ provider: '1fichier.com', format: 'binary', label: 'EUR Base (v01.28) - Direct' }).name, 'Format unknown until downloaded · EUR v1.28');
+  assert.equal(describeSource({ provider: '1fichier.com', format: 'binary', label: 'EUR Base (v01.28) - Direct' }).name, 'Format unknown until downloaded · Europe v1.28');
   assert.equal(describeSource({ provider: 'MediaFire', format: 'rar', label: 'Backport (v01.00)', version: '01.02' }).name, 'Archive · v1.2');
   assert.match(describeSource({ provider: 'MediaFire', format: 'rar', label: 'USA Backport' }).detail, /Backport/);
 });
@@ -1981,7 +1993,7 @@ test('versions: 0.2.0 is newer than every 0.1.1 beta and 0.1.1, and the app now 
   assert.equal(newer('v0.2.0', '0.1.1'), true);
   assert.equal(newer('0.1.1-beta.4', '0.2.0'), false);
   const { VERSION, VERSION_LABEL } = await load('app/version.js');
-  assert.deepEqual([VERSION, VERSION_LABEL], ['1.0.1', '1.0.1']);
+  assert.deepEqual([VERSION, VERSION_LABEL], ['1.0.2', '1.0.2']);
 });
 
 
@@ -2001,13 +2013,15 @@ const releaseJson = (overrides = {}) => ({
 });
 
 test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older than 0.5.1; 1.0 is newer than 0.5.7, every 0.5.8 pre-release and 1.0 Pre Release 1', () => {
-  assert.equal(VERSION, '1.0.1');
+  assert.equal(VERSION, '1.0.2');
   assert.equal(newer(VERSION, '0.5.7'), true, 'it is newer than 0.5.7');
   assert.equal(newer('v0.5.7', VERSION), false, 'so 0.5.7 is not offered to it');
   assert.equal(newer('v1.0.1', '1.0.0'), true, '1.0.1 is offered to 1.0');
   assert.equal(newer('v1.0.0', VERSION), false, '1.0 is never offered to it');
   assert.equal(newer('v0.5.8', VERSION), false, 'an old 0.5.8 never is');
-  assert.equal(newer('v1.0.1', VERSION), false, 'not to itself');
+  assert.equal(newer('v1.0.1', VERSION), false, 'nor to a build after it');
+  assert.equal(newer('v1.0.2', '1.0.2-pre.10'), true, '1.0.2 is offered to its pre-releases');
+  assert.equal(newer('v1.0.2', VERSION), false, 'and never to itself');
   assert.equal(newer('v1.0.0', '1.0.0-pre.1'), true, '1.0 is offered to 1.0 Pre Release 1 testers');
   assert.equal(newer('v1.0.0-pre.1', '0.5.8-pre.1'), true, '1.0 Pre Release 1 is offered to 0.5.8 Pre Release 1 testers');
   assert.equal(newer(VERSION, '0.5.6'), true, 'it is newer than 0.5.6');
@@ -2022,7 +2036,7 @@ test('versions: 0.5.0 is newer than 0.4.1 and every 0.5.0 pre-release, and older
   assert.equal(newer('v0.5.3', VERSION), false, 'so 0.5.3 is not offered to it');
   assert.equal(newer('v0.5.3', '0.5.3-pre.1'), true, '0.5.3 was offered to its testers');
   assert.equal(newer('v0.5.4', '0.5.4-pre.1'), true, '0.5.4 was offered to its testers');
-  assert.equal(contentVersionOf(VERSION), '02.000.001', 'the package version leaves the pre-release part out');
+  assert.equal(contentVersionOf(VERSION), '02.000.002', 'the package version leaves the pre-release part out');
   assert.equal(newer('v0.5.2', '0.5.2-pre.1'), true, '0.5.2 was offered to its pre-release testers');
   assert.equal(newer('0.5.2', '0.5.1'), true, 'and to 0.5.1');
   assert.equal(newer(VERSION, '0.5.0'), true, 'it is newer than 0.5.0');
@@ -2659,7 +2673,7 @@ test('unknown size: once the server reports 50 GB and the drive has 20 GB, the d
   const id = queue.enqueue(game, sizeless, '/data', [mirror]);
   const job = await settle(queue, id);
   assert.equal(job.state, 'failed');
-  assert.match(job.error, /^Not enough space on the selected drive/);
+  assert.match(job.error, /^Not enough space on \/data: needs 50 GB, 20 GB free$/);
   assert.equal(downloads.cancelled, true, 'stopped before the drive filled');
   assert.equal(downloads.requests.length, 1, 'no failover: another host would need the same room');
   assert.equal(job.release.url, sizeless.url);
@@ -2722,7 +2736,7 @@ test('boot confirmation: the installer starts once, from Boot, before the startu
   const update = readFileSync(path.join(repo, 'app/state/update.js'), 'utf8');
   const boot = index.slice(index.indexOf('function Boot()'));
   assert.match(boot, /useEffect\)\(\(\) => startInstaller\(\), \[\]\)/, 'Boot starts the installer on its first render');
-  assert.ok(boot.indexOf('startInstaller()') < boot.indexOf('Disclaimer'), 'before the startup notice is involved');
+  assert.ok(boot.indexOf('startInstaller()') < boot.indexOf('Entrance,'), 'before the startup notice is involved');
   assert.match(update, /if \(installerStarted\) return;\s*installerStarted = true;/, 'once per launch');
   assert.match(update, /function startUpdateChecks\(\) \{\s*startInstaller\(\);/, 'the update checks rely on it, not repeat it');
 });
@@ -2920,7 +2934,7 @@ test('parts: after a part finishes, the next part that needs the browser opens i
 test('parts: a captured file named for another part is refused, and the capture scans on to this part', async () => {
   const fs = memoryFs();
   const notices = [];
-  const WRONG = 'https://cdn.example.com/f/PPSA01234.Game.part1.rar', RIGHT = 'https://cdn.example.com/f/PPSA01234.Game.part2.rar';
+  const WRONG = 'https://cdn.example.bhs.io.cloud.ovh.net/f/PPSA01234.Game.part1.rar', RIGHT = 'https://cdn.example.bhs.io.cloud.ovh.net/f/PPSA01234.Game.part2.rar';
   const browserCapture = capturer([WRONG, RIGHT]);
   const downloads = engine(fs);
   const queue = createDownloadQueue({
@@ -3034,6 +3048,128 @@ test('a set its host lists short of the last volume goes to the shared list; a 7
   stop();
   assert.equal(failed.state, 'failed');
   assert.deepEqual(heard, [['https://example.com/Game.part2.rar', false]]);
+});
+
+test('1.0.2 cycle 2: a set that needs a password tries the list, and what it says about its volumes after that never goes to the shared list', async () => {
+  const { onOutcome } = await load('app/state/link-health.js');
+  const heard = [];
+  const stop = onOutcome((link, ok) => heard.push([link, ok]));
+  const fs = memoryFs();
+  const tried = [];
+  // rar-extract 1.0.2: password missing or wrong first; the right one opens the headers, and the set is short.
+  const locked = { ...extractor(fs, {}), extract: (options) => task(() => {
+    tried.push(options.password);
+    if (options.password === undefined) throw new Error(`Archives.extract ${options.destination}: RAR archive password is missing.`);
+    if (options.password !== '(DLPSGAME.COM)') throw new Error(`Archives.extract ${options.destination}: Incorrect RAR archive password.`);
+    throw new Error(`Archives.extract ${options.destination}: Incomplete RAR archive or missing volume.`);
+  }) };
+  const short = { id: 'set', provider: 'host', filename: 'Game', parts: [1, 2].map((number) => ({ number, sources: [{ url: `https://example.com/Game.part${number}.rar`, sizeBytes: 100 }] })) };
+  const other = { ...game, id: 'PPSA05679', titleId: 'PPSA05679' };
+  const sets = queueWith({ fs, downloads: engine(fs), archives: locked });
+  const failed = await settle(sets, sets.enqueue(other, short, '/data'));
+  stop();
+  assert.equal(failed.state, 'failed');
+  assert.match(failed.error, /Incomplete RAR archive or missing volume\.$/);
+  assert.equal(tried[0], undefined, 'first without a password');
+  assert.equal(tried.at(-1), '(DLPSGAME.COM)', 'the list went on to the one that opens it');
+  assert.ok(tried.includes('05679') && tried.includes('DLPSGAME.COM'), tried.join(', '));
+  assert.deepEqual(heard, [], 'nothing reported for the set');
+});
+
+test('1.0.2 cycle 2: a server whose file is a stand-in for its listing moves to the next copy before a byte, and the link goes to the shared list', async () => {
+  const { onOutcome } = await load('app/state/link-health.js');
+  const { explainError } = await load('app/downloads/errors.js');
+  const heard = [];
+  const stop = onOutcome((link, ok) => heard.push([link, ok]));
+  const fs = memoryFs();
+  const downloads = engine(fs, { 'Second.exfat': 1000 });
+  // Mortal Kombat 1 on 1.0.1: 29,400,008 bytes on the server, 151.9 GB listed.
+  const http = { calls: [], async request(url, options) {
+    this.calls.push(url);
+    const size = url.endsWith('Game.exfat') ? 29400008 : 151945205514;
+    return { ok: true, status: 206, headers: { 'content-range': `bytes 0-0/${size}` }, bytes: async () => 'x' };
+  } };
+  const queue = queueWith({ fs, downloads, http, archives: extractor(fs, {}) });
+  const other = { ...game, id: 'PPSA05680', titleId: 'PPSA05680' };
+  const job = await settle(queue, queue.enqueue(other, image('Game.exfat', 151945205514), '/data', [image('Second.exfat', 151945205514)]));
+  stop();
+  assert.equal(job.release.id, 'Second.exfat', 'the next copy');
+  assert.deepEqual(downloads.requests.map((request) => request.url), ['https://example.com/Second.exfat'], 'not a byte of the stand-in');
+  assert.deepEqual(heard.filter(([, ok]) => !ok), [['https://example.com/Game.exfat', false]]);
+  // Plain words when no copy is left, and for the engine's refusal of a size far from the listing.
+  assert.equal(explainError('Not a game file: the host sent something else. Choose another source.').title, en['errors.notGameFile']);
+  assert.equal(explainError('Downloads.enqueue /data/downloads/images/x.exfat: expectedBytes does not match the server file size').title, en['errors.sizeMismatch']);
+  assert.equal(explainError('Downloads.enqueue /data/downloads/images/x.exfat: expectedBytes does not match the server file size').action, en['errors.action.otherSource']);
+});
+
+test('12-30: a game file of a few hundred bytes (Resident Evil Requiem\'s param.zip) goes to the shared list too', async () => {
+  const { onOutcome } = await load('app/state/link-health.js');
+  const heard = [];
+  const stop = onOutcome((link, ok) => heard.push([link, ok]));
+  const fs = memoryFs();
+  // A zip's own bytes (NUL in its header), as Resident Evil Requiem's param.zip.
+  const downloads = { requests: [], enqueue(options) {
+    this.requests.push(options);
+    return task(() => {
+      fs.file(options.destination, 0, 'PK\u0003\u0004\u0014\u0000\u0000\u0000\u0008\u0000param.sfo');
+      fs.file(`${options.destination}.complete`, 0, 'receipt');
+      const size = fs.stat(options.destination).size;
+      return { written: size, total: size };
+    });
+  } };
+  const queue = queueWith({ fs, downloads, archives: extractor(fs, {}) });
+  const other = { ...game, id: 'PPSA05681', titleId: 'PPSA05681' };
+  const job = await settle(queue, queue.enqueue(other, { id: 'r-param', provider: 'host', url: 'https://example.com/param.zip', filename: 'param.zip' }, '/data'));
+  stop();
+  assert.match(job.error, /^Not a game file/);
+  assert.deepEqual(heard.filter(([, ok]) => !ok), [['https://example.com/param.zip', false]]);
+});
+
+test('12-30 QA: an add-on listed with the whole game\'s size downloads at the server\'s size; nothing is refused or shared', async () => {
+  const { onOutcome } = await load('app/state/link-health.js');
+  const heard = [];
+  const stop = onOutcome((link, ok) => heard.push([link, ok]));
+  // Mortal Kombat 1's: a 29.4 MB DLC rar listed at 151.9 GB, its label naming only the host.
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const url = 'https://www.mediafire.com/file/abc123/All_30DLCs_Psykzhack.rar/file';
+  const queue = queueWith({ fs, downloads, http: sizedServer({ [url]: { size: 29400008 } }), archives: extractor(fs, { 'x.pkg': 10 }) });
+  const other = { ...game, id: 'PPSA05682', titleId: 'PPSA05682' };
+  const job = await settle(queue, queue.enqueue(other, { id: 'mk1', provider: 'host', url, filename: 'All_30DLCs_Psykzhack.rar', sizeBytes: 151.9e9, label: 'Mediafire' }, '/data'));
+  assert.equal(job.role, 'dlc');
+  assert.equal(downloads.requests[0].expectedBytes, 29400008);
+  assert.doesNotMatch(job.error || '', /Not a game file/);
+  // A "DLC Pack" package listed at 50 GB, 5 MB on the server: installed.
+  const fs2 = memoryFs();
+  const url2 = 'https://example.com/PPSA05683-DLC.pkg';
+  const queue2 = queueWith({ fs: fs2, downloads: engine(fs2), http: sizedServer({ [url2]: { size: 5e6 } }), packages: installer() });
+  const other2 = { ...game, id: 'PPSA05683', titleId: 'PPSA05683' };
+  const job2 = await settle(queue2, queue2.enqueue(other2, { id: 'dlc', provider: 'host', url: url2, filename: 'PPSA05683-DLC.pkg', sizeBytes: 50e9, label: 'USA DLC Pack - Mediafire' }, '/data'));
+  stop();
+  assert.equal(job2.state, 'installed', job2.error);
+  assert.deepEqual(heard.filter(([, ok]) => !ok), []);
+});
+
+test('12-30 QA: a short text answer in place of the game is refused but never shared', async () => {
+  const { onOutcome } = await load('app/state/link-health.js');
+  const heard = [];
+  const stop = onOutcome((link, ok) => heard.push([link, ok]));
+  const fs = memoryFs();
+  const downloads = { requests: [], enqueue(options) {
+    this.requests.push(options);
+    return task(() => {
+      fs.file(options.destination, 0, '{"error":"busy, try again later"}\n');
+      fs.file(`${options.destination}.complete`, 0, 'receipt');
+      const size = fs.stat(options.destination).size;
+      return { written: size, total: size };
+    });
+  } };
+  const queue = queueWith({ fs, downloads, archives: extractor(fs, {}) });
+  const other = { ...game, id: 'PPSA05684', titleId: 'PPSA05684' };
+  const job = await settle(queue, queue.enqueue(other, { id: 'r-json', provider: 'host', url: 'https://example.com/Game.rar', filename: 'Game.rar' }, '/data'));
+  stop();
+  assert.match(job.error, /^Not a game file/);
+  assert.deepEqual(heard.filter(([, ok]) => !ok), []);
 });
 
 test('7z: a host that redirects with a page of its own (VikingFile: a 302 and 2 KB of HTML) still has its end read', async () => {
@@ -3152,6 +3288,71 @@ test('capture: a host only the browser passes; the file link naming the title id
   assert.deepEqual(outcomes, [['h', true]], 'the host learns it works');
 });
 
+// 1.0.2: a host page TorBox takes goes through it, no browser.
+function debridQueue({ fs, downloads, opened, prefer = true, debridFails = false }) {
+  return createDownloadQueue({
+    fs, downloads, http: probe({}), formats: DownloadFormats, dataDir: '/data/app', platform: 'desktop',
+    notifications: { show() {} }, power: { keepAwake() {} }, linking: { openURL: (url) => (opened.push(url), true) }, browserCapture: null,
+    sources: { resolve: async (release, { directURL } = {}) => {
+      if (directURL) return { url: directURL, rejectHtml: true };
+      if (release.debrid) {
+        if (debridFails) throw new Error('TorBox had a server error');
+        return { url: 'https://store.torbox.app/dl/Game.exfat', rejectHtml: true };
+      }
+      throw new BrowserRequired(release.browserUrl || release.url);
+    } }, archives: null, packages: null, wait: async () => {},
+    preferDebrid: (release) => prefer && !release.debrid ? { ...release, id: `${release.id}~torbox`, debrid: { service: 'torbox' } } : null,
+  });
+}
+
+test('1.0.2: with TorBox set up, a host page it takes goes through TorBox on its own; the game page still finds the download', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const opened = [];
+  const queue = debridQueue({ fs, downloads, opened });
+  const id = queue.enqueue(game, hosted, '/data');
+  const job = await until(queue, id, (item) => item.state === 'downloaded');
+  assert.deepEqual(opened, [], 'no page opened');
+  assert.equal(downloads.requests[0].url, 'https://store.torbox.app/dl/Game.exfat');
+  assert.equal(job.release.debrid.service, 'torbox');
+  assert.equal(job.requestedId, hosted.id, 'still found under the source the player picked');
+});
+
+test('1.0.2: one waiting for its page from before TorBox goes through TorBox when "Open the page" is pressed', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const opened = [];
+  let prefer = false;
+  const queue = createDownloadQueue({
+    fs, downloads, http: probe({}), formats: DownloadFormats, dataDir: '/data/app', platform: 'desktop',
+    notifications: { show() {} }, power: { keepAwake() {} }, linking: { openURL: (url) => (opened.push(url), true) }, browserCapture: null,
+    sources: { resolve: async (release) => {
+      if (release.debrid) return { url: 'https://store.torbox.app/dl/Game.exfat', rejectHtml: true };
+      throw new BrowserRequired(release.browserUrl || release.url);
+    } }, archives: null, packages: null, wait: async () => {},
+    preferDebrid: (release) => prefer ? { ...release, id: `${release.id}~torbox`, debrid: { service: 'torbox' } } : null,
+  });
+  const id = queue.enqueue(game, hosted, '/data');
+  await until(queue, id, (item) => item.state === 'awaiting-browser');
+  prefer = true;
+  queue.openBrowser(id);
+  await until(queue, id, (item) => item.state === 'downloaded');
+  assert.deepEqual(opened, [], 'the page was never opened');
+});
+
+test('1.0.2: TorBox failing falls back to the host\'s page, and is not tried again for that download', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const opened = [];
+  const queue = debridQueue({ fs, downloads, opened, debridFails: true });
+  const id = queue.enqueue(game, hosted, '/data');
+  const job = await until(queue, id, (item) => ['failed', 'awaiting-browser'].includes(item.state));
+  assert.equal(job.state, 'awaiting-browser', 'back to the host page');
+  assert.equal(job.debridTried, true);
+  assert.equal(job.release.debrid, undefined, 'its own source again');
+  assert.equal(job.browserUrl, PAGE);
+});
+
 test('capture: a file that names no game waits for the gamer; refused, the capture scans on to the next link', async () => {
   const fs = memoryFs();
   const downloads = engine(fs);
@@ -3163,7 +3364,7 @@ test('capture: a file that names no game waits for the gamer; refused, the captu
   await until(queue, id, (job) => job.state === 'awaiting-browser');
   queue.openBrowser(id);
   const asking = await until(queue, id, (job) => job.captureState === 'confirm');
-  assert.deepEqual(asking.captureFile, { name: 'x9.rar', bytes: 7e9 });
+  assert.deepEqual(asking.captureFile, { name: 'x9.rar', bytes: 7e9, host: 'abc.r2.cloudflarestorage.com' });
   queue.confirmCapturedFile(id, false);
   await until(queue, id, (job) => job.state === 'downloaded');
   assert.deepEqual(browserCapture.asked[1].rejected, [UNNAMED], 'the refused link is scanned past');
@@ -3222,7 +3423,7 @@ function refusingEngine(fs, refusals) {
 }
 test('capture: an HTTP 416 steps down to 16, 4 and 1 connections, then a fresh link, and finishes', async () => {
   const fs = memoryFs();
-  const FILE = 'https://cdn.example.com/f/PPSA01234-Game.exfat', FRESH = 'https://cdn.example.com/f2/PPSA01234-Game.exfat';
+  const FILE = 'https://cdn.example.bhs.io.cloud.ovh.net/f/PPSA01234-Game.exfat', FRESH = 'https://cdn.example.bhs.io.cloud.ovh.net/f2/PPSA01234-Game.exfat';
   const downloads = refusingEngine(fs, 4);
   const browserCapture = capturer([FILE, FRESH]);
   const queue = captureQueue({ fs, downloads, http: probe({ [FILE]: 5e9, [FRESH]: 5e9 }), browserCapture, opened: [] });
@@ -3306,7 +3507,7 @@ async function untilTimed(queue, id, check, ms = 3000) {
 test('parts: the next part\'s link is captured while the part before downloads, and the set goes straight on', async () => {
   const fs = memoryFs();
   const notices = [];
-  const RIGHT = 'https://cdn.example.com/f/PPSA01234.Game.part2.rar';
+  const RIGHT = 'https://cdn.example.bhs.io.cloud.ovh.net/f/PPSA01234.Game.part2.rar';
   const browserCapture = capturer([RIGHT]);
   let release1;
   const gate = new Promise((resolve) => { release1 = resolve; });
@@ -3350,7 +3551,7 @@ test('parts: the next part\'s link is captured while the part before downloads, 
 // console's browser for part 2 while part 1 downloaded (then downloaded the captured link instead of TorBox's).
 test('parts sent through TorBox never open the browser: no capture ahead, every part from the service', async () => {
   const fs = memoryFs();
-  const browserCapture = capturer(['https://cdn.example.com/f/PPSA01234.Game.part2.rar']);
+  const browserCapture = capturer(['https://cdn.example.bhs.io.cloud.ovh.net/f/PPSA01234.Game.part2.rar']);
   let release1;
   const gate = new Promise((resolve) => { release1 = resolve; });
   const requests = [];
@@ -3455,28 +3656,27 @@ test('screen saver: its slides are full-screen links to popular games\' own stor
   assert.match(source, /if \(tight\) return;\s*const next = slides/, 'no prefetch when tight');
 });
 
-test('0.5.3: right-to-left, the bottom bar\'s section name moves to the right (the hints mirror to the left) and Homebrew\'s English text stays left to right', () => {
-  const legend = readFileSync(path.join(repo, 'app/ui/Legend.jsx'), 'utf8');
-  assert.match(legend, /position: "absolute", \.\.\.rtl \? \{ right: 48 \} : \{ left: 48 \}/);
+test('right-to-left: the bar\'s mark and tabs move to the right, and Homebrew\'s English text stays left to right', () => {
+  const bar = readFileSync(path.join(repo, 'app/ui/Bar.jsx'), 'utf8');
+  assert.match(bar, /rtl \? \{ right: 236 \} : \{ left: 236 \}/);
   const page = readFileSync(path.join(repo, 'app/homebrew/HomebrewApp.jsx'), 'utf8');
   assert.match(page, /rtl \? LATIN_IN_RTL : null\], children: p \}/, 'README and release notes');
   assert.match(page, /children: latin\(rtl, app\.name\)/);
-  const screen = readFileSync(path.join(repo, 'app/homebrew/HomebrewScreen.jsx'), 'utf8');
-  assert.match(screen, /rtl \? LATIN_IN_RTL : null\], children: app\.description/);
+  const hero = readFileSync(path.join(repo, 'app/homebrew/AppHero.jsx'), 'utf8');
+  assert.match(hero, /rtl \? LATIN_IN_RTL : null\], children: app\.description/);
 });
 
-test('what\'s new: shown until seen once for 0.5.6; a player who saw none of 0.5.2\'s to 0.5.5\'s still learns the stats are on and where they turn off', async () => {
+test('what\'s new: shown until seen once for 1.0.2; a player who saw none of the panels since 0.5.2 still learns the stats are on and where they turn off', async () => {
   const { WHATS_NEW } = await load('app/state/whats-new.js');
-  assert.equal(WHATS_NEW, '0.5.6');
-  assert.match(en['whatsNew.title'], /0\.5\.6/);
+  assert.equal(WHATS_NEW, '1.0.2');
+  assert.match(en['whatsNew.title'], /1\.0\.2/);
   const source = readFileSync(path.join(repo, 'app/ui/WhatsNew.jsx'), 'utf8');
-  const shown = [...source.matchAll(/title: "(whatsNew\.\w+)", detail: "(whatsNew\.\w+)"/g)].flatMap((match) => [match[1], match[2]]);
-  assert.deepEqual(shown, ['whatsNew.bigArchives', 'whatsNew.bigArchivesDetail', 'whatsNew.resume', 'whatsNew.resumeDetail', 'whatsNew.drives', 'whatsNew.drivesDetail', 'whatsNew.safer', 'whatsNew.saferDetail', 'whatsNew.online', 'whatsNew.onlineDetail']);
-  for (const key of [...shown, 'whatsNew.done', 'whatsNew.openHomebrew', 'saver.wake', 'settings.screenSaver', 'downloads.aheadReady']) assert.ok(en[key], key);
-  // 0.5.2's online card takes the last place for a player who saw none of 0.5.2's to 0.5.5's panels (from 0.5.1, or a
-  // new install).
-  assert.match(source, /itemsFor = \(seen\) => seen === "0\.5\.2" \|\| seen === "0\.5\.3" \|\| seen === "0\.5\.4" \|\| seen === "0\.5\.5" \? ITEMS : \[\.\.\.ITEMS\.slice\(0, 3\), ONLINE\]/);
-  for (const item of ['archive', 'restart', 'hardDrive', 'circleCheck']) assert.match(readFileSync(path.join(repo, 'app/ui/Icon.jsx'), 'utf8'), new RegExp(`^    ${item}: \\[`, 'm'), `the ${item} icon`);
+  const items = /var ITEMS = (\[[^\]]+\]);/.exec(source), saw = /var SAW_ONLINE = (\[[^\]]+\]);/.exec(source);
+  assert.deepEqual(JSON.parse(items[1]), ['whatsNew.look', 'whatsNew.everything', 'whatsNew.steady', 'whatsNew.installed']);
+  assert.deepEqual(JSON.parse(saw[1]), ['0.5.2', '0.5.3', '0.5.4', '0.5.5', '0.5.6']);
+  for (const key of [...JSON.parse(items[1]), 'whatsNew.online']) assert.ok(en[key] && en[`${key}Detail`], key);
+  for (const key of ['whatsNew.done', 'whatsNew.openHomebrew', 'saver.wake', 'settings.screenSaver', 'downloads.aheadReady']) assert.ok(en[key], key);
+  assert.match(source, /itemsFor = \(seen\) => SAW_ONLINE\.includes\(seen\) \? ITEMS : \[\.\.\.ITEMS\.slice\(0, 3\), "whatsNew\.online"\]/);
   assert.match(source, /useState\(\(\) => itemsFor\(lastWhatsNewSeen\(\)\)\)/);
   assert.match(en['whatsNew.onlineDetail'], /anonymous stats/);
   assert.match(en['whatsNew.onlineDetail'], /Settings → About/);
@@ -3610,42 +3810,6 @@ test('a job\'s shape changes with Fix it and with each launch, never with progre
   assert.equal(shapeOf({ ...job, written: 5, received: 7, bytesPerSecond: 9, connections: 4 }), shapeOf(job), 'progress alone redraws nothing');
 });
 
-// 0.5.2: pages glide when the announcement bar comes or goes (ui/page-glide.js). Every step either glides the drawing
-// with the layout where it is, or moves the layout at once where the page looks the same; each way ends at rest.
-test('pages glide with the announcement bar: the layout only moves where it looks the same, and each way ends at rest', async () => {
-  const { nextPlace, GLIDE_MS, SETTLE_MS } = await load('app/ui/page-glide.js');
-  const S = 66;
-  const walk = (start, up) => {
-    let place = start;
-    const waits = [];
-    for (let step = nextPlace(place, up, S); step; step = nextPlace(place, up, S)) {
-      const next = step.place;
-      if (next.top !== place.top) {
-        assert.equal(next.top + next.y, place.top + place.y, 'a layout change is drawn where the page was');
-        assert.equal(next.glide, false, 'and made at once');
-      } else assert.equal(next.glide, true, 'otherwise the drawing glides');
-      waits.push(step.after);
-      place = next;
-      assert.ok(waits.length < 5, 'it settles');
-    }
-    return { place, waits };
-  };
-  const down = { top: 0, y: 0, glide: false }, up = { top: S, y: 0, glide: false };
-  assert.equal(nextPlace(down, false, S), null);
-  assert.equal(nextPlace(up, true, S), null);
-  // Coming: it glides down, and takes the new layout once the glide has had its time.
-  let { place, waits } = walk(down, true);
-  assert.deepEqual([place, waits], [up, [0, GLIDE_MS]]);
-  // Going: the old layout, drawn where the page is, then (once the engine has that) it glides up.
-  ({ place, waits } = walk(up, false));
-  assert.deepEqual([place.top, place.y, waits], [0, 0, [0, SETTLE_MS]]);
-  // Taken down while it glides down, it glides back from where it got to; put up again while it glides up, the same.
-  ({ place } = walk({ top: 0, y: S, glide: true }, false));
-  assert.deepEqual([place.top, place.y], [0, 0]);
-  ({ place } = walk({ top: 0, y: 0, glide: true }, true));
-  assert.deepEqual(place, up);
-});
-
 // The console's installer (Packages.install). `refusals` names, per package file, the errors its next installs fail with.
 // `status`: what the console said once it took the package ("completed": every byte in; "playable": still copying).
 function installer(refusals = {}, status) {
@@ -3676,7 +3840,9 @@ test("a PKG downloads to downloads/packages and goes to the console's installer;
   queue.install(id);
   job = await settle(queue, id);
   assert.equal(job.state, 'installed', job.error);
-  assert.equal(job.message, en['downloads.installed']);
+  // 1.0.2: the console never said it had every byte, so the package stays, and its card offers to delete it.
+  assert.equal(job.leftovers, 1000);
+  assert.match(job.message, LEFTOVERS_KEPT);
   assert.equal(packages.installed.length, 2);
   assert.ok(fs.exists('/data/downloads/packages/PPSA01234-Game.pkg'), 'the package stays where it downloaded');
 });
@@ -3701,6 +3867,34 @@ test('1.0.1: an unpack cut off earlier is cleared once and unpacked again, not r
   const job = await settle(queue, queue.enqueue(game, { id: 'r', provider: 'host', url: 'https://example.com/Game.rar', filename: 'Game.rar' }, '/data'));
   assert.equal(calls, 2, 'unpacked again after clearing');
   assert.notEqual(job.state, 'failed', job.error);
+});
+
+test('12-30: staging an unpack cut off by a crash left is cleared once a launch and unpacked again, not refused for good', async () => {
+  const fs = memoryFs();
+  const archives = extractor(fs, { 'game.exfat': 1000 });
+  let calls = 0; const real = archives.extract; const stagingSeen = [];
+  archives.extract = (o) => {
+    ++calls;
+    stagingSeen.push(fs.exists(`${o.destination}.extracting`));
+    if (calls === 1) {
+      fs.mkdir(`${o.destination}.extracting`, { recursive: true });
+      fs.file(`${o.destination}.extracting/.ps5-react-stage`, 10, 'P5ST001:another\n');
+    }
+    return fs.exists(`${o.destination}.extracting`) ? task(() => { throw new Error(`Archives.extract ${o.destination}: Staging belongs to another extraction; files preserved.`); }) : real(o);
+  };
+  const queue = queueWith({ fs, downloads: engine(fs, { 'Game.rar': 5e6 }), archives });
+  const job = await settle(queue, queue.enqueue(game, { id: 'r', provider: 'host', url: 'https://example.com/Game.rar', filename: 'Game.rar' }, '/data'));
+  assert.equal(calls, 2, 'unpacked again after clearing');
+  assert.deepEqual(stagingSeen, [false, false], 'the staging was gone before the second try');
+  assert.notEqual(job.state, 'failed', job.error);
+  // Refused again in the same launch: it stops (no loop).
+  const fs2 = memoryFs();
+  const archives2 = extractor(fs2, {}); let calls2 = 0;
+  archives2.extract = (o) => (++calls2, task(() => { throw new Error(`Archives.extract ${o.destination}: Staging belongs to another extraction; files preserved.`); }));
+  const queue2 = queueWith({ fs: fs2, downloads: engine(fs2, { 'Game.rar': 5e6 }), archives: archives2 });
+  const failed = await settle(queue2, queue2.enqueue(game, { id: 'r', provider: 'host', url: 'https://example.com/Game.rar', filename: 'Game.rar' }, '/data'));
+  assert.equal(calls2, 2, 'once cleared, then it fails');
+  assert.equal(failed.state, 'failed');
 });
 
 test('1.0.1: an inner archive refused as an earlier unpack never clears the outer unpack that holds it', async () => {
@@ -3730,7 +3924,83 @@ test('1.0.1: a package the console took in whole is deleted after its install; o
   const job2 = await settle(queue2, queue2.enqueue(game, image('PPSA01234-Game.pkg'), '/data'));
   assert.equal(job2.state, 'installed');
   assert.ok(fs2.exists('/data/downloads/packages/PPSA01234-Game.pkg'), 'kept while the console copies it');
-  assert.equal(job2.message, en['downloads.installed']);
+  assert.match(job2.message, LEFTOVERS_KEPT);
+  assert.equal(job2.leftovers, 1000, '1.0.2: offered, never deleted by itself');
+});
+
+// 1.0.2: "installing GTA 6 takes up twice as much storage": a package delivered in an archive left its unpacked folder.
+test('1.0.2: once the console has every byte, the job\'s unpacked folder, archive and package all go; never on a refusal', async () => {
+  const fs = memoryFs();
+  fs.file('/data/downloads/extracted/Other.zip/keep.pkg', 7);
+  const queue = queueWith({ fs, downloads: engine(fs), archives: extractor(fs, { 'PPSA01234-Game.pkg': 5e9, 'notes.nfo': 10 }), packages: installer({}, 'completed') });
+  const job = await settle(queue, queue.enqueue(game, image('Game.zip', 4e9), '/data'));
+  assert.equal(job.state, 'installed', job.error);
+  assert.ok(!fs.exists('/data/downloads/extracted/Game.zip'), 'the unpacked folder is gone');
+  assert.ok(!fs.exists('/data/downloads/archives/Game.zip') && !fs.exists(job.downloadDestination), 'the archive is gone');
+  assert.ok(fs.exists('/data/downloads/extracted/Other.zip/keep.pkg'), 'nothing of another download');
+  assert.equal(job.leftovers, undefined);
+  assert.match(job.message, /^Installed\. It's on the home screen\. Its package was deleted to free/);
+
+  // Refused: everything stays, and nothing is offered for deleting (the package is still to install).
+  const fs2 = memoryFs();
+  const queue2 = queueWith({ fs: fs2, downloads: engine(fs2), archives: extractor(fs2, { 'PPSA01234-Game.pkg': 5e9 }), packages: installer({ 'PPSA01234-Game.pkg': ['The console refused the package. (0x80b21104)'] }) });
+  const id2 = queue2.enqueue(game, image('Game.zip', 4e9), '/data');
+  const job2 = await settle(queue2, id2);
+  assert.equal(job2.state, 'installer-required');
+  assert.ok(fs2.exists('/data/downloads/extracted/Game.zip/PPSA01234-Game.pkg'));
+  assert.equal(job2.leftovers, undefined);
+  assert.deepEqual(await queue2.deleteLeftovers(id2), { note: null });
+  assert.ok(fs2.exists('/data/downloads/extracted/Game.zip/PPSA01234-Game.pkg'), 'a press on a job not installed deletes nothing');
+});
+
+// 1.0.2 QA: what else came in the archive (a folder of files, a big file) is not deleted with the folder: the packages go.
+test('1.0.2: an unpacked folder holding more than packages and small notes keeps the rest; its packages go', async () => {
+  const fs = memoryFs();
+  const queue = queueWith({ fs, downloads: engine(fs), archives: extractor(fs, { 'PPSA01234-Game.pkg': 5e9, 'Backport/fakelib/libSceAgc.sprx': 3e6, 'notes.nfo': 10 }), packages: installer({}, 'completed') });
+  const job = await settle(queue, queue.enqueue(game, image('Game.zip', 4e9), '/data'));
+  assert.equal(job.state, 'installed', job.error);
+  assert.ok(!fs.exists('/data/downloads/extracted/Game.zip/PPSA01234-Game.pkg'), 'the package is gone');
+  assert.ok(fs.exists('/data/downloads/extracted/Game.zip/Backport/fakelib/libSceAgc.sprx'), 'the folder of files that came with it stays');
+});
+
+test('1.0.2: a package only playable yet keeps its folder, and one press deletes what is left', async () => {
+  const fs = memoryFs();
+  const queue = queueWith({ fs, downloads: engine(fs), archives: extractor(fs, { 'PPSA01234-Game.pkg': 5e9, 'notes.nfo': 10 }), packages: installer({}, 'playable') });
+  const id = queue.enqueue(game, image('Game.zip', 4e9), '/data');
+  let job = await settle(queue, id);
+  assert.equal(job.state, 'installed', job.error);
+  assert.ok(fs.exists('/data/downloads/extracted/Game.zip/PPSA01234-Game.pkg'), 'kept while the console copies it');
+  // The folder, counted once with the package in it (and the notes, and the unpack's receipt).
+  assert.ok(job.leftovers > 5e9 + 10 && job.leftovers < 5e9 + 1e3, String(job.leftovers));
+  assert.match(job.message, LEFTOVERS_KEPT);
+  // Its card's one button (downloads/JobHero.jsx primaryOf, which a test can't load: JSX).
+  assert.match(readFileSync(path.join(repo, 'app/downloads/JobHero.jsx'), 'utf8'), /state === "installed" && job\.leftovers > 0\) return \{ action: "deleteLeftovers"/);
+  const { findLeftovers } = await load('app/library/leftovers.js');
+  const found = findLeftovers({ fs, roots: ['/data'], jobs: queue.snapshot() });
+  assert.deepEqual(found.map((item) => [item.kind, item.bytes, item.action]), [['package', job.leftovers, { type: 'deleteLeftovers', jobId: id }]], 'Make Room offers it once');
+  const { note } = await queue.deleteLeftovers(id);
+  assert.match(note, /^Leftover files deleted\./);
+  job = queue.snapshot()[0];
+  assert.ok(!fs.exists('/data/downloads/extracted/Game.zip'));
+  assert.equal(job.state, 'installed');
+  assert.equal(job.leftovers, undefined);
+  // Loaded again (an install by an earlier build), a package left is noted.
+  fs.file('/data/downloads/packages/PPSA01234-Game.pkg', 3e9);
+  const saved = JSON.parse(fs.readFile('/data/app/JobeesLair/downloads.json'));
+  saved.jobs[0] = { ...saved.jobs[0], downloadDestination: '/data/downloads/packages/PPSA01234-Game.pkg', artifact: { ...saved.jobs[0].artifact, destination: '/data/downloads/packages/PPSA01234-Game.pkg' }, packages: undefined, output: undefined };
+  fs.writeFile('/data/app/JobeesLair/downloads.json', JSON.stringify(saved));
+  const again = queueWith({ fs, downloads: engine(fs), packages: installer() });
+  assert.equal(again.snapshot()[0].leftovers, 3e9);
+});
+
+test('1.0.2: the console\'s own "no room" for an install is explained, with the code kept', async () => {
+  const { explainError } = await load('app/downloads/errors.js');
+  for (const code of ['0x80b21104', '0x80A30002']) {
+    const { title, action } = explainError(`Packages.install /data/downloads/packages/PPSA38500-1WsobI.pkg: The console refused the package. (${code})`);
+    assert.equal(title, en['errors.installNoRoom']);
+    assert.equal(action, en['errors.action.freeOrUsbInstall']);
+  }
+  assert.doesNotMatch(en['errors.action.freeOrUsbInstall'], /[\u2013\u2014]/);
 });
 
 test('1.0.1: a refused package whose game the player then installs another way counts as installed; one refused for a game already there does not', async () => {
@@ -3747,7 +4017,9 @@ test('1.0.1: a refused package whose game the player then installs another way c
   job = queue.snapshot()[0];
   assert.equal(job.state, 'installed');
   assert.equal(job.error, '');
-  assert.equal(job.message, en['downloads.installed']);
+  // 1.0.2: installed another way, the console may still be reading this package: offered, never deleted by itself.
+  assert.match(job.message, LEFTOVERS_KEPT);
+  assert.ok(fs.exists('/data/downloads/packages/PPSA01234-Game.pkg'));
 
   // An update of a game the console has, refused: the game being there says nothing of the update.
   const fs2 = memoryFs();
@@ -3784,6 +4056,71 @@ test('1.0.1: a package renamed or moved before Install says where it went, and t
   assert.equal(packages.installed.length, 1, 'only the first try reached the console');
 });
 
+test('12-30: a package gone because the game was installed another way counts as installed, not "moved or renamed"', async () => {
+  const fs = memoryFs();
+  const packages = installer({ 'PPSA01234-Game.pkg': ['The console refused the package. (0x80b21104)'] });
+  const queue = queueWith({ fs, downloads: engine(fs), packages });
+  const id = queue.enqueue(game, image('PPSA01234-Game.pkg'), '/data');
+  await settle(queue, id);
+  // The player installed it from the web file manager, then deleted the package.
+  fs.mkdir('/user/app/PPSA01234', { recursive: true });
+  fs.remove('/data/downloads/packages/PPSA01234-Game.pkg');
+  queue.install(id);
+  const job = await settle(queue, id);
+  assert.equal(job.state, 'installed', job.error);
+  assert.equal(job.error, '');
+  assert.equal(packages.installed.length, 1, 'the console is not asked again');
+});
+
+test('12-30 QA: a package gone while its title was on the console before it was refused stays "moved or renamed"', async () => {
+  const fs = memoryFs();
+  fs.mkdir('/user/app/PPSA01234', { recursive: true });
+  const packages = installer({ 'PPSA01234-Game.pkg': ['The console refused the package. (0x80b21104)'] });
+  const queue = queueWith({ fs, downloads: engine(fs), packages });
+  const id = queue.enqueue(game, image('PPSA01234-Game.pkg'), '/data');
+  assert.equal((await settle(queue, id)).appBefore, true);
+  fs.remove('/data/downloads/packages/PPSA01234-Game.pkg');
+  queue.install(id);
+  const job = await settle(queue, id);
+  assert.equal(job.state, 'installer-required');
+  assert.match(job.error, /^The package was moved or renamed\.$/);
+});
+
+test('12-30 QA: a package of another title ID gone while the catalog\'s title is installed is not counted installed', async () => {
+  const fs = memoryFs();
+  const logged = [];
+  const log = console.log; console.log = (...parts) => logged.push(parts.join(' '));
+  try {
+    const packages = installer({ 'PPSA01234-PPSA09999-Game.pkg': ['The console refused the package. (0x80b21104)'] });
+    const queue = queueWith({ fs, downloads: engine(fs), packages });
+    const id = queue.enqueue(game, { ...image('PPSA09999-Game.pkg'), label: 'EUR 9.xx Game - Viki' }, '/data');
+    await settle(queue, id);
+    fs.mkdir('/user/app/PPSA01234', { recursive: true });
+    fs.remove('/data/downloads/packages/PPSA01234-PPSA09999-Game.pkg');
+    queue.install(id);
+    await settle(queue, id);
+  } finally { console.log = log; }
+  assert.ok(!logged.some((line) => /is gone and .* is on the console; counted installed/.test(line)), logged.join('\n'));
+});
+
+test('12-30 QA: a package on a drive that is gone is never counted installed', async () => {
+  const fs = memoryFs();
+  fs.mkdir('/mnt/usb0');
+  const packages = installer({ 'PPSA01234-Game.pkg': ['The console refused the package. (0x80b21104)'] });
+  const queue = queueWith({ fs, downloads: engine(fs), packages });
+  const id = queue.enqueue(game, image('PPSA01234-Game.pkg'), '/mnt/usb0');
+  await settle(queue, id);
+  fs.mkdir('/user/app/PPSA01234', { recursive: true });
+  fs.removeTree('/mnt/usb0');
+  const logged = [];
+  const log = console.log; console.log = (...parts) => logged.push(parts.join(' '));
+  try {
+    queue.install(id);
+    await settle(queue, id);
+  } finally { console.log = log; }
+  assert.ok(!logged.some((line) => /counted installed/.test(line)), logged.join('\n'));
+});
+
 test('1.0.1: a package downloaded under a name without its title ID takes it in front before the console sees it', async () => {
   const fs = memoryFs();
   const packages = installer();
@@ -3812,6 +4149,13 @@ test('1.0.1: an update or DLC refused for a game the console has, or an install 
   await queue.syncInstalls();
   assert.equal(queue.snapshot()[0].state, 'installer-required', 'an update: the game being there says nothing of it');
   void id;
+  // 1.0.2: as the catalog lists them: the category is "game" for every file, and only the label says it is DLC.
+  const fs3 = memoryFs();
+  const dlcQueue = queueWith({ fs: fs3, downloads: engine(fs3), packages: installer({ 'PPSA01234-Extra.pkg': ['The console refused the package.'] }) });
+  await settle(dlcQueue, dlcQueue.enqueue(game, { ...image('PPSA01234-Extra.pkg'), category: 'game', label: 'EUR 4.51 DLC (@someone) - Direct' }, '/data'));
+  fs3.mkdir('/user/app/PPSA01234', { recursive: true });
+  await dlcQueue.syncInstalls();
+  assert.deepEqual([dlcQueue.snapshot()[0].role, dlcQueue.snapshot()[0].state], ['dlc', 'installer-required'], 'DLC: the same');
 });
 
 test('1.0.1: the install messages are told in the player\'s words, with the sizes; a game\'s name never picks the advice', async () => {
@@ -3962,6 +4306,154 @@ test('a busy server (HTTP 429 or 5xx) gets two more tries by itself, minutes apa
   assert.equal(job.retryAt, undefined, 'a gone link is not tried again');
 });
 
+test('1.0.2 cycle 2: a short network drop is tried again by itself at 30 s, 2 min and 10 min, then stops in plain words', async () => {
+  const { explainError } = await load('app/downloads/errors.js');
+  const fs = memoryFs();
+  let answer = 'Timeout was reached';
+  const downloads = { enqueue: () => task(() => { throw new Error(`Downloads.enqueue /data/downloads/images/Game.exfat: ${answer}`); }) };
+  const queue = queueWith({ fs, downloads, archives: extractor(fs, {}) });
+  const id = queue.enqueue(game, image('Game.exfat', 500), '/data');
+  let job = await settle(queue, id);
+  const near = (at, ms) => Math.abs(at - (Date.now() + ms)) < 5e3;
+  assert.equal(job.state, 'failed');
+  assert.ok(near(job.retryAt, 30e3), 'in 30 s');
+  for (const [next, ms] of [['SSL connect error', 2 * 6e4], ['Resolving timed out after 10000 milliseconds', 10 * 6e4]]) {
+    answer = next;
+    queue.resume(id);
+    job = await settle(queue, id);
+    assert.ok(near(job.retryAt, ms), `${next}: in ${ms / 1e3} s`);
+  }
+  answer = 'Connection reset by peer';
+  queue.resume(id);
+  job = await settle(queue, id);
+  assert.equal(job.retryAt, undefined, 'three tries, then it waits on the player');
+  assert.match(job.error, /^The connection kept dropping \(4 times\): Connection reset by peer$/);
+  assert.equal(explainError(job.error).title, en['errors.connectionDrops']);
+  assert.equal(explainError(job.error).action, en['errors.action.checkThenResume']);
+  // A DNS block is not a drop: said as such, no try by itself.
+  answer = 'Could not resolve host: example.com';
+  const blocked = await settle(queue, queue.enqueue({ ...game, id: 'PPSA05678', titleId: 'PPSA05678' }, image('Other.exfat', 500), '/data'));
+  assert.equal(blocked.retryAt, undefined);
+  // Waiting for its try, Pause holds it for the player.
+  answer = 'Operation too slow. Less than 1 bytes/sec transferred the last 60 seconds';
+  const slow = queue.enqueue({ ...game, id: 'PPSA05679', titleId: 'PPSA05679' }, image('Third.exfat', 500), '/data');
+  job = await settle(queue, slow);
+  assert.ok(job.retryAt);
+  queue.pause(slow);
+  job = queue.snapshot().find((item) => item.id === slow);
+  assert.equal(job.state, 'paused');
+  assert.equal(job.retryAt, undefined);
+});
+
+// Cycle 2: an engine whose download reports progress `ticks` times before it lands, and can be cancelled meanwhile.
+function tickingEngine(fs, ticks = 30) {
+  return {
+    requests: [],
+    enqueue(options) {
+      this.requests.push(options);
+      let listener = () => {};
+      let cancelled = null;
+      const done = new Promise((resolve, reject) => {
+        let n = 0;
+        const step = () => {
+          if (cancelled) return reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
+          if (n++ < ticks) { listener({ state: 'downloading', written: n * 10, total: 1000 }); return setImmediate(step); }
+          fs.file(options.destination, options.expectedBytes ?? 1000);
+          fs.file(`${options.destination}.complete`, 0, 'receipt');
+          resolve({ written: 1000, total: 1000 });
+        };
+        setImmediate(step);
+      });
+      done.catch(() => {});
+      return { done, cancel() { cancelled = true; }, subscribe(fn) { listener = fn; return () => { listener = () => {}; }; } };
+    },
+  };
+}
+
+test('1.0.2 cycle 2: a queue save that fails never stops a download; the last saved queue stays, saved again once it can be', async () => {
+  const fs = memoryFs();
+  const write = fs.writeFile.bind(fs);
+  let full = false;
+  const tried = [];
+  fs.writeFile = (p, text, options) => {
+    if (p.endsWith('downloads.json.tmp')) tried.push(options?.sync);
+    if (full && p.endsWith('downloads.json.tmp')) { write(p, String(text).slice(0, 10)); throw new Error('fs.writeFile ' + p + ': No space left on device'); }
+    return write(p, text, options);
+  };
+  const queue = queueWith({ fs, downloads: tickingEngine(fs, 45), archives: extractor(fs, {}) });
+  const id = queue.enqueue(game, image('Game.exfat', 1000), '/data');
+  const saved = fs.readFile('/data/app/JobeesLair/downloads.json');
+  full = true;
+  let job = await settle(queue, id);
+  assert.equal(job.state, 'downloaded', job.error);
+  assert.doesNotMatch(job.error || '', /Queue save failed/);
+  assert.ok(!fs.exists('/data/app/JobeesLair/downloads.json.tmp'), 'a half-written queue file is taken away');
+  assert.equal(fs.readFile('/data/app/JobeesLair/downloads.json'), saved, 'the last saved queue is kept');
+  assert.ok(tried.every((sync) => sync === true), 'every save is synced before its rename');
+  full = false;
+  queue.pause(id);
+  job = queue.snapshot().find((item) => item.id === id);
+  assert.match(fs.readFile('/data/app/JobeesLair/downloads.json'), /"state":"downloaded"/, 'saved again at the next change');
+  // A new download is refused while its queue can't be saved.
+  full = true;
+  assert.throws(() => queue.enqueue({ ...game, id: 'PPSA05681', titleId: 'PPSA05681' }, image('Other.exfat', 1000), '/data'), /No space left/);
+});
+
+test('1.0.2 cycle 2: a download writing to the console pauses below 512 MiB free, with words saying why; a USB one goes on', async () => {
+  for (const [root, paused] of [['/data', true], ['/mnt/usb0', false]]) {
+    const fs = memoryFs();
+    let free = 1e12;
+    fs.diskUsage = (path) => ({ total: 1e12, free: path.startsWith('/data') ? free : 1e12 });
+    fs.mkdir(root, { recursive: true });
+    const queue = queueWith({ fs, downloads: tickingEngine(fs, 45), archives: extractor(fs, {}) });
+    const id = queue.enqueue(game, image('Game.exfat', 1000), root);
+    free = 300 * 1024 ** 2;
+    const job = await settle(queue, id);
+    if (paused) {
+      assert.equal(job.state, 'paused');
+      const { formatBytes } = await load('app/state/size.js');
+      assert.equal(job.message, en['downloads.reservePaused'].replace('{free}', formatBytes(300 * 1024 ** 2)));
+      assert.equal(job.error, '');
+    } else {
+      assert.equal(job.state, 'downloaded', job.error);
+    }
+  }
+});
+
+test('1.0.2 pre.5: an unpack to the console pauses below 512 MiB free too; one to a USB drive goes on', async () => {
+  for (const [root, paused] of [['/data', true], ['/mnt/usb0', false]]) {
+    const fs = memoryFs();
+    let free = 1e12;
+    fs.diskUsage = (path) => ({ total: 1e12, free: path.startsWith('/data') ? free : 1e12 });
+    fs.mkdir(root, { recursive: true });
+    const base = extractor(fs, { 'Game.exfat': 900 });
+    const archives = { ...base, extract(options) {
+      let cancelled = false;
+      let listener = () => {};
+      const done = new Promise((resolve, reject) => {
+        let n = 0;
+        const step = () => {
+          if (cancelled) return reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
+          if (n++ < 5) { free = 300 * 1024 ** 2; listener({ state: 'running', written: n * 100, total: 900 }); return setImmediate(step); }
+          base.extract(options).done.then(resolve, reject);
+        };
+        setImmediate(step);
+      });
+      done.catch(() => {});
+      return { done, cancel() { cancelled = true; }, subscribe(fn) { listener = fn; return () => { listener = () => {}; }; } };
+    } };
+    const queue = queueWith({ fs, downloads: engine(fs), archives });
+    const job = await settle(queue, queue.enqueue(game, image('Game.zip', 500), root));
+    if (paused) {
+      assert.equal(job.state, 'paused', job.error);
+      const { formatBytes } = await load('app/state/size.js');
+      assert.equal(job.message, en['downloads.reservePaused'].replace('{free}', formatBytes(300 * 1024 ** 2)));
+    } else {
+      assert.equal(job.state, 'downloaded', job.error);
+    }
+  }
+});
+
 test('a new download starts on the drive the last one went to while it has room, else the first that has (0.5.5, issue #2)', async () => {
   const { startingDrive } = await load('app/state/last-drive.js');
   const roots = ['/data', '/mnt/ext0', '/mnt/usb0'];
@@ -3988,4 +4480,278 @@ test("a download tells the shared list its catalog link was gone, or worked; nev
   await settle(queue, queue.enqueue({ ...game, id: 'PPSA09999', titleId: 'PPSA09999' }, { ...image('Debrid.exfat', 500), debrid: 'torbox' }, '/data'));
   stop();
   assert.deepEqual(heard, [['https://example.com/Good.exfat', true], ['https://example.com/Gone.exfat', false]]);
+});
+
+// ---- 1.0.2 (Experimental, overnight A2): the download service's marks and install while downloading ----------------
+
+test('1.0.2: a .pkg download is marked "then install" (the download service installs it as it lands); other files are not', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const queue = queueWith({ fs, downloads, packages: installer({}, 'completed') });
+  await settle(queue, queue.enqueue(game, image('PPSA01234-Game.pkg'), '/data'));
+  assert.equal(downloads.requests[0].thenInstall, true);
+  assert.equal(downloads.requests[0].thenName, 'Test Game');
+  const fs2 = memoryFs();
+  const downloads2 = engine(fs2);
+  const queue2 = queueWith({ fs: fs2, downloads: downloads2 });
+  await settle(queue2, queue2.enqueue(game, image('Game.exfat'), '/data'));
+  assert.equal(downloads2.requests[0].thenInstall, undefined);
+  // No installer (desktop, PS4): nothing to install, no mark.
+  const fs3 = memoryFs();
+  const downloads3 = engine(fs3);
+  const queue3 = queueWith({ fs: fs3, downloads: downloads3 });
+  await settle(queue3, queue3.enqueue(game, image('PPSA01234-Game.pkg'), '/data'));
+  assert.equal(downloads3.requests[0].thenInstall, undefined);
+});
+
+function streamer({ fail = false, askLink = false } = {}) {
+  const packages = installer({}, 'completed');
+  packages.streams = [];
+  packages.relinks = [];
+  packages.installStream = (options) => {
+    packages.streams.push(options);
+    let listener = () => {};
+    const done = new Promise((resolve, reject) => setImmediate(() => {
+      if (askLink) listener({ state: 'installing', written: 10, total: 100, needsLink: true });
+      setImmediate(() => (fail ? reject(new Error('Packages.install x: The console refused the package. (0x80b21164)')) : resolve({ status: 'completed', served: 100 })));
+    }));
+    done.catch(() => {});
+    return { id: 7, done, cancel() {}, subscribe(fn) { listener = fn; fn({ state: 'queued', written: 0, total: null }); return () => { listener = () => {}; }; } };
+  };
+  packages.relink = (id, url) => { packages.relinks.push([id, url]); return true; };
+  return packages;
+}
+
+test('1.0.2: install while downloading: chosen for a .pkg, the console installs from its link; nothing downloads', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const packages = streamer({ askLink: true });
+  const queue = queueWith({ fs, downloads, packages, streamInstall: () => true });
+  const release = { ...image('PPSA01234-Game.pkg', 5e9), headers: undefined };
+  queue.wantStream(`${game.id}/${release.id}`);
+  const job = await settle(queue, queue.enqueue(game, release, '/data'));
+  assert.equal(job.state, 'installed', job.error);
+  assert.equal(downloads.requests.length, 0, 'nothing went to the drive');
+  assert.equal(packages.installed.length, 0, 'no package install from a file');
+  assert.equal(packages.streams.length, 1);
+  assert.equal(packages.streams[0].url, 'https://example.com/PPSA01234-Game.pkg');
+  assert.equal(packages.streams[0].key, '/data/downloads/packages/PPSA01234-Game.pkg');
+  assert.equal(packages.streams[0].name, 'Test Game');
+  assert.equal(packages.relinks.length, 1, 'its link asked for again once');
+  assert.equal(packages.relinks[0][0], 7);
+  assert.equal(job.streamInstall, undefined);
+});
+
+test('1.0.2: install while downloading that fails downloads the package the usual way and installs it', async () => {
+  const fs = memoryFs();
+  const downloads = engine(fs);
+  const packages = streamer({ fail: true });
+  const queue = queueWith({ fs, downloads, packages, streamInstall: () => true });
+  const release = image('PPSA01234-Game.pkg', 5e9);
+  queue.wantStream(`${game.id}/${release.id}`);
+  const job = await settle(queue, queue.enqueue(game, release, '/data'));
+  assert.equal(job.state, 'installed', job.error);
+  assert.equal(packages.streams.length, 1);
+  assert.equal(downloads.requests.length, 1, 'downloaded after all');
+  assert.deepEqual(packages.installed, ['/data/downloads/packages/PPSA01234-Game.pkg']);
+});
+
+test('1.0.2: install while downloading is not used unless chosen, offered (Settings) and a package', async () => {
+  for (const [streamInstall, want, file] of [[() => true, false, 'PPSA01234-Game.pkg'], [() => false, true, 'PPSA01234-Game.pkg'], [() => true, true, 'Game.exfat']]) {
+    const fs = memoryFs();
+    const downloads = engine(fs);
+    const packages = streamer();
+    const queue = queueWith({ fs, downloads, packages, streamInstall });
+    const release = image(file);
+    if (want) queue.wantStream(`${game.id}/${release.id}`);
+    await settle(queue, queue.enqueue(game, release, '/data'));
+    assert.equal(packages.streams.length, 0, `${file} ${want}`);
+    assert.equal(downloads.requests.length, 1);
+  }
+});
+
+test('1.0.2 cycle 2: install while downloading for this download only: the setting off, the drive too small, nothing written', async () => {
+  const fs = memoryFs();
+  fs.diskUsage = () => ({ total: 1e12, free: 3e9 });
+  const downloads = engine(fs);
+  const packages = streamer();
+  const queue = queueWith({ fs, downloads, packages, streamInstall: () => false });
+  assert.equal(queue.canStream, true);
+  const release = image('PPSA01234-Game.pkg', 5e9);
+  // As picked: the drive can't hold it.
+  assert.throws(() => queue.enqueue(game, release, '/data'), /Not enough space/);
+  queue.wantStream(`${game.id}/${release.id}`, true, { once: true });
+  const job = await settle(queue, queue.enqueue(game, release, '/data'));
+  assert.equal(job.state, 'installed', job.error);
+  assert.equal(packages.streams.length, 1);
+  assert.equal(downloads.requests.length, 0);
+  // Its fall-back download still asks the drive: the stream refused, it says there is no room, not a disk error later.
+  const fs2 = memoryFs();
+  fs2.diskUsage = () => ({ total: 1e12, free: 3e9 });
+  const downloads2 = engine(fs2);
+  const failing = streamer({ fail: true });
+  const queue2 = queueWith({ fs: fs2, downloads: downloads2, packages: failing, streamInstall: () => false });
+  queue2.wantStream(`${game.id}/${release.id}`, true, { once: true });
+  const failed = await settle(queue2, queue2.enqueue(game, release, '/data'));
+  assert.equal(failed.state, 'failed');
+  assert.match(failed.error, /^Not enough space on \/data: needs 5 GB, 3 GB free$/);
+  assert.equal(downloads2.requests.length, 0);
+  // Pre Release 5 (QA C2 #1): Retry tries installing as it downloads again, not the download that can't fit.
+  queue2.resume(failed.id);
+  const again = await settle(queue2, failed.id);
+  assert.equal(failing.streams.length, 2, 'streamed again on Retry');
+  assert.equal(again.state, 'failed');
+});
+
+test('1.0.2 pre.5: a file from TorBox My files gets a new link on Retry, and when picked again after it failed', async () => {
+  const { releaseOf } = await load('app/state/torbox-files.js');
+  const fs = memoryFs();
+  const asked = [];
+  let dead = true;
+  const downloads = { enqueue: (options) => {
+    asked.push(options.url);
+    return task(() => {
+      if (dead) throw new Error(`Downloads.enqueue ${options.destination}: HTTP 410`);
+      fs.file(options.destination, 5000);
+      fs.file(`${options.destination}.complete`, 0, 'receipt');
+      return { written: 5000, total: 5000 };
+    });
+  } };
+  const links = [];
+  const relinkPersonal = async (file) => { links.push(file); return `https://store-1.weur.tb-cdn.st/dl/FRESH${links.length}`; };
+  const queue = queueWith({ fs, downloads, archives: extractor(fs, {}), relinkPersonal });
+  const file = { kind: 'torrent', id: 11, fileId: 3, name: 'Party.exfat', size: 5000, item: 'Party' };
+  const tgame = { id: 'TORBOX', titleId: 'TORBOX', title: 'Party' };
+  const id = queue.enqueue(tgame, releaseOf(file, 'https://store-1.weur.tb-cdn.st/dl/OLD'), '/data');
+  let job = await settle(queue, id);
+  assert.equal(job.state, 'failed');
+  assert.deepEqual(job.release.torboxFile, { kind: 'torrent', id: 11, fileId: 3 });
+  // Retry: TorBox is asked for the file again, and that link is the one downloaded.
+  queue.resume(id);
+  job = await settle(queue, id);
+  assert.deepEqual(links, [{ kind: 'torrent', id: 11, fileId: 3 }]);
+  assert.equal(asked.at(-1), 'https://store-1.weur.tb-cdn.st/dl/FRESH1');
+  // Picked again in My files (its link just asked for): that link, with no second ask.
+  assert.equal(queue.enqueue(tgame, releaseOf(file, 'https://store-1.weur.tb-cdn.st/dl/PICKED'), '/data'), id);
+  job = await settle(queue, id);
+  assert.equal(links.length, 1);
+  assert.equal(asked.at(-1), 'https://store-1.weur.tb-cdn.st/dl/PICKED');
+  // A live link: it finishes.
+  dead = false;
+  queue.resume(id);
+  job = await settle(queue, id);
+  assert.equal(job.state, 'downloaded', job.error);
+  assert.equal(asked.at(-1), 'https://store-1.weur.tb-cdn.st/dl/FRESH2');
+});
+
+// 1.0.2 Pre Release 4 (QA #1): a partial goes on with the range size its checkpoint was saved with.
+// The engine's .resume header: "P5RDL001", total and range size as little-endian 64-bit numbers.
+function resumeHeader(total, rangeBytes) {
+  const u64 = (value) => { let out = ''; for (let i = 0; i < 8; i++) { out += String.fromCharCode(value % 256); value = Math.floor(value / 256); } return out; };
+  return `P5RDL001${u64(total)}${u64(rangeBytes)}${'\0'.repeat(4 + 65)}`;
+}
+function checkpointFs() {
+  const fs = memoryFs();
+  fs.readBytes = (p, offset, length) => fs.readFile(p).slice(offset, offset + length);
+  return fs;
+}
+const MiB = 1024 ** 2;
+const TB = (name) => `https://nexus-1.neur.tb-cdn.st/dl/${name}`;
+
+test('1.0.2 pre.4: a single file kept from before goes on with its checkpoint\'s range size; a new one gets its host\'s', async () => {
+  for (const [url, kept, want] of [
+    [TB('Game.exfat'), 16 * MiB, 16 * MiB], // begun on TorBox before this build: stays 16 MiB, not 128
+    [TB('Game.exfat'), null, 128 * MiB], // nothing kept: TorBox's size
+    ['https://example.com/Game.exfat', 16 * MiB, 16 * MiB],
+    ['https://example.com/Game.exfat', null, 16 * MiB],
+  ]) {
+    const fs = checkpointFs();
+    if (kept) {
+      fs.file('/data/downloads/images/Game.exfat.part', 400);
+      fs.file('/data/downloads/images/Game.exfat.resume', 0, resumeHeader(1000, kept));
+    }
+    const downloads = engine(fs);
+    const queue = queueWith({ fs, downloads });
+    const job = await settle(queue, queue.enqueue(game, { ...image('Game.exfat'), url }, '/data'));
+    assert.equal(job.state, 'downloaded', job.error);
+    assert.equal(downloads.requests[0].rangeBytes, want, `${url} kept ${kept}`);
+  }
+});
+
+test('1.0.2 pre.4: a part begun by Pre Release 3 (engine default 32 MiB) keeps its progress, on TorBox too', async () => {
+  const set = (url) => ({ id: 'set', provider: 'host', filename: 'Game', parts: [1, 2].map((number) => ({ number, sources: [{ url: url(number), sizeBytes: 100 }] })) });
+  for (const [url, kept, readable, want] of [
+    [(n) => TB(`Game.part${n}.rar`), 32 * MiB, true, [32 * MiB, 128 * MiB]], // part 1 switched onto tb-cdn with bytes kept
+    [(n) => `https://example.com/Game.part${n}.rar`, 32 * MiB, true, [32 * MiB, 32 * MiB]],
+    [(n) => TB(`Game.part${n}.rar`), 32 * MiB, false, [32 * MiB, 128 * MiB]], // no checkpoint read: the size pre.3 parts had
+    [(n) => TB(`Game.part${n}.rar`), 8 * MiB, true, [8 * MiB, 128 * MiB]], // whatever the checkpoint says
+  ]) {
+    const fs = readable ? checkpointFs() : memoryFs();
+    fs.file('/data/downloads/sets/Game/part-1.bin.part', 40);
+    fs.file('/data/downloads/sets/Game/part-1.bin.resume', 0, resumeHeader(100, kept));
+    const downloads = engine(fs);
+    const queue = queueWith({ fs, downloads, archives: extractor(fs, { 'Game.exfat': 150 }) });
+    const job = await settle(queue, queue.enqueue(game, set(url), '/data'));
+    assert.equal(job.state, 'downloaded', job.error);
+    assert.deepEqual(downloads.requests.map((request) => request.rangeBytes), want, `kept ${kept} readable ${readable}`);
+  }
+});
+
+test('1.0.2 pre.4: the work count for "When downloads finish" holds queued and active jobs and a retry waiting, not one failed for good', async () => {
+  const fs = memoryFs();
+  let answer = 'HTTP 503';
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const downloads = {
+    enqueue: (options) => options.destination.endsWith('Slow.exfat')
+      ? { subscribe: () => () => {}, done: held.then(() => { fs.file(options.destination, 500); return { written: 500, total: 500 }; }), cancel() {} }
+      : task(() => { throw new Error(`Downloads.enqueue ${options.destination}: server answered ${answer}`); }),
+  };
+  const queue = queueWith({ fs, downloads, archives: extractor(fs, {}) });
+  assert.equal(queue.workCount(), 0);
+  const id = queue.enqueue(game, image('Game.exfat', 500), '/data');
+  assert.ok(queue.workCount() >= 1, 'queued');
+  let job = await settle(queue, id);
+  assert.equal(job.state, 'failed');
+  assert.ok(job.retryAt, 'a busy server: it tries again by itself');
+  assert.equal(queue.workCount(), 1, 'the retry waiting is work still coming');
+  // Another download running beside it counts too.
+  const slow = queue.enqueue({ ...game, id: 'PPSA05678', titleId: 'PPSA05678' }, image('Slow.exfat', 500), '/data');
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(queue.workCount(), 2, 'running + retry waiting');
+  release();
+  await settle(queue, slow);
+  assert.equal(queue.workCount(), 1);
+  // Tries used up: it waits on the player, which is not work coming by itself.
+  queue.resume(id); await settle(queue, id);
+  queue.resume(id); job = await settle(queue, id);
+  assert.equal(job.retryAt, undefined);
+  assert.equal(queue.workCount(), 0);
+});
+
+test('1.0.2 pre.4: a .ffpkg with small fragments is placed when the player set a sector override for it in ShadowMount', async () => {
+  const superblockBytes = (fsize) => {
+    const bytes = new Uint8Array(2048);
+    const put = (at, value) => { for (let i = 0; i < 4; i++) bytes[at + i] = (value >>> (8 * i)) & 255; };
+    put(48, 65536); put(52, fsize); put(1372, 0x19540119);
+    return String.fromCharCode(...bytes);
+  };
+  for (const [profile, want] of [[null, 'failed'], ['[image:Game.ffpkg]\nsector_size = 512\n', 'downloaded'], ['[image:Other.ffpkg]\nsector_size = 512\n', 'failed']]) {
+    const fs = memoryFs();
+    fs.readBytes = (p, offset) => (offset === 65536 && p.endsWith('.ffpkg') ? superblockBytes(1024) : '');
+    if (profile) fs.file('/data/shadowmount/profiles.ini', 0, profile);
+    const before = profile && fs.readFile('/data/shadowmount/profiles.ini');
+    const queue = queueWith({ fs, downloads: engine(fs) });
+    const job = await settle(queue, queue.enqueue(game, image('Game.ffpkg'), '/data'));
+    assert.equal(job.state, want, `${profile} ${job.error}`);
+    if (want === 'failed') assert.equal(job.error, en['downloads.ufsSmallBlocks']);
+    if (profile) assert.equal(fs.readFile('/data/shadowmount/profiles.ini'), before, 'profiles.ini is never written');
+  }
+});
+
+test('12-30 QA: a download stopped without a reason reads in the player\'s words, with Retry', async () => {
+  const { explainError } = await load('app/downloads/errors.js');
+  const explained = explainError('The download stopped without saying why. Retry it.');
+  assert.equal(explained.title, en['errors.stoppedNoReason']);
+  assert.equal(explained.action, en['errors.action.retryOrOtherSource']);
 });

@@ -44,7 +44,9 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
    * The capture flows over a queue's shared state. `jobs` and `active` are read each time (the queue replaces
    * them); `change`, `pump` and `continueJob` are the queue's own.
    */
-  function createCaptureFlow({ captures, jobs, active, change, pump, continueJob, http, linking, browserCapture, notifications, onCapture }) {
+  // `confirms`: whether a file the player must say yes to can be shown to them (false for a capture ahead, which
+  // works on a stand-in no screen shows).
+  function createCaptureFlow({ captures, jobs, active, change, pump, continueJob, http, linking, browserCapture, notifications, onCapture, confirms = true }) {
     function stopCapture(job2) {
       const session = captures.get(job2.id);
       if (session) {
@@ -56,6 +58,21 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
       delete job2.captureError;
       delete job2.captureMode;
       delete job2.captureFile;
+    }
+    // 1.0.2: a capture that stops because its download moved on says why, and lets go of the browser if the session is
+    // still its own: it used to return silently, holding the session, so every later "Open the page" press did nothing.
+    function letGo(job2, session, where) {
+      const own = captures.get(job2.id) === session;
+      console.log(`[browser-capture] ${job2.id}: stopped ${where} (state ${job2.state}, ${jobs().includes(job2) ? "listed" : "not listed"}, session ${own ? "its own" : "replaced"})`);
+      if (!own) return;
+      session.cancel.cancel();
+      session.task?.cancel();
+      captures.delete(job2.id);
+      delete job2.captureState;
+      delete job2.captureMode;
+      delete job2.captureFile;
+      change();
+      pump();
     }
     // A capture that failed: the job waits for the browser again, saying why; typing the link stays open.
     function captureFailed(job2, source2, session, error2) {
@@ -95,36 +112,36 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
           session.task = browserCapture.capture({ prefix: VIKING_PAGE_PREFIX, suffix: "/", timeoutSeconds: LINK_CAPTURE_SECONDS });
         } else {
           metadata = await describeVikingCapture(http, source2, session.cancel.signal);
-          if (!current()) return;
+          if (!current()) return letGo(job2, session, "after reading the file's details");
           session.task = browserCapture.capture({ prefix: VIKING_PREFIX, suffix: `/${metadata.filename}`, timeoutSeconds: 180 });
         }
         await armedCapture(session.task);
-        if (!current()) return;
+        if (!current()) return letGo(job2, session, "once the capture was ready");
         job2.captureState = "capturing";
         change();
         if (!linking?.openURL(webURL(job2.browserUrl).url)) throw new Error("The browser could not open. Retry or enter the final file link.");
         if (linkPage) {
           const page = await session.task.done;
-          if (!current()) return;
+          if (!current()) return letGo(job2, session, "after the vault's page");
           metadata = await describeVikingCapture(http, { ...source2, url: page.url, browserUrl: page.url }, session.cancel.signal);
-          if (!current()) return;
+          if (!current()) return letGo(job2, session, "after the vault file's details");
           requirePart(linkPageMetadata(source2).part, metadata.filename);
           const seconds = Math.floor((deadline - Date.now()) / 1e3);
           if (seconds < 5) throw new Error("The verification ran out of time. Reopen the page and retry.");
           session.task = browserCapture.capture({ prefix: VIKING_PREFIX, suffix: `/${metadata.filename}`, timeoutSeconds: seconds, resume: true });
         }
         const result = await session.task.done;
-        if (!current()) return;
+        if (!current()) return letGo(job2, session, "after the link came");
         job2.captureState = "validating";
         change();
         console.log("[browser-capture] link captured:", linkForLog(result.url), "- validating one-byte range");
         const validated = await validateVikingCapture(http, result.url, metadata, session.cancel.signal);
-        if (!current()) return;
+        if (!current()) return letGo(job2, session, "after checking the link");
         handingOff = true;
         if (job2.parts) refuseOtherPart(job2.partIndex + 1, metadata.filename);
         handOff(job2, source2, { ...validated, filename: metadata.filename });
       } catch (error2) {
-        if (!current() && !(handingOff && jobs().includes(job2) && job2.state === "queued" && active()?.job !== job2)) return;
+        if (!current() && !(handingOff && jobs().includes(job2) && job2.state === "queued" && active()?.job !== job2)) return letGo(job2, session, `on "${error2.message}"`);
         captureFailed(job2, source2, session, error2);
       }
     }
@@ -138,7 +155,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
         };
         session.cancel.signal.addEventListener("abort", () => session.decide?.(false));
         job2.captureState = "confirm";
-        job2.captureFile = { name: found.filename, bytes: found.expectedBytes };
+        job2.captureFile = { name: found.filename, bytes: found.expectedBytes, host: found.host };
         change();
       });
     }
@@ -168,13 +185,13 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
           session.task = browserCapture.capture({ prefix: LINK_PREFIX, suffix: `/${anchor}`, timeoutSeconds: seconds, rejected, resume });
           if (!resume) {
             await armedCapture(session.task);
-            if (!current()) return;
+            if (!current()) return letGo(job2, session, "once the capture was ready");
             if (!linking?.openURL(webURL(job2.browserUrl).url)) throw new Error("The browser could not open. Retry or enter the final file link.");
           }
           job2.captureState = "capturing";
           change();
           const result = await session.task.done;
-          if (!current()) return;
+          if (!current()) return letGo(job2, session, "after the link came");
           job2.captureState = "validating";
           change();
           if (otherSourceLink(result.url, source2)) {
@@ -186,7 +203,7 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
           console.log("[browser-capture] link captured:", linkForLog(result.url), "- validating one-byte range");
           let found;
           try {
-            found = await validateCapturedLink(http, result.url, { anchor, sizeBytes: catalogBytes }, session.cancel.signal);
+            found = await validateCapturedLink(http, result.url, { anchor, sizeBytes: catalogBytes, source: source2 }, session.cancel.signal);
             // An AkiraBox set's parts are captured one by one, and the part before is still in the
             // browser's memory, on the same host and named for the same game: the file has to be this part.
             if (akiraPart) requirePart(akiraPart, found.filename);
@@ -197,9 +214,17 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
             rejected.push(result.url);
             continue;
           }
+          if (found.unbound && !confirms) {
+            // Nobody to ask here: the capture ends without a link, and the file is asked about when its turn comes.
+            console.log("[browser-capture]", linkForLog(result.url), "needs the gamer's word; left for when it is its turn");
+            captures.delete(job2.id);
+            session.cancel.cancel();
+            session.task?.cancel();
+            return;
+          }
           if (found.unbound) {
             const accepted = await confirmCapturedFile(job2, session, found);
-            if (!current()) return;
+            if (!current()) return letGo(job2, session, "after the player's answer");
             console.log("[browser-capture] gamer", accepted ? "accepted" : "refused", linkForLog(result.url));
             if (!accepted) {
               if (rejected.length >= 6) throw new Error("None of the captured files was this game's. Reopen the page and retry.");
@@ -209,11 +234,11 @@ import { VIKING_PAGE_PREFIX, VIKING_PREFIX, describeVikingCapture, linkPageMetad
           }
           validated = found;
         }
-        if (!current()) return;
+        if (!current()) return letGo(job2, session, "before handing the link on");
         handingOff = true;
         handOff(job2, source2, validated);
       } catch (error2) {
-        if (!current() && !(handingOff && jobs().includes(job2) && job2.state === "queued" && active()?.job !== job2)) return;
+        if (!current() && !(handingOff && jobs().includes(job2) && job2.state === "queued" && active()?.job !== job2)) return letGo(job2, session, `on "${error2.message}"`);
         captureFailed(job2, source2, session, error2);
       }
     }

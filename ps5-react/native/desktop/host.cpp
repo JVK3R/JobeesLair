@@ -806,8 +806,23 @@ bool storage_test() {
   return ok;
 }
 
+// Work paced by the clock ("run for 6 ms, then give the screen a frame") must see time pass inside one frame: on the
+// engine's once-a-frame clock this loop never ends its budget, so it stops after a bounded number of turns.
+bool clock_test() {
+  JSContext* ctx = er_runtime_context();
+  const char script[] = "(() => { for (const now of [() => performance.now(), () => Date.now()]) {"
+    " const start = now(); let turns = 0; while (now() - start < 3 && turns < 3e6) turns++;"
+    " if (now() - start < 3) return false; } return true; })()";
+  JSValue result = JS_Eval(ctx, script, sizeof script - 1, "clock-test.js", JS_EVAL_TYPE_GLOBAL);
+  const bool ok = JS_ToBool(ctx, result) == 1;
+  JS_FreeValue(ctx, result);
+  if (ok) std::puts("PASS: performance.now() and Date.now() advance within a frame.");
+  else std::fprintf(stderr, "Clock test: performance.now() or Date.now() stood still within a frame\n");
+  return ok;
+}
+
 bool self_test(Host& host) {
-  if (!storage_test()) return false;
+  if (!storage_test() || !clock_test()) return false;
   for (int i = 0; i < 4; ++i) if (!host.frame()) return false;
   if (!expect(0, 0, 0) || !host.snapshot("texture-initial.ppm")) return false;
   if (!press(host, SDLK_RETURN, 0, 1, 1) || !host.snapshot("texture-increment.ppm") ||

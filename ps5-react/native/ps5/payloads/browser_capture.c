@@ -144,6 +144,9 @@ int main(void) {
     if (!found) usleep(100000);
   }
   if (found != 1) return fail("The browser could not be identified safely. Reopen the page and retry.");
+  /* JobeesLair 1.0.2: a map that can't be read for a moment (the page opening) is read again; only one that stays
+   * unreadable for about three seconds ends the capture. */
+  unsigned unreadable = 0;
   while (active(&target) && reader.remaining) {
     result = probe_target_scan(&target, &reader, prefix);
     if (result == PROBE_FOUND && active(&target)) {
@@ -151,7 +154,9 @@ int main(void) {
       memset(&match, 0, sizeof match); memset(rejected, 0, sizeof rejected);
       return 0;
     }
+    if (result == PROBE_INVALID && ++unreadable < 30) { usleep(100000); continue; }
     if (result != PROBE_ABSENT) break;
+    unreadable = 0;
     usleep(100000);
   }
   const unsigned near_misses = match.near_misses;

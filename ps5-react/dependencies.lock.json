@@ -59,14 +59,15 @@
     "manifestSha256": "f4b91f672be037fbac3f82494f1225deaf4c227a03f37ac3ffa56abb213b943f"
   },
   "sdk": {
-    "version": "0.42",
-    "url": "https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip",
-    "sha256": "8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da"
-  },
-  "sdkSource": {
-    "note": "Jobee'sLair 1.0's payloads are built from this SDK revision (firmware up to 14.42), unchanged, with --payload-sdk",
+    "note": "The payload SDK revision every build uses (firmware up to 14.42), unchanged: built from source into .deps/sdk-<revision> when no --payload-sdk is named (tools/build_ps5.py payload_sdk). Replaces the v0.42 release (13.60) once used by default.",
     "url": "https://github.com/ps5-payload-dev/sdk.git",
     "revision": "dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0"
+  },
+  "caBundle": {
+    "note": "Mozilla's CA certificates as curl publishes them (MPL-2.0), shipped in the PS5 app as cacert.pem and merged with the console's list",
+    "version": "2026-12-03",
+    "url": "https://curl.se/ca/cacert-2026-12-03.pem",
+    "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
   },
   "react": "18.3.1",
   "reactReconciler": "0.29.2",

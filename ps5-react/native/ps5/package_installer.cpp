@@ -3,6 +3,8 @@
 // Additional attribution term: see LICENSE-ATTRIBUTION.
 #include "packages.hpp"
 #include "payload_loader.hpp"
+#include "network.hpp"
+#include "app_config.hpp"
 #include "worker_thread.hpp"
 #include <atomic>
 #include <chrono>
@@ -18,6 +20,8 @@ namespace packages {
 namespace {
 struct Job {
   std::string path, name;
+  bool stream = false;
+  Stream link;
   Snapshot snapshot;
   std::atomic<bool> cancelled{false};
   std::atomic<int> socket{-1};
@@ -43,6 +47,15 @@ void finish(Job& job, const char* state, const std::string& error = {}) {
 constexpr int SILENCE_US = 30'000'000, NAP_US = 2'000'000;
 constexpr auto ACCEPTING = std::chrono::minutes(15);
 int submit(Job& job, std::string& error) {
+  if (job.stream) {
+    // Jobee'sLair 1.0.2: pkg-stream.elf (pkg_installer.c with the read-ahead proxy), request PKI2.
+    const char* ca = network::ca_path();
+    std::string request = "PKI2\n" + job.link.url + "\n" + job.name + "\n" + std::to_string(job.link.size) + "\n" +
+                          std::to_string(job.link.connections) + "\n" + std::to_string(job.link.ring_mib) + "\n" +
+                          (ca ? ca : "-") + "\n" + PS5_REACT_USER_AGENT + "\n" + std::to_string(job.link.headers.size()) + "\n";
+    for (const auto& header : job.link.headers) request += header + "\n";
+    return payload_loader::send("pkg-stream.elf", request, SILENCE_US, "Packages.install", error);
+  }
   return payload_loader::send("pkg-installer.elf", "PKI1\n" + job.path + "\n" + job.name + "\n", SILENCE_US, "Packages.install", error);
 }
 
@@ -52,6 +65,13 @@ bool handle(Job& job, const std::string& line) {
   std::lock_guard lock(job.mutex);
   Snapshot& s = job.snapshot;
   if (line.starts_with("started ")) { s.content_id = line.substr(8); s.state = "installing"; }
+  else if (line == "relink") s.needs_link = true;
+  else if (line.starts_with("stream ")) {
+    unsigned long long served = 0, fetched = 0, ring = 0;
+    unsigned relinks = 0;
+    if (std::sscanf(line.c_str() + 7, "%llu %llu %llu %u", &served, &fetched, &ring, &relinks) == 4) { s.served = served; s.fetched = fetched; s.relinks = relinks; }
+  }
+  else if (line.starts_with("p 0 0 log ")) {}
   else if (line.starts_with("p ")) {
     char status[32] = {};
     unsigned long long written = 0, total = 0;
@@ -101,12 +121,41 @@ void run(std::shared_ptr<Job> job) {
 }
 }
 
+namespace {
+std::uint32_t start(std::shared_ptr<Job> job, std::string& error);
+}
+
 std::uint32_t install(std::string path, std::string name, std::string& error) {
-  std::lock_guard lock(guard);
-  if (active) { error = "A package is already installing; poll its completion first."; return 0; }
   auto job = std::make_shared<Job>();
   job->path = std::move(path);
   job->name = std::move(name);
+  return start(job, error);
+}
+
+std::uint32_t install_stream(Stream stream, std::string name, std::string& error) {
+  auto job = std::make_shared<Job>();
+  job->stream = true;
+  job->path = stream.url;
+  job->link = std::move(stream);
+  job->name = std::move(name);
+  return start(job, error);
+}
+
+bool relink(std::uint32_t id, const std::string& url) {
+  std::lock_guard lock(guard);
+  if (!active || active->snapshot.id != id || !active->stream) return false;
+  const int socket = active->socket.load();
+  std::lock_guard job_lock(active->mutex);
+  if (!active->snapshot.needs_link || socket < 0) return false;
+  const std::string line = (url.starts_with("http") && url.find_first_of("\r\n") == std::string::npos ? "url " + url : std::string("none")) + "\n";
+  active->snapshot.needs_link = false;
+  return payload_loader::write(socket, line.data(), line.size());
+}
+
+namespace {
+std::uint32_t start(std::shared_ptr<Job> job, std::string& error) {
+  std::lock_guard lock(guard);
+  if (active) { error = "A package is already installing; poll its completion first."; return 0; }
   job->snapshot.id = next_id++;
   active = job;
   if (!job->worker.start([job] { run(job); }, 1024 * 1024)) {
@@ -115,6 +164,7 @@ std::uint32_t install(std::string path, std::string name, std::string& error) {
     return 0;
   }
   return job->snapshot.id;
+}
 }
 
 void cancel(std::uint32_t id) {

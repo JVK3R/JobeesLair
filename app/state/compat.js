@@ -23,11 +23,18 @@ import { consoleFirmware, firmwareText } from './firmware.js';
     const here = mine && count(mine[0]) + count(mine[1]) > 0 ? { firmware: family, started: count(mine[0]), failed: count(mine[1]) } : null;
     return { started, failed, here };
   }
+  // Cycle 2: by the console's true firmware; until players on it have said anything, by the engine's SDK reading, which
+  // every report before 1.0.2 was counted under ("14.09" for every 14.xx).
+  function compatHere(data, titleId) {
+    const { firmware, sdkFirmware } = deviceFacts();
+    const found = compatOf(data, titleId, firmware);
+    return found && !found.here && sdkFirmware && sdkFirmware !== firmware ? compatOf(data, titleId, sdkFirmware) : found;
+  }
   /** compatOf for this console, read now (the phone companion). */
-  var playersOf = (titleId) => compatOf(compatStore().get(), titleId, deviceFacts().firmware);
+  var playersOf = (titleId) => compatHere(compatStore().get(), titleId);
   /** The same, drawn again when new numbers come in. */
   function usePlayers(titleId) {
-    return compatOf(compatStore().useList(), titleId, deviceFacts().firmware);
+    return compatHere(compatStore().useList(), titleId);
   }
 
 export { compatOf, playersOf, usePlayers };

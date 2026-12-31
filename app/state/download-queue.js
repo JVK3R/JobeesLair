@@ -8,10 +8,14 @@
 // types the link; one that names no game is shown to them first. Typing it in stays as the fallback.
 // MODIFIED: every image of a set is tracked, payloads are checked before ShadowMount can see them, and a
 // title counts as installed once ShadowMount reports it installed and managed from files it can reach.
+// MODIFIED (1.0.2, Experimental): a .pkg download tells the engine to install it when it finishes (thenInstall: the
+// download service then installs it with the app closed), and "Install while downloading" (installWhileDownloading)
+// hands the console the package's link through the read-ahead proxy, falling back to the usual download on failure.
 
+import { kindOf } from './release-kind.js';
 import { INCOMPLETE_PART, STALE_PARTIAL, cause } from '../downloads/errors.js';
 import { t } from '../i18n/core.js';
-import { archivePassword } from './archive-password.js';
+import { archivePassword, passwordCandidates } from './archive-password.js';
 import { diagnoseLaunch, launchOutcomes } from './launch-diagnosis.js';
 import { fakelibState } from './fakelib.js';
 import { consoleFirmware, newerFirmware, titleRequirement } from './firmware.js';
@@ -28,6 +32,8 @@ import { STAGING_SUFFIXES } from './extraction-staging.js';
 import { busyWhileOpen, mountedImages, shadowRequest, within2 } from './shadowmount.js';
 import { MARGIN2, spaceShortfall, stillNeeded } from './space.js';
 import { formatBytes } from './size.js';
+import { SHADOWMOUNT_SECTOR, UFS_IMAGE, mountable, remoteSuperblock, sectorFor, skippedImages, superblockOf } from './ufs-check.js';
+import { ENGINE_RANGE_BYTES, RANGE_BYTES, TORBOX_RANGE_BYTES, checkpointRangeBytes, connectionsFor, linkExpired, rangeBytesFor, retryAfterSeconds, retryWaitMs, torboxCdn } from './link-policy.js';
 
   var ACTIVE = ["resolving", "connecting", "downloading", "verifying", "extracting", "installing", "pausing"];
   var BUSY = ["queued", ...ACTIVE];
@@ -53,50 +59,42 @@ import { formatBytes } from './size.js';
   var IMAGE_KINDS = ["exfat", "ffpkg", "ffpfs", "ffpfsc"];
   var STAND_IN_BYTES = 64 * 1024 ** 2;
   var STAND_IN_MIN_BYTES = 64 * 1024;
-  // What a release is for the game, by its catalog label: the game itself, an add-on, or a backport (files
-  // ShadowMount lays over the game from homebrew/backports/<TITLE_ID>/ when it starts). The same tests as
-  // the source picker's sections (game/sources.js).
-  var BACKPORT = /\bback\s*port\b/i;
-  var DLC = /\bDLCs?\b/i;
-  var DLC_WITH_GAME = /\b(?:game|full)\b|\+\s*(?:all\s+)?DLCs?\b|\bwith\s+(?:all\s+)?DLCs?\b|\bincl/i;
-  function roleOf(release) {
-    const label = release?.label || "";
-    if (BACKPORT.test(label)) return "backport";
-    if (DLC.test(label) && !DLC_WITH_GAME.test(label)) return "dlc";
-    return "game";
-  }
+  // Cycle 2: before a byte is downloaded, a server whose file is under 1% of a listing of 1 GB or more and under 1 GiB
+  // is sending a stand-in (Mortal Kombat 1: 29,400,008 bytes for a 151.9 GB listing), not the game (takeServerSize).
+  var STAND_IN_SERVER_BYTES = 1024 ** 3;
+  var NOT_GAME = "Not a game file: the host sent something else. Choose another source.";
+  // What a release is for the game: the game itself, an update, an add-on, or a backport (files ShadowMount lays over the
+  // game from homebrew/backports/<TITLE_ID>/ when it starts). One rule with the game page's headings.
+  var roleOf = (release) => kindOf(release);
   var ADOPTED = "A partial download from another source holds this name. Resume it from its original source, or delete it in Files.";
   var DELETED = "Its partial files were deleted. Restart to download it again, or remove it.";
   var REMOVAL_CUT = "The app closed while deleting its files. Delete it again.";
   // 0.5.5 (GitHub issue #2): a server busy or failing for a moment (HTTP 429 or 5xx, TorBox's DOWNLOAD_SERVER_ERROR)
   // gets two more tries by itself, this far apart, before the download waits on the gamer. Not kept across
   // launches: opening the app again is a try of its own.
-  // 0.5.8 (GitHub #13): TorBox's download servers (a host with a "tb-cdn" label, whatever its ending, or torbox.app)
-  // stop answering a console that opens too many connections at once: TorBox allows 16 an address across all of a
-  // player's downloads and asks download managers for 4. With 64 a node refused the console for over an hour. They get
-  // 4 (about 50-64 MB/s in the report); every other host keeps 64. A Retry asks TorBox for its link again (resume).
-  var TORBOX_CONNECTIONS = 4, CONNECTIONS = 64;
-  function torboxCdn(url) {
-    let host;
-    try {
-      host = webURL(url).host.toLowerCase();
-    } catch {
-      return false;
-    }
-    return host.split(".").some((label, i, all) => label === "tb-cdn" && i < all.length - 1) || host === "torbox.app" || host.endsWith(".torbox.app");
-  }
-  var connectionsFor = (url) => (torboxCdn(url) ? TORBOX_CONNECTIONS : CONNECTIONS);
+  // 0.5.8 (GitHub #13) and 1.0.2: each host's connections and range size, Retry-After and link expiry live in
+  // state/link-policy.js (TorBox's servers 8 x 128 MiB, AllDebrid's 16, every other host 64, the player's cap over all).
   // 1.0.1: the connections a download steps down through when its server refuses byte ranges (HTTP 416).
   var RANGE_STEPS = [16, 4, 1];
-  var BUSY_SERVER = /HTTP (?:429|5\d\d)\b|TorBox had a server error/;
-  var RETRY_AFTER_MS = [3 * 6e4, 10 * 6e4];
+  var BUSY_SERVER = /HTTP (?:429|5\d\d)\b|TorBox had a server error|TorBox asked to slow down/;
+  // Cycle 2: a short drop of the player's line or the host's (1.0.1: "Timeout was reached" 10 consoles, TLS resets 8,
+  // look-up timeouts 7), which stopped an overnight download at the first one. Tried again by itself at 30 s, 2 min and
+  // 10 min, keeping what is written; a drop after the download got further counts as a new one. Never "Could not resolve
+  // host": that is most often a DNS block, said as such (errors.js dnsBlocked).
+  var NETWORK_DROP = /Timeout was reached|Operation too slow|SSL connect error|Connection reset|Transferred a partial file|Resolving timed out|Failed to connect.*timed out/i;
+  var DROP_WAITS_MS = [30e3, 2 * 6e4, 10 * 6e4];
+  // The words a download stops with once those tries are used up (errors.js connectionDrops), the engine's after them.
+  var DROPPED = "The connection kept dropping";
+  // The queue's own keys on a resolved link's options, never handed to the engine.
+  var stripOwn = ({ maxConnections: _cap, debridService: _service, ...options }) => options;
   // The passwords the catalog's archives are published with. Some entries name none or the wrong one,
   // so after the catalog's own (or none) these are tried in turn. A wrong or missing password is caught
   // on the archive's headers before anything is written ("RAR archive password is missing.",
   // "Incorrect RAR archive password.", "Incorrect RAR5 archive password."), and a failed attempt leaves
   // no staging behind, so each one costs a moment. They are checked on the console: nothing counts them.
   // 1.0.1: "(DLPSGAME.COM)" and "pspkg.com", the two other site-wide ones those sites publish.
-  var KNOWN_PASSWORDS = ["DLPSGAME.COM", "[DLPSGAME.COM]", "www.DLPSGAME.COM", "(DLPSGAME.COM)", "SuperPSX", "downloadgameps3.com", "hako", "pspkg.com"];
+  // 1.0.2: the published list (data/archive-passwords.js, each entry with its source) and the title's own number,
+  // through passwordCandidates (state/archive-password.js).
   var PASSWORD_FAILURE = /archive password|passphrase/i;
   function durable(fs, stateDir2) {
     try {
@@ -134,7 +132,12 @@ import { formatBytes } from './size.js';
       delete job2.aheadPart;
       delete job2.retryAt;
       delete job2.autoRetries;
+      delete job2.dropRetries;
+      delete job2.dropWritten;
       // 1.0.1: cut off mid-install, the console may have made its folder before failing: that is never "installed".
+      // 1.0.2: cut off while installing from its link (install while downloading): there is no package on the drive,
+      // so it waits as paused; resuming downloads it the usual way (the console's Downloads shows its own install).
+      if (job2.state === "installing" && job2.streamTried && !job2.packages) return { ...job2, state: "paused", error: "Interrupted. Resume to continue." };
       if (job2.state === "installing") return { ...job2, state: "installer-required", appBefore: true };
       // An earlier build counted a title at rest (whose runtime ShadowMount mounts only at launch) as not
       // mounted; it is checked again.
@@ -189,8 +192,32 @@ import { formatBytes } from './size.js';
     // 0.5.4: told each launch learned from ShadowMount's log, (title, {outcome, verdict, format, fixed, backport}),
     // for the players' numbers (state/online.js launched).
     onLaunch = () => {},
+    // 1.0.2: a host page's release in its debrid form (state/debrid.js debridSource) when a debrid service is set up and
+    // takes every link of it, else null. Such a download goes through the service instead of the console's browser.
+    preferDebrid = () => null,
+    // 1.0.2: the player's cap on connections a download (state/connection-limit.js), null for Auto.
+    maxConnections = () => null,
+    // 1.0.2 (Experimental): whether "Install packages while they download" is offered (Settings).
+    streamInstall = () => false,
+    // 1.0.2 Pre Release 5: a new link for a file from the player's TorBox (state/torbox-files.js, release.torboxFile
+    // {kind, id, fileId}), resolving with its URL; null where there is none.
+    relinkPersonal = null,
     wait = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms))
   }) {
+    const connectionsOf = (options) => connectionsFor(options?.url || "", options, maxConnections());
+    // The range size a download asks the engine for. A partial resumes only with the range size its checkpoint was
+    // saved with (network.cpp), so a download with bytes on the drive goes on with the size in its .resume: a part
+    // begun by 1.0.2 Pre Release 3 or older has the engine's 32 MiB (no size was passed for parts), a single file
+    // 16 MiB, and a part that switched onto TorBox's servers keeps the size it began with. Only a download with
+    // nothing kept gets its host's size (`fresh`); `older` is the size such a partial had when no checkpoint can be read.
+    const rangeSizeOf = (holder, destination, fresh, older) => {
+      if (fs.exists(`${destination}.part`)) {
+        const saved = checkpointRangeBytes(fs, destination);
+        if (saved) return holder.rangeBytes = saved;
+        return holder.rangeBytes ?? (holder.rangeBytes = older);
+      }
+      return holder.rangeBytes = fresh;
+    };
     // Builds before the rename kept the queue in "overdrive"; it is read from there until the first save here.
     const legacy = `${dataDir}/overdrive/downloads.json`;
     const directory = stateDir2 === `${dataDir}/JobeesLair` || durable(fs, stateDir2) ? stateDir2 : `${dataDir}/JobeesLair`;
@@ -209,13 +236,18 @@ import { formatBytes } from './size.js';
     let queueApi = null;
     // A failed download's next try by itself (BUSY_SERVER): job id -> timer. job.retryAt is when, for its card.
     const retryTimers = /* @__PURE__ */ new Map();
-    function retryLater(job2) {
+    function retryLater(job2, error2 = null) {
+      if (job2.state !== "failed" || job2.cancelling) return false;
+      if (!BUSY_SERVER.test(cause(job2.error || "")) && NETWORK_DROP.test(cause(job2.error || ""))) return retryDrop(job2);
       const tries = job2.autoRetries || 0;
-      if (job2.state !== "failed" || job2.cancelling || tries >= RETRY_AFTER_MS.length || !BUSY_SERVER.test(cause(job2.error || ""))) return false;
-      const wait2 = RETRY_AFTER_MS[tries];
+      if (!BUSY_SERVER.test(cause(job2.error || ""))) return false;
+      const url = (job2.parts ? job2.parts[job2.partIndex]?.options?.url : job2.options?.url) || "";
+      const debrid = Boolean(job2.release?.debrid || job2.currentSource?.debrid || torboxCdn(url) || job2.options?.debridService);
+      const wait2 = retryWaitMs(tries, retryAfterSeconds(error2) ?? retryAfterSeconds(job2.error), debrid);
+      if (wait2 === null) return false;
       job2.autoRetries = tries + 1;
       job2.retryAt = Date.now() + wait2;
-      console.log(`[download-queue] ${job2.id}: the server is busy; trying again by itself in ${wait2 / 6e4} min`);
+      console.log(`[download-queue] ${job2.id}: the server is busy; trying again by itself in ${wait2 >= 6e4 ? `${Math.round(wait2 / 6e3) / 10} min` : `${Math.round(wait2 / 1e3)} s`}`);
       clearTimeout(retryTimers.get(job2.id));
       const timer = setTimeout(() => {
         retryTimers.delete(job2.id);
@@ -223,6 +255,33 @@ import { formatBytes } from './size.js';
         queueApi.resume(job2.id);
       }, wait2);
       // Node's (the tests): a try minutes away doesn't hold the process open.
+      timer?.unref?.();
+      retryTimers.set(job2.id, timer);
+      return true;
+    }
+    // Cycle 2: a network drop's next try (NETWORK_DROP), with the same timer as a busy server's.
+    function retryDrop(job2) {
+      const written = job2.parts ? job2.parts.reduce((sum, part) => sum + (part.written || 0), 0) : job2.written || 0;
+      if ((job2.dropWritten ?? -1) < written && job2.dropRetries) job2.dropRetries = 0;
+      const tries = job2.dropRetries || 0;
+      if (tries >= DROP_WAITS_MS.length) {
+        console.log(`[download-queue] ${job2.id}: the connection dropped ${tries + 1} times in a row; stopped`);
+        job2.error = `${DROPPED} (${tries + 1} times): ${cause(job2.error)}`;
+        delete job2.dropRetries;
+        delete job2.dropWritten;
+        return false;
+      }
+      const wait2 = DROP_WAITS_MS[tries];
+      job2.dropRetries = tries + 1;
+      job2.dropWritten = written;
+      job2.retryAt = Date.now() + wait2;
+      console.log(`[download-queue] ${job2.id}: the connection dropped (${cause(job2.error)}); trying again by itself in ${wait2 >= 6e4 ? `${wait2 / 6e4} min` : `${wait2 / 1e3} s`} (${tries + 1} of ${DROP_WAITS_MS.length})`);
+      clearTimeout(retryTimers.get(job2.id));
+      const timer = setTimeout(() => {
+        retryTimers.delete(job2.id);
+        if (!jobs.includes(job2) || job2.state !== "failed" || !job2.retryAt) return;
+        queueApi.resume(job2.id);
+      }, wait2);
       timer?.unref?.();
       retryTimers.set(job2.id, timer);
       return true;
@@ -294,7 +353,8 @@ import { formatBytes } from './size.js';
       linking,
       browserCapture,
       notifications,
-      onCapture
+      onCapture,
+      confirms: false
     });
     function aheadCaptured(stand, options) {
       const job2 = jobs.find((item) => item.id === stand.jobId);
@@ -528,15 +588,68 @@ import { formatBytes } from './size.js';
       const value = snapshot();
       for (const listener of listeners4) listener(value);
     };
-    const save = ({ sync = true } = {}) => {
+    // Cycle 2: always written whole: the temporary file is synced before it is renamed over the last one (a progress
+    // save without the sync could leave an empty queue after a power cut), and one that could not be written whole is
+    // taken away, so the last saved queue is what loads (a half-written one is set aside as unreadable, as before).
+    const save = () => {
       fs.mkdir(directory, { recursive: true });
-      fs.writeFile(`${file}.tmp`, JSON.stringify({ version: 1, jobs }), { sync });
+      try {
+        fs.writeFile(`${file}.tmp`, JSON.stringify({ version: 1, jobs }), { sync: true });
+      } catch (error2) {
+        try {
+          if (fs.exists(`${file}.tmp`)) fs.remove(`${file}.tmp`);
+        } catch {
+        }
+        throw error2;
+      }
       fs.rename(`${file}.tmp`, file);
     };
+    // Cycle 2: a save that fails (1.0.1: "No space left on device", 10 consoles) never stops a download: the last saved
+    // queue stays on the drive and the save is tried again in a few seconds, and at every change.
+    let unsaved = null;
+    let saveTimer = null;
+    const SAVE_RETRY_MS = 5e3;
+    function trySave() {
+      try {
+        save();
+        if (unsaved) console.log("[download-queue] the queue is saved again");
+        unsaved = null;
+        return true;
+      } catch (error2) {
+        if (unsaved !== error2.message) console.log(`[download-queue] the queue was not saved (${error2.message}); its last saved copy is kept, tried again`);
+        unsaved = error2.message;
+        if (!saveTimer) {
+          saveTimer = setTimeout(() => {
+            saveTimer = null;
+            if (unsaved) trySave();
+          }, SAVE_RETRY_MS);
+          saveTimer?.unref?.();
+        }
+        return false;
+      }
+    }
     const change = () => {
-      save();
+      trySave();
       emit2();
     };
+    // Cycle 2: room kept on the console's storage for the queue file and the console itself. A download writing to /data
+    // pauses below it, with words saying why (1.0.1: queue saves failing for want of room on 18 consoles).
+    const DATA_RESERVE = 512 * 1024 ** 2;
+    function keepReserve(job2) {
+      if (job2.root !== "/data" || job2.state === "pausing") return false;
+      let free;
+      try {
+        free = fs.diskUsage("/data")?.free;
+      } catch {
+        return false;
+      }
+      if (!Number.isFinite(free) || free >= DATA_RESERVE) return false;
+      console.log(`[download-queue] ${job2.id}: ${formatBytes(free)} left on /data; paused to keep ${formatBytes(DATA_RESERVE)} free`);
+      pauseJob(job2);
+      job2.message = t("downloads.reservePaused", { free: formatBytes(free) });
+      emit2();
+      return true;
+    }
     if (legacy !== file && fs.exists(legacy)) {
       try {
         if (stored === legacy) save();
@@ -640,6 +753,35 @@ import { formatBytes } from './size.js';
         return { from, to };
       });
     }
+    // 1.0.2: a .ffpkg ShadowMount can't mount (its UFS fragments under 4096 bytes, state/ufs-check.js) is kept out of
+    // its scan and said plainly, never "Install requested". Throws the player's message.
+    // Pre Release 4: with the sector size the player set for that image in ShadowMount's profiles.ini (read only), by its
+    // own name, the name it is placed under, or the set's image name (`also`).
+    function refuseUnmountable(job2, paths, also = []) {
+      for (const path of paths) {
+        const block = superblockOf(fs, path);
+        if (!block) continue;
+        const sector = sectorFor(fs, [path, job2.artifact?.destination, ...also]);
+        if (mountable(block, sector) !== false) continue;
+        console.log(`[download-queue] ${job2.id}: ${path} has ${block.fsize}-byte UFS fragments (block ${block.bsize}); ShadowMount mounts it with ${sector}-byte sectors, not placed`);
+        throw new Error(t("downloads.ufsSmallBlocks"));
+      }
+    }
+    // 1.0.2: ShadowMount names an image it gave up on in its debug log ("retry limit reached ... skipping image"): a
+    // download waiting on it says so, once, instead of waiting on "Install requested" for ever.
+    function noteSkipped(content) {
+      let noted = false;
+      for (const job2 of jobs) {
+        if (!AWAITING_INSTALL.includes(job2.state) || job2.artifact?.nextAction !== "shadowmount" || job2.shadowSkipped) continue;
+        const skipped = skippedImages(content, job2.artifact.images ?? [job2.artifact.destination]);
+        if (!skipped.length) continue;
+        console.log(`[download-queue] ${job2.id}: ShadowMount skipped ${skipped.join(", ")} after its retry limit`);
+        job2.shadowSkipped = true;
+        job2.message = t("downloads.shadowSkipped");
+        noted = true;
+      }
+      if (noted) change();
+    }
     function publishImage(job2) {
       if (job2.downloadDestination === job2.artifact.destination) return;
       if (fs.exists(job2.artifact.destination)) throw new Error("Destination already exists. Choose another release or inspect the existing file.");
@@ -647,6 +789,19 @@ import { formatBytes } from './size.js';
       job2.routing = { ...job2.artifact };
       change();
       finishRouting(job2);
+    }
+    // 12-30: whether a short file's first bytes read as text (a host's message, JSON, HTML), not a file's own bytes: no
+    // NUL and no control character but tab, line ends, form feed and escape in its first 512 bytes. Unreadable: text,
+    // so nothing goes to the shared list on a guess.
+    function looksLikeText(path) {
+      let head = "";
+      try {
+        head = typeof fs.readBytes === "function" ? fs.readBytes(path, 0, 512) : String(fs.readFile(path) ?? "").slice(0, 512);
+      } catch {
+        return true;
+      }
+      if (typeof head !== "string" || !head.length) return true;
+      return !/[\x00-\x08\x0b\x0e-\x1a\x1c-\x1f\x7f]/.test(head);
     }
     function failOver(job2, error2) {
       if (job2.written || job2.parts?.some((part) => part.written) || /space|storage|drive|disconnected/i.test(cause(error2.message))) return false;
@@ -659,7 +814,7 @@ import { formatBytes } from './size.js';
         job2.release = { ...next };
         job2.artifact = artifact2;
         job2.total = next.sizeBytes || null;
-        for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink", "rangeLimit", "rangeRecaptured", "outputCleared"]) delete job2[key];
+        for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink", "rangeLimit", "rangeRecaptured", "outputCleared", "rangeBytes", "encryptedSet"]) delete job2[key];
         job2.error = "";
         job2.state = "queued";
         return true;
@@ -672,6 +827,48 @@ import { formatBytes } from './size.js';
       job2.reresolved = (job2.reresolved || 0) + 1;
       delete job2.options;
       if (job2.parts) delete job2.parts[job2.partIndex].options;
+      job2.error = "";
+      job2.state = "queued";
+      return true;
+    }
+    // 1.0.2: a download that would open a host's page goes through
+    // TorBox instead when TorBox is set up and takes that host, while nothing of it is written (TorBox's copy is another
+    // download). Once per download: if TorBox fails, its mirrors and the host's page come next, as before. Its own
+    // requestedId stays, so the game page still finds it.
+    function throughDebrid(job2) {
+      if (job2.release.debrid || job2.debridTried || job2.cancelling || job2.written || job2.parts?.some((part) => part.written)) return false;
+      let variant = null;
+      try {
+        variant = preferDebrid(job2.release);
+      } catch (error2) {
+        console.log(`[download-queue] ${job2.id}: no debrid form: ${error2.message}`);
+      }
+      if (!variant?.debrid) return false;
+      const artifact2 = artifactFor(variant, job2.root);
+      if (jobs.some((other) => other !== job2 && other.artifact.destination === artifact2.destination)) return false;
+      const service = variant.debrid.service === "alldebrid" ? "AllDebrid" : "TorBox";
+      console.log(`[download-queue] ${job2.id}: ${service} fetches it, in place of the host's page`);
+      job2.debridTried = true;
+      job2.debridFrom = job2.release;
+      job2.release = { ...variant };
+      job2.artifact = artifact2;
+      job2.total = variant.sizeBytes || null;
+      for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink", "rangeLimit", "rangeRecaptured", "outputCleared", "capturedLink", "autoOpenAt", "rangeBytes"]) delete job2[key];
+      job2.error = "";
+      job2.message = t("downloads.viaDebrid").replace("TorBox", service);
+      job2.state = "queued";
+      return true;
+    }
+    // 1.0.2: TorBox failed a download it took on its own, before a byte: back to the host's page it was going to open.
+    function backFromDebrid(job2, error2) {
+      const from = job2.debridFrom;
+      if (!from || !job2.release.debrid || job2.written || job2.parts?.some((part) => part.written) || /space|storage|drive|disconnected/i.test(cause(error2.message))) return false;
+      console.log(`[download-queue] ${job2.id}: TorBox could not fetch it (${cause(error2.message)}); back to the host's page`);
+      delete job2.debridFrom;
+      job2.release = from;
+      job2.artifact = artifactFor(from, job2.root);
+      job2.total = from.sizeBytes || null;
+      for (const key of ["options", "browserUrl", "directURL", "parts", "partIndex", "currentSource", "downloadDestination", "inspected", "adopted", "endChecked", "playerLink", "rangeBytes"]) delete job2[key];
       job2.error = "";
       job2.state = "queued";
       return true;
@@ -717,17 +914,113 @@ import { formatBytes } from './size.js';
       change();
       return to;
     }
+    // ---- 1.0.2 (Experimental): install while downloading ----------------------------------------------------------------
+    // id -> true when the player chose it for this download only (cycle 2: the room ask, with the Experimental setting off).
+    const streamWanted = /* @__PURE__ */ new Map();
+    const wantsStream = (job2, held) => Boolean(job2.streamInstall) && !job2.streamTried && !held && (streamInstall() || Boolean(job2.streamOnce)) && canInstall() && job2.artifact.nextAction === "installer-required" && isPackage(job2.artifact.destination) && typeof packages.installStream === "function";
+    // The console's installer reads the package from its link through the read-ahead proxy (pkg-stream.elf, or the
+    // download service when it is on): nothing is written to the drive. True once installed; false to download it as
+    // usual (the proxy could not read the link, or the console refused it).
+    async function installWhileDownloading(job2, signal) {
+      job2.streamTried = true;
+      const headers = Object.entries(job2.options.headers || {}).map(([name, value]) => `${name}: ${value}`);
+      let task;
+      try {
+        task = packages.installStream({ url: job2.options.url, key: job2.downloadDestination, name: job2.title, size: job2.options.expectedBytes || 0, headers, connections: 4, ringMiB: 96 });
+      } catch (error2) {
+        console.log(`[download-queue] ${job2.id}: install while downloading not started: ${error2.message}`);
+        return false;
+      }
+      console.log(`[download-queue] ${job2.id}: installing while it downloads`);
+      job2.state = "installing";
+      job2.written = 0;
+      job2.error = "";
+      job2.message = t("downloads.stream.installing");
+      change();
+      active2.task = task;
+      let relinking = false;
+      // Its link stopped working (a signed link that ran out): asked for again from its host or debrid service.
+      const relink = async () => {
+        relinking = true;
+        let url = "";
+        try {
+          if (job2.release.torboxFile && relinkPersonal) {
+            url = await relinkPersonal(job2.release.torboxFile, { signal }) || "";
+            if (url) {
+              job2.release = { ...job2.release, url };
+              job2.options = { ...job2.options, url };
+            }
+          } else if (sourceKind(job2.release) !== "direct") {
+            sources.forget?.(job2.release);
+            url = (await sources.resolve(job2.release, { signal }))?.url || "";
+            if (url) job2.options = { ...job2.options, url };
+          }
+        } catch (error2) {
+          console.log(`[download-queue] ${job2.id}: no new link for the install: ${error2.message}`);
+        }
+        console.log(`[download-queue] ${job2.id}: ${url ? "a new link given to the install" : "no new link to give the install"}`);
+        try {
+          packages.relink?.(task.id, url);
+        } catch {
+        }
+        relinking = false;
+      };
+      const off = task.subscribe((progress) => {
+        if (job2.state === "pausing") return;
+        job2.written = progress.written || 0;
+        job2.total = progress.total ?? job2.total;
+        job2.bytesPerSecond = 0;
+        if (progress.needsLink && !relinking) void relink();
+        emit2();
+      });
+      try {
+        const result = await task.done;
+        console.log(`[download-queue] ${job2.id}: installed while downloading (${result?.status || "done"}, ${result?.served ?? "?"} bytes served)`);
+        job2.state = "installed";
+        job2.written = job2.total || job2.written;
+        job2.message = t("downloads.installed");
+        delete job2.streamInstall;
+        change();
+        notifications.show(t("downloads.notice.installed"), job2.title);
+        return true;
+      } catch (error2) {
+        if (error2.name === "AbortError" || job2.state === "pausing" || signal.aborted) throw error2;
+        console.log(`[download-queue] ${job2.id}: install while downloading failed (${error2.message}); downloading it instead`);
+        job2.state = "connecting";
+        job2.written = 0;
+        job2.message = t("downloads.stream.fellBack");
+        change();
+        return false;
+      } finally {
+        off();
+      }
+    }
     async function install(job2) {
       const paths = job2.packages ?? [job2.downloadDestination || job2.artifact.destination];
       const backport = (path) => /backport/i.test(path);
       // 1.0.1: packages the console took in whole ("twice the space": GTA VI's 200 GB stayed beside the installed game).
       const copied = [];
+      // 1.0.2: whether every one was (none refused, none only playable): then the folder they were unpacked to and the
+      // archive they came in go too (dropLeftovers). Else only the whole ones go and the rest is offered (leftoversOf).
+      let whole = true;
       try {
         for (let path of [...paths.filter((path2) => !backport(path2)), ...paths.filter(backport)]) {
           // 1.0.1: renamed or moved over FTP (the 1.0 GTA VI workaround), the package is not where the download put it.
           if (fs.exists(path) && !job2.packages) path = titledPackage(job2, path);
           if (!fs.exists(path)) {
             if (backport(path) && !paths.every(backport)) continue;
+            // 12-30: gone because the player installed it another way (the web file manager, then deleted it: 1.0.1, 21
+            // reports, GTA VI's most): with the game's own title on the console, the download is done, not failed.
+            if (!job2.packages && goneButInstalled(job2, path)) {
+              console.log(`[download-queue] install: ${path} is gone and ${job2.consoleTitleId ?? job2.titleId} is on the console; counted installed`);
+              job2.state = "installed";
+              job2.error = "";
+              job2.message = installedMessage(job2, 0);
+              job2.byHand = true;
+              delete job2.install;
+              change();
+              return;
+            }
             console.log(`[download-queue] install: ${path} is gone (moved or renamed)`);
             throw new Error("The package was moved or renamed.");
           }
@@ -756,10 +1049,14 @@ import { formatBytes } from './size.js';
             const result = await task.done;
             console.log(`[download-queue] install ${path} done: ${result?.status || "no status"} ${result?.written ?? "?"}/${result?.total ?? "?"}`);
             if (result?.status === "completed") copied.push(path);
-            else console.log(`[download-queue] ${path}: the console reported it ${result?.status || "done"} before every byte was in; the package stays`);
+            else {
+              whole = false;
+              console.log(`[download-queue] ${path}: the console reported it ${result?.status || "done"} before every byte was in; the package stays`);
+            }
           } catch (error2) {
             console.log(`[download-queue] install refused ${path}:`, error2.message);
             if (!backport(path) || paths.every(backport)) throw roomFor(path, error2);
+            whole = false;
           } finally {
             off();
           }
@@ -768,8 +1065,8 @@ import { formatBytes } from './size.js';
         job2.message = t("downloads.installed");
         // Saved before any delete: cut off mid-delete, the download comes back installed, not waiting on a package gone.
         change();
-        const freed = await dropPackages(job2, copied);
-        job2.message = freed ? t("downloads.installedFreed", { size: formatBytes(freed) }) : t("downloads.installed");
+        const freed = whole ? await dropLeftovers(job2) : await dropPackages(job2, copied);
+        job2.message = installedMessage(job2, freed);
         notifications.show(t("downloads.notice.installed"), job2.title);
       } catch (error2) {
         job2.state = "installer-required";
@@ -801,10 +1098,115 @@ import { formatBytes } from './size.js';
       }
       return freed;
     }
+    // 1.0.2: what a package's install left of its download on the drive, as [{ path, size }]: its packages, the folder
+    // they were unpacked to, the archive or set of volumes they came in. Only this job's own, only under its drive's
+    // downloads/ folders, and never a path another download owns or holds files in.
+    const isPackage = (path) => /\.f?pkg$/i.test(path ?? "");
+    const viaInstaller = (job2) => job2.artifact?.nextAction !== "shadowmount" && Boolean(job2.packages?.length || isPackage(job2.downloadDestination) || isPackage(job2.artifact?.destination));
+    function pathSize(path, budget = { left: 2e4 }) {
+      let info;
+      try {
+        info = fs.stat(path);
+      } catch {
+        return 0;
+      }
+      if (!info) return 0;
+      if (!info.isDirectory) return info.size || 0;
+      let total = 0;
+      try {
+        for (const entry2 of fs.readDir(path)) {
+          if (--budget.left < 0) break;
+          total += entry2.isDirectory ? pathSize(`${path}/${entry2.name}`, budget) : entry2.size || 0;
+        }
+      } catch {
+      }
+      return total;
+    }
+    function leftoversOf(job2) {
+      if (job2.state !== "installed" || !viaInstaller(job2)) return [];
+      const ours = (path) => {
+        const parts = path.startsWith(`${job2.root}/downloads/`) ? path.slice(job2.root.length + 1).split("/") : [];
+        return parts.length >= 3 && !parts.some((part) => ["", ".", ".."].includes(part));
+      };
+      // 1.0.2 QA: the folder it was unpacked to goes whole only when it holds packages, our own receipts and small loose files
+      // (an archive's .nfo or .txt, up to 1 MiB): a folder of files, or anything big, that came in the archive stays, and only
+      // the packages in it go.
+      const onlyPackages = (folder) => {
+        try {
+          return fs.readDir(folder).every((entry) => entry.name.startsWith(".ps5-react-") || (!entry.isDirectory && (isPackage(`${folder}/${entry.name}`) || (fs.stat(`${folder}/${entry.name}`)?.size ?? Infinity) <= 1 << 20)));
+        } catch {
+          return false;
+        }
+      };
+      const unpacked = job2.output?.startsWith(`${job2.root}/downloads/extracted/`) && !job2.publishTo && onlyPackages(job2.output) ? job2.output : null;
+      const paths = [...new Set([...job2.packages ?? [], unpacked, job2.downloadDestination, isPackage(job2.artifact.destination) ? job2.artifact.destination : null, job2.release.parts ? setDirectory(job2) : null].filter((path) => path && ours(path)))];
+      // A package inside the folder it was unpacked to is counted once, with the folder.
+      const outer = paths.filter((path) => !paths.some((other) => other !== path && path.startsWith(`${other}/`)));
+      const others = jobs.filter((other) => other !== job2).flatMap((other) => [other.artifact?.destination, other.downloadDestination, other.output, other.publishTo, ...other.packages ?? [], other.release?.parts ? setDirectory(other) : null]).filter(Boolean);
+      return outer.filter((path) => fs.exists(path) && !others.some((owned2) => owned2 === path || owned2.startsWith(`${path}/`) || path.startsWith(`${owned2}/`))).map((path) => ({ path, size: pathSize(path) }));
+    }
+    // Notes on the job how much it left (its card offers to delete it); true when that changed.
+    function noteLeftovers(job2) {
+      let bytes = 0;
+      try {
+        bytes = leftoversOf(job2).reduce((sum, item) => sum + item.size, 0);
+      } catch (error2) {
+        console.log(`[download-queue] ${job2.id}: leftovers not read: ${error2.message}`);
+      }
+      if ((job2.leftovers || 0) === bytes) return false;
+      if (bytes) job2.leftovers = bytes;
+      else delete job2.leftovers;
+      return true;
+    }
+    function installedMessage(job2, freed) {
+      noteLeftovers(job2);
+      if (job2.leftovers) return t("downloads.leftoversKept", { size: formatBytes(job2.leftovers) });
+      return freed ? t("downloads.installedFreed", { size: formatBytes(freed) }) : t("downloads.installed");
+    }
+    // Deletes everything leftoversOf names (with each file's .complete receipt). Returns the bytes freed.
+    async function dropLeftovers(job2) {
+      let freed = 0;
+      for (const { path, size } of leftoversOf(job2)) {
+        try {
+          await fs.removeAsync(path);
+          if (fs.exists(`${path}.complete`)) await fs.removeAsync(`${path}.complete`);
+          freed += size;
+          console.log(`[download-queue] ${path} deleted after its install (${formatBytes(size)} freed)`);
+        } catch (error2) {
+          console.log(`[download-queue] ${path} kept after its install: ${error2.message}`);
+        }
+      }
+      return freed;
+    }
     const canInstall = () => Boolean(packages) && platform === "ps5";
     // 1.0.1: the title a package installs is in /user/app once the console has it (files/useFiles.js reads the same).
     function appInstalled(job2) {
       return [job2.consoleTitleId, job2.titleId].filter((title) => /^(?:PPSA|CUSA)\d{5}$/.test(title ?? "")).some((title) => {
+        try {
+          return fs.exists(`/user/app/${title}`);
+        } catch {
+          return false;
+        }
+      });
+    }
+    // 12-30: a package gone because the player installed it another way: the game's own package (not an add-on's or an
+    // update's), its title not on the console when it was refused before (appBefore, as handInstalls), its drive still
+    // there (an unplugged USB drive reads as every file gone), and every title ID its name carries installed (an EUR
+    // package gone while the USA game is there is not this one).
+    function goneButInstalled(job2, path) {
+      if (["dlc", "update"].includes(kindOf(job2.release)) || job2.appBefore === true || !appInstalled(job2)) return false;
+      try {
+        // Throws for a drive gone or another one in its place.
+        if (!job2.root || !fs.exists(job2.root)) return false;
+        storageIdentity(job2);
+      } catch {
+        return false;
+      }
+      return namedTitlesInstalled(path);
+    }
+    function namedTitlesInstalled(path) {
+      const named = [...new Set(String(path ?? "").slice(String(path ?? "").lastIndexOf("/") + 1).toUpperCase().match(/(?:PPSA|CUSA)\d{5}/g) ?? [])];
+      return named.every((title) => {
         try {
           return fs.exists(`/user/app/${title}`);
         } catch {
@@ -820,12 +1222,21 @@ import { formatBytes } from './size.js';
       let found = false;
       for (const job2 of jobs) {
         // A game's own package only: an update's or a DLC's title is there with the game, installed or not.
-        const own = !job2.release?.category || job2.release.category === "game";
+        // (1.0.2: by its label. The catalog's category says "game" of every file, so a DLC's package waiting on its
+        // install was counted installed as soon as the game was.)
+        // A backport package is a title of its own to the console's installer, as in 1.0.1.
+        const own = !["dlc", "update"].includes(kindOf(job2.release));
         if (job2.state !== "installer-required" || job2.install || job2.appBefore === true || !own || !appInstalled(job2)) continue;
+        // 12-30 QA: and every title ID the package's name carries (an EUR package's own ID while the USA game is there).
+        if (!namedTitlesInstalled(job2.downloadDestination || job2.artifact?.destination)) continue;
         console.log(`[download-queue] ${job2.id}: ${job2.consoleTitleId ?? job2.titleId} is installed on the console; the download counts as installed`);
         job2.state = "installed";
-        job2.message = t("downloads.installed");
+        // 1.0.2: installed another way, the console may still be reading this package: it is offered, never deleted.
+        job2.message = installedMessage(job2, 0);
         job2.error = "";
+        // 1.0.2 QA: Make Room offers its files unticked (an install by address, the web file manager's, reads on after
+        // the title shows).
+        job2.byHand = true;
         delete job2.appBefore;
         found = true;
       }
@@ -835,7 +1246,8 @@ import { formatBytes } from './size.js';
     // 0.5.5: the catalog link a download's outcome speaks for (state/shared-links.js), or null: never a link the player
     // gave, a debrid service's or a torrent's.
     function sharedLink(job2, source2) {
-      if (!source2 || job2.playerLink || job2.release.debrid) return null;
+      // Cycle 2: nor one of the player's own (a file from their TorBox account, state/torbox-files.js).
+      if (!source2 || job2.playerLink || job2.release.debrid || job2.release.personal) return null;
       let kind;
       try {
         kind = sourceKind(source2);
@@ -851,6 +1263,9 @@ import { formatBytes } from './size.js';
     // memory, so a refusal now says what this console had free, not what the link is.
     function unusableLink(job2, error2) {
       const reason = cause(error2.message);
+      // 1.0.2: never for a set that needed a password: what it says about its volumes comes only after the password
+      // the console tried, so it speaks for this console's try, not for the link.
+      if (job2.encryptedSet) return null;
       if (job2.release.parts && /^Incomplete RAR archive or missing volume\.$/.test(reason)) return sharedLink(job2, job2.release.parts.at(-1)?.sources?.[0]);
       return null;
     }
@@ -884,6 +1299,23 @@ import { formatBytes } from './size.js';
         if (job2.downloadDestination !== job2.artifact.destination && !fs.exists(job2.downloadDestination) && !fs.exists(`${job2.downloadDestination}.part`) && fs.exists(job2.artifact.destination) && fs.exists(`${job2.artifact.destination}.complete`))
           job2.downloadDestination = job2.artifact.destination;
         if (job2.routing) finishRouting(job2);
+        // 1.0.2 Pre Release 5: a file from the player's TorBox (My files) has a link open for 3 hours: after a Retry or
+        // Resume (freshLink) TorBox is asked for a new one; the part on the drive carries on, the file being the same.
+        if (job2.freshLink && !job2.options && job2.release.torboxFile && relinkPersonal) {
+          const url = await relinkPersonal(job2.release.torboxFile, { signal });
+          if (job2.state === "pausing" || signal.aborted) return;
+          if (!url) throw new Error("TorBox gave no link for this file. Retry, or pick it again in My files.");
+          job2.release = { ...job2.release, url };
+          delete job2.freshLink;
+          console.log(`[download-queue] ${job2.id}: a new link from TorBox for the player's file`);
+          change();
+        }
+        // 1.0.2: as for a part (executeSet): a link that has run out by its own address is asked for again first.
+        if (job2.options && !job2.release.manifestUrl && linkExpired(job2.options.url)) {
+          console.log(`[download-queue] ${job2.id}: its link has run out; asking for it again`);
+          delete job2.options;
+          sources.forget?.(job2.release);
+        }
         if (!job2.options) {
           if (job2.release.manifestUrl) {
             const response = await http.request(job2.release.manifestUrl, { maxBytes: 4 * 1024 * 1024, signal });
@@ -915,14 +1347,22 @@ import { formatBytes } from './size.js';
           change();
         }
         const held = Math.max(job2.written, fs.stat(`${job2.downloadDestination}.part`)?.size || 0);
-        if (!fs.exists(job2.downloadDestination) && fs.diskUsage(job2.root).free < stillNeeded({ ...job2, written: held }) + MARGIN2)
-          throw new Error("Not enough space on the selected drive. Free space and retry.");
         // (a job queued before 1.0 has no mark: its size is the listing's when it is the release's own)
+        // 12-30: asked before the room check below, so a listing far bigger than the file (an add-on listed with the
+        // whole game's size) is not held to the listing here (the enqueue's own check still reads the listing).
         const listedOnly = job2.listedSize ?? (Boolean(job2.options.expectedBytes) && job2.options.expectedBytes === job2.release?.sizeBytes && !job2.options.sha256);
         if (listedOnly && job2.sizeChecked !== job2.options.url) {
           await takeServerSize(job2, signal);
           if (job2.state === "pausing" || signal.aborted) return;
         }
+        // Cycle 2: installed as it downloads, nothing is written to the drive: its room is asked only if that falls back.
+        // 12-30: the words say how much it needs and how much is free (errors.js reads them: "needs 212 GB, 98 GB free").
+        const roomCheck = () => {
+          if (fs.exists(job2.downloadDestination)) return;
+          const shortfall = spaceShortfall(job2.root, stillNeeded({ ...job2, written: held }), fs.diskUsage(job2.root).free, []);
+          if (shortfall) throw new Error(shortfall);
+        };
+        if (!wantsStream(job2, held)) roomCheck();
         // 0.5.4: a 7z's end, read before it downloads (checkEnd), once per file link. Refused before a byte was
         // written, it fails over to the game's next source like a dead link.
         if (job2.endChecked !== job2.options.url && (!job2.inspected || job2.inspected === "7z") && ["extraction-required", "downloaded", "shadowmount"].includes(job2.artifact.nextAction)) {
@@ -931,10 +1371,31 @@ import { formatBytes } from './size.js';
           job2.endChecked = job2.options.url;
           if (refusal) throw new Error(refusal);
         }
+        // 1.0.2: a .ffpkg's UFS superblock, read from its server before it downloads (state/ufs-check.js): a copy
+        // ShadowMount can't mount fails over to the game's next copy before any of it is downloaded.
+        if (job2.ufsChecked !== job2.options.url && job2.artifact.nextAction === "shadowmount" && UFS_IMAGE.test(job2.artifact.destination)) {
+          const block = await remoteSuperblock(http, job2.options.url, { signal, headers: job2.options.headers });
+          if (job2.state === "pausing" || signal.aborted) return;
+          job2.ufsChecked = job2.options.url;
+          const sector = block ? sectorFor(fs, [job2.artifact.destination]) : SHADOWMOUNT_SECTOR;
+          if (mountable(block, sector) === false) {
+            console.log(`[download-queue] ${job2.id}: its UFS image has ${block.fsize}-byte fragments; ShadowMount mounts it with ${sector}-byte sectors`);
+            throw new Error(t("downloads.ufsSmallBlocks"));
+          }
+        }
+        // 1.0.2 (Experimental): installed as it comes in, when the player chose it for this .pkg; else as usual.
+        if (wantsStream(job2, held)) {
+          if (await installWhileDownloading(job2, signal)) return;
+          if (job2.state === "pausing" || signal.aborted) return;
+          roomCheck();
+        }
         fs.mkdir(job2.artifact.directory, { recursive: true });
         fs.mkdir(job2.downloadDestination.slice(0, job2.downloadDestination.lastIndexOf("/")), { recursive: true });
         active2.transferring = true;
-        task = downloads.enqueue({ ...job2.options, rejectHtml: true, mirrors: void 0, connections: Math.min(job2.rangeLimit ?? Infinity, connectionsFor(job2.options.url)), adaptive: true, rangeBytes: 16 * 1024 * 1024, destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true });
+        // 1.0.2: a package the queue installs next is marked so: the download service (when on) installs it as it
+        // finishes, with the app closed too; the app's engine ignores the marks.
+        const thenInstall = job2.artifact.nextAction === "installer-required" && canInstall() && !job2.packages && isPackage(job2.downloadDestination);
+        task = downloads.enqueue({ ...stripOwn(job2.options), rejectHtml: true, mirrors: void 0, connections: Math.min(job2.rangeLimit ?? Infinity, connectionsOf(job2.options)), adaptive: true, rangeBytes: rangeSizeOf(job2, job2.downloadDestination, rangeBytesFor(job2.options.url), RANGE_BYTES), destination: job2.downloadDestination, storageRoot: job2.root, recoverCompleted: true, ...thenInstall && { thenInstall: true, thenName: job2.title } });
         active2.task = task;
         // Most catalog releases do not say their size, so the check above had nothing to go on: once the
         // server does, the rest is checked against the drive once, before it fills (the partial file counts
@@ -948,8 +1409,9 @@ import { formatBytes } from './size.js';
           if (!sized && job2.total && !noRoom) {
             sized = true;
             const held2 = Math.max(job2.written, fs.stat(`${job2.downloadDestination}.part`)?.size || 0);
-            if (fs.diskUsage(job2.root).free < stillNeeded({ ...job2, written: held2 }) + MARGIN2) {
-              noRoom = new Error("Not enough space on the selected drive. Free space and retry.");
+            const shortfall = spaceShortfall(job2.root, stillNeeded({ ...job2, written: held2 }), fs.diskUsage(job2.root).free, []);
+            if (shortfall) {
+              noRoom = new Error(shortfall);
               task.cancel();
               return;
             }
@@ -960,12 +1422,8 @@ import { formatBytes } from './size.js';
           if (job2.written > 0) delete job2.adopted;
           if (++ticks % 20 === 0) {
             delete job2.launches;
-            try {
-              save({ sync: false });
-            } catch (error2) {
-              job2.error = `Queue save failed: ${error2.message}`;
-              task.cancel();
-            }
+            if (keepReserve(job2)) return;
+            trySave();
             if (["extraction-required", "downloaded"].includes(job2.artifact.nextAction)) checkHeaders(job2, `${job2.downloadDestination}.part`, task);
           }
           emit2();
@@ -975,16 +1433,27 @@ import { formatBytes } from './size.js';
         // 0.5.4: a file far smaller than the game its listing names (989 bytes for a large game, GitHub issue #1) is
         // the host's stand-in, not the game: refused before it is unpacked or placed, and deleted, so a retry
         // downloads it again and the queue may fail over to another source.
-        const listed = job2.release.sizeBytes || 0;
+        // 12-30: the server's own size once it was read and taken (takeServerSize), not a listing it proved wrong: an
+        // add-on listed with the whole game's size is no stand-in for it.
+        const listed = (job2.sizeChecked && job2.sizeChecked === job2.options?.url && job2.options.expectedBytes) || job2.release.sizeBytes || 0;
         const arrived = fs.stat(job2.downloadDestination)?.size ?? 0;
         // 1.0.1: a game a few KB long is the host's error page whatever the listing says (989 bytes of Resident Evil Requiem,
         // listed without a size, went on to be unpacked and stuck every retry).
-        const tiny = job2.role === "game" && arrived < STAND_IN_MIN_BYTES && (!listed || arrived < listed / 100);
-        if (tiny || listed >= 1e9 && arrived < Math.min(listed / 100, STAND_IN_BYTES)) {
+        // 12-30: only the game itself (an update or add-on can be small, whatever its row says).
+        const isGame = job2.role === "game";
+        const tiny = isGame && arrived < STAND_IN_MIN_BYTES && (!listed || arrived < listed / 100);
+        if (tiny || isGame && listed >= 1e9 && arrived < Math.min(listed / 100, STAND_IN_BYTES)) {
           console.log(`[download-queue] ${job2.id}: ${arrived} bytes arrived where the listing says ${listed}; not the game`);
+          // 12-30: it goes to the shared list too, as the server's stand-in does (takeServerSize): 1.0.1's 989-byte
+          // param.zip listed first for Resident Evil Requiem stopped 46 consoles, every one starting from it. Only a file
+          // that is not text: a short text or JSON answer (a host's busy or error message) speaks for that moment, not the
+          // link; and never a link the browser handed over (sharedLink leaves those out too).
+          const text = looksLikeText(job2.downloadDestination);
+          if (!text && !job2.capturedLink && !job2.playerLink) job2.standIn = true;
+          else console.log(`[download-queue] ${job2.id}: not told to the shared list (${text ? "a text answer" : "a link from the browser"})`);
           await Promise.all(["", ".complete", ".resume"].map((suffix) => fs.removeAsync(job2.downloadDestination + suffix))).catch((error2) => console.log("[download-queue] stand-in not deleted:", error2.message));
           job2.written = 0;
-          throw new Error("Not a game file: the host sent something else. Choose another source.");
+          throw new Error(NOT_GAME);
         }
         // 0.5.4: a file listed as a disk image whose first bytes say archive (a 74 GB 7z saved as .exfat, GitHub
         // issue #1) is unpacked as one, not handed to ShadowMount, which could only fail to mount it.
@@ -1003,6 +1472,7 @@ import { formatBytes } from './size.js';
           job2.artifact.nextAction = "downloaded";
           job2.message = t("downloads.backport.image");
         } else if (job2.artifact.nextAction === "shadowmount") {
+          refuseUnmountable(job2, [job2.downloadDestination]);
           publishImage(job2);
           job2.artifact.images = [job2.artifact.destination];
           job2.payload = [{ path: job2.artifact.destination, size: fs.stat(job2.artifact.destination)?.size ?? 0 }];
@@ -1019,6 +1489,12 @@ import { formatBytes } from './size.js';
         if (job2.state === "installer-required" && canInstall()) await install(job2);
       } catch (error2) {
         if (noRoom) error2 = noRoom;
+        // 12-30: a step that failed with nothing (null) stopped the download with the runtime's own words, "cannot read
+        // property 'message' of null" (1.0.1, Ghost of Tsushima): it reads as a plain stop now, which Retry takes.
+        else if (!error2 || typeof error2 !== "object") {
+          console.log(`[download-queue] ${job2.id}: a step stopped without a reason (${String(error2)})`);
+          error2 = new Error(`The download stopped without saying why${error2 ? ` (${String(error2)})` : ""}. Retry it.`);
+        }
         console.log("[download-queue] transfer stopped:", error2.message);
         // The engine words every 401/403 as a possible browser check; from Archive.org it is a
         // restricted or removed item, so it fails over like a dead link and reads as one.
@@ -1029,15 +1505,20 @@ import { formatBytes } from './size.js';
         // typed in is not the catalog's.
         const failedSource = job2.parts ? job2.currentSource : job2.release;
         try {
-          if (!job2.directURL && failedSource && sourceKind(failedSource) === "direct") reportLink(failedSource.browserUrl || failedSource.url, cause(error2.message));
+          if (!job2.directURL && !job2.release.personal && failedSource && sourceKind(failedSource) === "direct") reportLink(failedSource.browserUrl || failedSource.url, cause(error2.message));
         } catch {
         }
+        // 1.0.2: a debrid service's link refused (run out, or its server turned it away) is never handed out again.
+        if (failedSource?.debrid && /HTTP (?:401|403|404|410)\b|link expired|changed the resource/i.test(cause(error2.message))) sources.forget?.(failedSource);
         // A link captured from the browser may wait in the queue past its life: refused before a byte
         // was written, it asks for the page's check again instead of reading as a dead source.
         const unwritten = !(job2.parts ? job2.parts[job2.partIndex]?.written : job2.written);
         const expired = !refused && job2.capturedLink && unwritten && /HTTP (?:401|403|404|410)/.test(cause(error2.message));
         // 0.5.5: a catalog link found gone goes to the shared list too.
-        const gone = !expired && (refused || /HTTP (?:404|410)\b/.test(cause(error2.message))) ? sharedLink(job2, failedSource) : null;
+        // Cycle 2: a server that answers every console with a stand-in's size too (takeServerSize).
+        const standIn = Boolean(job2.standIn);
+        delete job2.standIn;
+        const gone = !expired && (refused || standIn || /HTTP (?:404|410)\b/.test(cause(error2.message))) ? sharedLink(job2, failedSource) : null;
         if (gone) reportOutcome(gone, false);
         const unusable = !gone && !job2.cancelling && unusableLink(job2, error2);
         if (unusable) reportOutcome(unusable, false);
@@ -1048,7 +1529,7 @@ import { formatBytes } from './size.js';
         // with what is written kept; after that the page is asked for a fresh link once; after that it fails as any
         // download does (to the game's next source only if nothing was written yet).
         const rangeRefused = !refused && !gone && !job2.cancelling && job2.state !== "pausing" && /HTTP 416\b/.test(cause(error2.message));
-        const using = Math.min(job2.rangeLimit ?? Infinity, connectionsFor((job2.parts ? job2.parts[job2.partIndex]?.options?.url : job2.options?.url) || ""));
+        const using = Math.min(job2.rangeLimit ?? Infinity, connectionsOf((job2.parts ? job2.parts[job2.partIndex]?.options : job2.options) || {}));
         const fewer = RANGE_STEPS.find((n) => n < using);
         const narrowed = rangeRefused && fewer !== void 0;
         if (narrowed) {
@@ -1064,8 +1545,10 @@ import { formatBytes } from './size.js';
         }
         const browser = !narrowed && !refused && (expired || recapture || error2 instanceof BrowserRequired || /browser verification required/i.test(cause(error2.message)));
         const retried = !narrowed && job2.state !== "pausing" && !job2.cancelling && browser && active2.transferring && reresolve(job2);
-        const switched = !narrowed && !retried && !expired && job2.state !== "pausing" && !job2.cancelling && failOver(job2, error2);
-        if (!narrowed && !retried && !switched && job2.state !== "pausing") {
+        const viaDebrid = !narrowed && !retried && browser && job2.state !== "pausing" && throughDebrid(job2);
+        const switched = !narrowed && !retried && !viaDebrid && !expired && job2.state !== "pausing" && !job2.cancelling && failOver(job2, error2);
+        const backToPage = !narrowed && !retried && !viaDebrid && !switched && job2.state !== "pausing" && !job2.cancelling && backFromDebrid(job2, error2);
+        if (!narrowed && !retried && !viaDebrid && !switched && !backToPage && job2.state !== "pausing") {
           job2.state = browser ? "awaiting-browser" : "failed";
           job2.error || (job2.error = job2.adopted && STALE_PARTIAL.test(cause(error2.message)) ? ADOPTED : error2.message);
           if (browser) {
@@ -1075,7 +1558,7 @@ import { formatBytes } from './size.js';
             delete job2.options;
             if (job2.parts) delete job2.parts[job2.partIndex].options;
             scheduleNextPart(job2);
-          } else if (!job2.cancelling && !retryLater(job2)) notifications.show(t("downloads.notice.failed"), job2.title);
+          } else if (!job2.cancelling && !retryLater(job2, error2)) notifications.show(t("downloads.notice.failed"), job2.title);
         }
       } finally {
         unsubscribe?.();
@@ -1150,8 +1633,26 @@ import { formatBytes } from './size.js';
       }
       if (answered) job2.sizeChecked = start;
       if (!Number.isSafeInteger(server) || server <= 0 || !listed || server === listed) return;
+      // Cycle 2: the host's stand-in, said before anything downloads: the queue moves to the game's next copy.
+      if (job2.role === "game" && listed >= 1e9 && server < listed / 100 && server < STAND_IN_SERVER_BYTES) {
+        console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: a stand-in, not the game`);
+        job2.standIn = true;
+        throw new Error(NOT_GAME);
+      }
+      // 12-30: a size far from the listing's is taken too. The listing kept failed every one of them with the engine's
+      // "expectedBytes does not match the server file size" (1.0.1: 21 reports from 17 consoles), and they were real
+      // files: a compressed copy listed with the installed game's size (LEGO Batman 33 of 118 GB, The Last of Us 76 of
+      // 136 GB), an add-on listed with the whole game's (DLC rows carry it). A host's stand-in for the game is still
+      // refused above, before any byte, and a page or a wrong file after the first bytes (rejectHtml, checkHeaders).
       if (Math.abs(server - listed) > listed / 4) {
-        console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: too far apart, the listing's kept`);
+        if (server < STAND_IN_MIN_BYTES) {
+          console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: too small to take, the listing's kept`);
+          return;
+        }
+        console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: far apart, the server's taken`);
+        job2.options = { ...job2.options, expectedBytes: server };
+        job2.total = server;
+        change();
         return;
       }
       console.log(`[download-queue] ${job2.id}: the server says ${server} bytes, the listing ${listed}: the server's taken`);
@@ -1379,6 +1880,13 @@ import { formatBytes } from './size.js';
     // a folder it can't vouch for ("files preserved"), so every retry stopped the same way (6 reports in an evening). A
     // folder of this app's own downloads/extracted is cleared once and unpacked again; never while it is being streamed into.
     var UNVOUCHED = /Existing extraction has no matching, valid completion receipt/;
+    // 12-30: the staging an unpack cut off by a crash or a close leaves records the archive it was for, by its drive
+    // number too, and the next launch refused it as another's (1.0.1: Elden Ring, Demon's Souls, Alien Rogue Incursion,
+    // each 60 s into every retry, for good). It is this download's own folder (the RAR worker stops once the app
+    // that started it is gone), so it is cleared once and the unpack starts again.
+    var FOREIGN_STAGING = /Staging belongs to another extraction/;
+    // Once a launch: a later crash leaves the same refusal again.
+    const stagingCleared = /* @__PURE__ */ new WeakSet();
     async function extract(job2, files, streamed) {
       try {
         return await extractOnce(job2, files, streamed);
@@ -1387,10 +1895,17 @@ import { formatBytes } from './size.js';
         // Only a refusal of this very folder, and only while the archives it comes from are still here: an inner archive's
         // refusal (<output>-inner) must never clear the outer unpack, which then holds the only copy of the inner archive.
         const aboutOutput = own && error2.message.includes(`${job2.output}:`);
-        if (streamed || !aboutOutput || job2.outputCleared || !UNVOUCHED.test(error2.message) || job2.cancelling || job2.state === "pausing" || !files.every((path) => fs.exists(path))) throw error2;
-        job2.outputCleared = true;
-        console.log(`[download-queue] ${job2.id}: ${job2.output} is an earlier unpack that was cut off; cleared, unpacking again`);
-        await fs.removeAsync(job2.output);
+        const foreign = FOREIGN_STAGING.test(error2.message);
+        if (streamed || !aboutOutput || (foreign ? stagingCleared.has(job2) : job2.outputCleared) || !(UNVOUCHED.test(error2.message) || foreign) || job2.cancelling || job2.state === "pausing" || !files.every((path) => fs.exists(path))) throw error2;
+        if (foreign) {
+          stagingCleared.add(job2);
+          console.log(`[download-queue] ${job2.id}: ${job2.output}'s staging is from an unpack that was cut off; cleared, unpacking again`);
+          await Promise.all(STAGING_SUFFIXES.map((suffix) => job2.output + suffix).filter((path) => fs.exists(path)).map((path) => fs.removeAsync(path)));
+        } else {
+          job2.outputCleared = true;
+          console.log(`[download-queue] ${job2.id}: ${job2.output} is an earlier unpack that was cut off; cleared, unpacking again`);
+          await fs.removeAsync(job2.output);
+        }
         if (job2.cancelling || job2.state === "pausing") throw error2;
         return await extractOnce(job2, files, streamed);
       }
@@ -1451,7 +1966,13 @@ import { formatBytes } from './size.js';
         console.log(`[download-queue] ${job2.id}: ${noRoom}; the extraction stops before it fills the drive`);
         active2?.task?.cancel();
       };
+      // 1.0.2 Pre Release 5: an unpack to the console's storage keeps its 512 MiB too (keepReserve), checked once a second.
+      let reserveAt = 0;
       const follow = (progress) => {
+        if (job2.root === "/data" && Date.now() - reserveAt >= 1e3) {
+          reserveAt = Date.now();
+          if (keepReserve(job2)) return;
+        }
         if (progress.total && progress.total !== job2.total) {
           job2.total = estimate = progress.total;
           // 0.5.6: the archive's own size where the engine says it: `total` stops at the extraction's limit, the
@@ -1480,6 +2001,7 @@ import { formatBytes } from './size.js';
           if (noRoom) throw new Error(noRoom);
           if (outcome.error && (job2.state === "pausing" || job2.cancelling)) throw outcome.error;
           // A password the stream couldn't use gets the known ones below, once every volume is here.
+          if (outcome.error && PASSWORD_FAILURE.test(cause(outcome.error.message))) job2.encryptedSet = true;
           if (outcome.error && !STREAM_FAILURE.test(cause(outcome.error.message)) && !PASSWORD_FAILURE.test(cause(outcome.error.message))) throw outcome.error;
           if (outcome.error) {
             console.log("[download-queue] extraction during download stopped, extracting again:", outcome.error.message);
@@ -1494,7 +2016,8 @@ import { formatBytes } from './size.js';
           if (!fs.exists(job2.output) && fs.diskUsage(job2.root).free < (estimate || 0) + MARGIN2)
             throw new Error("Not enough space to extract this download. Free space and retry.");
           const { password: listed, ...unlocked } = options;
-          const passwords = [listed, ...KNOWN_PASSWORDS.filter((password) => password !== listed)];
+          if (listed) job2.encryptedSet = true;
+          const passwords = passwordCandidates(listed, job2.consoleTitleId || job2.titleId);
           for (let index = 0; !result; index++) {
             const task = archives.extract(passwords[index] === void 0 ? unlocked : { ...unlocked, password: passwords[index] });
             active2.task = task;
@@ -1503,6 +2026,7 @@ import { formatBytes } from './size.js';
               result = await task.done;
             } catch (error2) {
               const last = index + 1 >= passwords.length;
+              if (PASSWORD_FAILURE.test(cause(error2.message))) job2.encryptedSet = true;
               if (last || job2.state === "pausing" || job2.cancelling || !PASSWORD_FAILURE.test(cause(error2.message))) throw error2;
               console.log(`[download-queue] archive password ${index + 1} of ${passwords.length} did not open it, trying the next`);
               job2.written = 0;
@@ -1566,6 +2090,7 @@ import { formatBytes } from './size.js';
         // Every image is checked here, before the folder moves where ShadowMount scans, and every one is
         // tracked: a set's update or add-on image mounts with its base, and both must be up to count.
         const checked = verifyImages(job2, images);
+        refuseUnmountable(job2, images.map((path) => `${job2.output}/${path}`));
         if (images.length > 1) console.log(`[download-queue] ${job2.id}: ${images.length} images, base first: ${images.join(", ")}`);
         fs.mkdir(`${job2.root}/homebrew`, { recursive: true });
         storageIdentity(job2);
@@ -1662,6 +2187,7 @@ import { formatBytes } from './size.js';
     // first is the game: placed in homebrew/ as an image, under the game's title id; the others are not downloaded.
     async function placeImagePart(job2, part, kind) {
       const name = `${String(job2.titleId || job2.gameId).replace(/[^a-z0-9_.-]/gi, "_")}.${kind}`;
+      refuseUnmountable(job2, kind === "ffpkg" ? [part.destination] : [], [name]);
       fs.mkdir(`${job2.root}/homebrew`, { recursive: true });
       storageIdentity(job2);
       const [{ to }] = imageTargets(job2, [`${setDirectory(job2)}/${name}`]);
@@ -1764,6 +2290,14 @@ import { formatBytes } from './size.js';
               delete job2.aheadPart;
             }
           }
+          // 1.0.2: a link whose own address says it has run out (captured ahead, or resolved before a pause) is asked for
+          // again before its turn rather than refused halfway: a host page's from the page (or the browser), a debrid
+          // service's from the service.
+          if (part.options && !job2.directURL && linkExpired(part.options.url)) {
+            console.log(`[download-queue] ${job2.id}: part ${index + 1}'s link has run out; asking for it again`);
+            delete part.options;
+            sources.forget?.(source2);
+          }
           if (!part.options) {
             const resolved = await sources.resolve(source2, { signal, directURL: job2.directURL });
             part.options = { ...resolved, expectedBytes: source2.sizeBytes || void 0, sha256: source2.sha256 || void 0 };
@@ -1776,10 +2310,11 @@ import { formatBytes } from './size.js';
             throw new Error("Not enough space for the remaining volumes and their extraction. Free space and resume.");
           active2.transferring = true;
           const task = downloads.enqueue({
-            ...part.options,
+            ...stripOwn(part.options),
             rejectHtml: true,
-            connections: Math.min(job2.rangeLimit ?? Infinity, connectionsFor(part.options.url)),
+            connections: Math.min(job2.rangeLimit ?? Infinity, connectionsOf(part.options)),
             adaptive: true,
+            rangeBytes: rangeSizeOf(part, part.destination, torboxCdn(part.options.url) ? TORBOX_RANGE_BYTES : ENGINE_RANGE_BYTES, ENGINE_RANGE_BYTES),
             destination: part.destination,
             storageRoot: job2.root,
             recoverCompleted: true
@@ -1798,12 +2333,8 @@ import { formatBytes } from './size.js';
             job2.bytesPerSecond = progress.bytesPerSecond || 0;
             if (++ticks % 20 === 0) {
               delete job2.launches;
-              try {
-                save({ sync: false });
-              } catch (error2) {
-                job2.error = `Queue save failed: ${error2.message}`;
-                task.cancel();
-              }
+              if (keepReserve(job2)) return;
+              trySave();
               if (index === 0) checkHeaders(job2, `${part.destination}.part`, task);
               // A first part that is a whole image needs no other part (placeImagePart): no browser for the next.
               if (index === 0 && IMAGE_KINDS.includes(job2.inspected)) endAhead(job2, null);
@@ -2151,6 +2682,13 @@ import { formatBytes } from './size.js';
     // queue so no other starts, and resumes it after, whatever the work did.
     function pauseJob(job2) {
       if (job2.state === "queued") job2.state = "paused";
+      // Cycle 2: one waiting for its next try by itself waits for the player instead.
+      else if (job2.state === "failed" && job2.retryAt) {
+        clearTimeout(retryTimers.get(job2.id));
+        retryTimers.delete(job2.id);
+        delete job2.retryAt;
+        job2.state = "paused";
+      }
       else if (active2?.job === job2 && ACTIVE.includes(job2.state)) {
         job2.state = "pausing";
         active2.cancel?.cancel();
@@ -2387,6 +2925,11 @@ import { formatBytes } from './size.js';
         const reply = await shadowRequest2("debug-log", { max_bytes: 262144 });
         const content = String(reply.content ?? "");
         try {
+          noteSkipped(content);
+        } catch (error2) {
+          console.log(`[download-queue] skipped images not read: ${error2.message}`);
+        }
+        try {
           playtime?.learn(content);
         } catch (error2) {
           console.log(`[download-queue] play time not read: ${error2.message}`);
@@ -2407,6 +2950,15 @@ import { formatBytes } from './size.js';
     }) : Promise.resolve()).then(() => checkInstalls(id)).then((found) => handInstalls() || found).then((found) => refreshLaunches().then(() => found)).finally(() => {
       syncing = null;
     }));
+    // 1.0.2: an install by an earlier build left its package (1.0 kept every one, 1.0.1 one only "playable") or the
+    // folder it was unpacked to: noted once on load, so its card offers to delete them.
+    if (platform === "ps5" && jobs.filter((job2) => job2.state === "installed" && viaInstaller(job2)).map(noteLeftovers).some(Boolean)) {
+      try {
+        save();
+      } catch (error2) {
+        console.log(`[download-queue] leftovers not saved: ${error2.message}`);
+      }
+    }
     let running;
     for (const job2 of jobs.filter((item) => item.restore)) {
       const was = job2.restore;
@@ -2452,8 +3004,54 @@ import { formatBytes } from './size.js';
     }
     // Coming back to Jobee'sLair is when a game was just tried: what its launch did is read now.
     if (platform === "ps5") void refreshLaunches();
+    /** Retry (failed) or Resume (paused). `relinked`: its link was just given (enqueue), not asked for again. */
+    function resumeJob(job2, { relinked = false } = {}) {
+      if (job2.state !== "paused" && job2.state !== "failed") return;
+      delete job2.reresolved;
+      delete job2.retryAt;
+      // 1.0.1: a Retry starts the connections and the fresh-link try over (the server may take more again).
+      delete job2.rangeLimit;
+      delete job2.rangeRecaptured;
+      clearTimeout(retryTimers.get(job2.id));
+      retryTimers.delete(job2.id);
+      // 0.5.8: a TorBox link is asked for again on Retry (its node may be refusing the console, or its token gone);
+      // the part on the drive carries on, the file being the same.
+      // 1.0.2: the service is asked afresh too (state/debrid.js keeps its last link for automatic tries and resumes).
+      if (job2.state === "failed") {
+        if (torboxCdn(job2.options?.url)) {
+          delete job2.options;
+          sources.forget?.(job2.release);
+        }
+        const part = job2.parts?.[job2.partIndex];
+        if (part && !part.completed && torboxCdn(part.options?.url)) {
+          delete part.options;
+          sources.forget?.(job2.release.parts?.[job2.partIndex]?.sources?.[part.sourceIndex || 0]);
+        }
+      }
+      // 1.0.2 Pre Release 5: one the player chose to install as it downloads (the room sheet) tries that again.
+      if (job2.streamOnce && job2.streamInstall) delete job2.streamTried;
+      // 1.0.2 Pre Release 5: a file from the player's TorBox (My files): TorBox is asked for a new link.
+      if (relinked) delete job2.freshLink;
+      else if (job2.release.torboxFile && relinkPersonal) {
+        delete job2.options;
+        job2.freshLink = true;
+      }
+      job2.state = "queued";
+      job2.error = "";
+      change();
+      pump();
+    }
     return queueApi = {
       snapshot,
+      /**
+       * 1.0.2 Pre Release 4: how many downloads still have work coming by themselves, for "When downloads finish"
+       * (state/download-service.js): queued and active ones (resolving a link, a set between its parts, downloading,
+       * extracting, installing), one waiting for its own next try (a busy server's Retry-After), one whose next part's
+       * page opens by itself, and a capture open in the browser. Paused, failed for good and finished ones don't count.
+       */
+      workCount() {
+        return captures.size + jobs.filter((job2) => BUSY.includes(job2.state) || job2.state === "failed" && job2.retryAt && retryTimers.has(job2.id) || job2.state === "awaiting-browser" && autoTimers.has(job2.id)).length;
+      },
       subscribe(listener) {
         listeners4.add(listener);
         listener(snapshot());
@@ -2463,6 +3061,13 @@ import { formatBytes } from './size.js';
       enqueue(game, release, root2, alternatives = []) {
         const id = `${game.id}/${release.id}`;
         const existing = jobs.find((job2) => job2.id === id);
+        // 1.0.2 Pre Release 5: the same file from the player's TorBox picked again in My files, its download paused or
+        // failed (its link open for 3 hours may have run out): it goes on with the link just given.
+        if (existing && existing.release.torboxFile && release.url && ["paused", "failed"].includes(existing.state)) {
+          existing.release = { ...existing.release, url: release.url };
+          delete existing.options;
+          resumeJob(existing, { relinked: true });
+        }
         if (existing) return existing.id;
         if (release.unavailableReason) throw new Error(release.unavailableReason);
         const artifact2 = artifactFor(release, root2);
@@ -2487,7 +3092,9 @@ import { formatBytes } from './size.js';
         const spare = jobs.length >= MAX_JOBS ? jobs.filter((job2) => SETTLED.includes(job2.state) && !job2.moving && !moves.has(job2) && !deletions.has(job2)) : [];
         const drop = spare.find(gone) ?? spare[0] ?? null;
         if (jobs.length >= MAX_JOBS && !drop) throw new Error("Queue has 32 unfinished downloads. Finish or remove one first.");
-        if (release.sizeBytes) {
+        // Cycle 2: one installed as it downloads keeps nothing on the drive, so the drive's room is not asked.
+        const streaming = streamWanted.has(id);
+        if (release.sizeBytes && !streaming) {
           const pending2 = holding(root2);
           const held = orphan ? Math.min(fs.stat(partial)?.size || 0, release.sizeBytes) : 0;
           const need = stillNeeded({ release, artifact: artifact2, total: release.sizeBytes, written: held });
@@ -2515,11 +3122,15 @@ import { formatBytes } from './size.js';
           state: "queued",
           written: 0,
           total: release.sizeBytes || null,
-          error: ""
+          error: "",
+          ...streaming && { streamInstall: true, ...streamWanted.get(id) && { streamOnce: true } }
         });
+        streamWanted.delete(id);
         try {
           if (orphan) Object.assign(jobs.at(-1), { rootIdentity: storageIdentity(jobs.at(-1)), adopted: true });
-          change();
+          // A new download is refused when the queue can't be saved with it (change() keeps going without a save).
+          save();
+          emit2();
         } catch (error2) {
           jobs.pop();
           throw error2;
@@ -2529,6 +3140,11 @@ import { formatBytes } from './size.js';
       },
       pause(id) {
         pauseJob(find(id));
+      },
+      /** 1.0.2 (Experimental): the next enqueue of this download (game id/release id) installs it as it comes in. */
+      wantStream(id, on = true, { once = false } = {}) {
+        if (on) streamWanted.set(id, Boolean(once));
+        else streamWanted.delete(id);
       },
       /** Installs a downloaded PKG again, after the console refused it or the app closed while installing. */
       install(id) {
@@ -2543,27 +3159,27 @@ import { formatBytes } from './size.js';
       get installs() {
         return canInstall();
       },
-      resume(id) {
+      /** Cycle 2: whether a package can be installed as it downloads (the engine has the read-ahead proxy). */
+      get canStream() {
+        return canInstall() && typeof packages.installStream === "function";
+      },
+      /**
+       * 1.0.2: deletes what an installed package's download left on the drive (leftoversOf: its packages, the folder
+       * they were unpacked to, the archive they came in); the game stays installed. Resolves with { note }.
+       */
+      async deleteLeftovers(id) {
         const job2 = find(id);
-        if (job2.state !== "paused" && job2.state !== "failed") return;
-        delete job2.reresolved;
-        delete job2.retryAt;
-        // 1.0.1: a Retry starts the connections and the fresh-link try over (the server may take more again).
-        delete job2.rangeLimit;
-        delete job2.rangeRecaptured;
-        clearTimeout(retryTimers.get(job2.id));
-        retryTimers.delete(job2.id);
-        // 0.5.8: a TorBox link is asked for again on Retry (its node may be refusing the console, or its token gone);
-        // the part on the drive carries on, the file being the same.
-        if (job2.state === "failed") {
-          if (torboxCdn(job2.options?.url)) delete job2.options;
-          const part = job2.parts?.[job2.partIndex];
-          if (part && !part.completed && torboxCdn(part.options?.url)) delete part.options;
-        }
-        job2.state = "queued";
-        job2.error = "";
+        if (job2.state !== "installed" || active2?.job === job2 || !viaInstaller(job2)) return { note: null };
+        storageIdentity(job2);
+        const freed = await dropLeftovers(job2);
+        noteLeftovers(job2);
+        job2.message = job2.leftovers ? t("downloads.leftoversKept", { size: formatBytes(job2.leftovers) }) : freed ? t("downloads.installedFreed", { size: formatBytes(freed) }) : t("downloads.installed");
         change();
-        pump();
+        if (job2.leftovers) throw new Error(t("downloads.leftoversNotDeleted"));
+        return { note: t("downloads.leftoversDeleted", { size: formatBytes(freed) }) };
+      },
+      resume(id) {
+        resumeJob(find(id));
       },
       async restart(id) {
         const job2 = find(id);
@@ -2738,6 +3354,12 @@ import { formatBytes } from './size.js';
         stopNextPart(job2);
         endAhead(job2, null);
         if (job2.state !== "awaiting-browser") return;
+        // 1.0.2: one waiting since before TorBox was set up goes through it now, with no page.
+        if (!captures.has(id) && throughDebrid(job2)) {
+          change();
+          pump();
+          return;
+        }
         const source2 = job2.parts ? job2.currentSource : job2.release;
         let viking = false;
         try {
@@ -2957,14 +3579,47 @@ import { formatBytes } from './size.js';
         change();
         await this.register(id);
       },
+      /**
+       * 1.0.2: a title's installed update and add-ons as ShadowMount knows them (games/info), for removing one
+       * (removeContent): { patch: { version, size } | null, dlc: [{ contentId, name, version, size }] }, or null when this
+       * ShadowMount can't remove them (no uninstall_game_content) or doesn't know the title.
+       */
+      async installedContent(titleId) {
+        if (platform !== "ps5" || !/^(?:PPSA|CUSA)\d{5}$/.test(titleId || "")) return null;
+        const { capabilities } = await shadowMountInfo();
+        if (!capabilities.includes("uninstall_game_content")) return null;
+        const info = await quietNetwork(`content of ${titleId}`, () => gameInfo(titleId));
+        if (!info) return null;
+        const size = (value) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
+        const patch = info.patch?.installed ? { version: String(info.patch.version ?? ""), size: size(info.patch.size_bytes) } : null;
+        const dlc = (Array.isArray(info.dlc) ? info.dlc : []).filter((item) => typeof item?.content_id === "string" && item.content_id).map((item) => ({ contentId: item.content_id, name: String(item.title_name || item.content_id), version: String(item.version ?? ""), size: size(item.size_bytes) }));
+        return { patch, dlc };
+      },
+      /** 1.0.2: removes the title's installed update (kind "patch") or one add-on (kind "dlc", its contentId) through ShadowMount. */
+      async removeContent(titleId, kind, contentId) {
+        if (!["patch", "dlc"].includes(kind) || kind === "dlc" && !contentId) throw new Error("Nothing to remove.");
+        const body = kind === "dlc" ? { title_id: titleId, kind, content_id: contentId } : { title_id: titleId, kind };
+        console.log(`[download-queue] removing ${kind === "dlc" ? `add-on ${contentId}` : "the update"} of ${titleId} through ShadowMount`);
+        try {
+          await quietNetwork(`remove ${kind} of ${titleId}`, () => shadowRequest2("games/content/uninstall", body));
+        } catch (error2) {
+          if (busyWhileOpen(error2)) throw new Error(t("download.content.busy"));
+          throw error2;
+        }
+      },
       async register(id) {
         const job2 = find(id);
         if (job2.artifact.nextAction !== "shadowmount" || !COMPLETE.includes(job2.state)) return;
         try {
           if (await markInstalled([job2]).catch(() => false)) return;
+          // 1.0.2: an image placed by an earlier build that ShadowMount can't mount says so (state/ufs-check.js).
+          refuseUnmountable(job2, job2.artifact.images ?? [job2.artifact.destination]);
           const { capabilities } = await shadowMountInfo();
           if (!capabilities.includes("rescan")) throw new Error("This ShadowMount version has no rescan API. Use its automatic scan.");
-          await shadowRequest2("scan", { reset_attempts: false });
+          // 1.0.2: one ShadowMount gave up on is tried once more on the player's word: its retry counters reset for this scan.
+          const again = Boolean(job2.shadowSkipped);
+          await shadowRequest2("scan", { reset_attempts: again });
+          delete job2.shadowSkipped;
           job2.message = t("downloads.installRequested");
           job2.error = "";
         } catch (error2) {

@@ -30,6 +30,8 @@ import { parseStamp } from '../state/clock.js';
   // console, so past this the resolve stops and says how far TorBox got (resuming asks again).
   var WAIT_MS = 3 * 6e4;
   var POLL_MS = 5e3;
+  // The longest a 429's Retry-After is waited out inside one call (INLINE_WAIT_S), and the most handed to the queue.
+  var RATE_WAIT_S = 300, INLINE_WAIT_S = 60;
   // TorBox's error codes the gamer can act on, in the words the app shows (everything else: its `detail`).
   var MESSAGES = {
     NO_AUTH: "TorBox needs an API key. Add it in Settings.",
@@ -155,6 +157,10 @@ import { parseStamp } from '../state/clock.js';
    * TorBox's API for one account. `key()` reads the API key (empty: not set up); `http` is the runtime's
    * Http (request(url, options) -> { status, ok, json() }); `wait(ms, signal)` pauses between polls.
    */
+  // "My files": items per page, room per page, pages at most (MY_FILES_PAGE x MY_FILES_PAGES items of each kind).
+  var MY_FILES_PAGE = 100;
+  var MY_FILES_PAGE_BYTES = 8 * 1024 * 1024;
+  var MY_FILES_PAGES = 50;
   function createTorBox({ http, key, wait = sleep, now = Date.now, log = () => {} }) {
     let hosterList = null;
     const secret = () => {
@@ -165,7 +171,7 @@ import { parseStamp } from '../state/clock.js';
     };
     // Whatever a failure says, never the key (a transport error can quote the URL it was asked for).
     const scrub = (message, value) => value ? String(message).split(value).join("…") : String(message);
-    async function call(path, { method = "GET", params, form, multipart, signal, token = false, auth = true } = {}) {
+    async function call(path, { method = "GET", params, form, multipart, signal, token = false, auth = true, retried = false, maxBytes = 4 * 1024 * 1024 } = {}) {
       const value = auth || token ? secret() : null;
       const url = `${BASE}${path}${params || token ? `?${query({ ...token ? { token: value } : {}, ...params })}` : ""}`;
       const headers = {};
@@ -182,14 +188,25 @@ import { parseStamp } from '../state/clock.js';
       let response;
       const started = now();
       try {
-        response = await http.request(url, { method, headers, body, signal, maxBytes: 4 * 1024 * 1024 });
+        response = await http.request(url, { method, headers, body, signal, maxBytes });
       } catch (error) {
         if (error?.name === "AbortError" || signal?.aborted) throw error;
         log(`${method} ${path} failed after ${now() - started} ms: ${scrub(error?.message || error, value)}`);
         throw new TorBoxError("NETWORK", `TorBox didn't answer: ${scrub(error?.message || error, value)}`);
       }
       log(`${method} ${path} -> HTTP ${response.status} in ${now() - started} ms`);
-      if (response.status === 429) throw new TorBoxError("RATE_LIMITED", MESSAGES.RATE_LIMITED);
+      // 1.0.2: TorBox says how long to slow down for (Retry-After, seconds): within INLINE_WAIT_S it is waited out and the
+      // call made once more; past that (up to RATE_WAIT_S), or refused again, the error carries the wait for the download queue's next try.
+      if (response.status === 429) {
+        const asked = Number(response.headers?.["retry-after"]);
+        const seconds = Number.isFinite(asked) && asked > 0 ? Math.ceil(asked) : null;
+        if (seconds !== null && seconds <= INLINE_WAIT_S && !retried) {
+          log(`${method} ${path}: TorBox asked to wait ${seconds} s`);
+          await wait(seconds * 1e3, signal);
+          return call(path, { method, params, form, multipart, signal, token, auth, retried: true, maxBytes });
+        }
+        throw new TorBoxError("RATE_LIMITED", MESSAGES.RATE_LIMITED, seconds ? { retryAfter: Math.min(seconds, RATE_WAIT_S) } : {});
+      }
       let answer = null;
       try {
         answer = await response.json();
@@ -263,6 +280,38 @@ import { parseStamp } from '../state/clock.js';
         }
         const data = await call("/webdl/createwebdownload", { method: "POST", form: { link, password }, signal });
         return { kind: "webdl", id: data?.webdownload_id, hash: data?.hash ?? md5(link) };
+      },
+      /**
+       * Cycle 2 ("My files"): every file of the account's finished torrents and web downloads, newest first:
+       * [{ kind, id, fileId, name, size, item }]. Items still downloading, failed or gone from TorBox's storage are left out.
+       */
+      // 1.0.2 Pre Release 6: asked in pages (offset, limit). One answer with a big account's every item and file passed
+      // the 4 MiB cap ("Http.request response exceeds maxBytes", 2026-12-29); a page has MY_FILES_PAGE items and room
+      // for MY_FILES_PAGE_BYTES. Ends at a short page, at an item it saw already (a TorBox that ignores offset), or after
+      // MY_FILES_PAGES pages.
+      async myFiles({ signal } = {}) {
+        const files = [];
+        for (const kind of ["torrent", "webdl"]) {
+          const items = [];
+          const seen = new Set();
+          for (let page = 0; page < MY_FILES_PAGES; ++page) {
+            const data = await call(kind === "torrent" ? "/torrents/mylist" : "/webdl/mylist", { params: { bypass_cache: true, offset: page * MY_FILES_PAGE, limit: MY_FILES_PAGE }, signal, maxBytes: MY_FILES_PAGE_BYTES });
+            const got = Array.isArray(data) ? data : [];
+            const fresh = got.filter((item) => !seen.has(item?.id));
+            for (const item of fresh) seen.add(item?.id);
+            items.push(...fresh);
+            if (got.length < MY_FILES_PAGE || fresh.length < got.length) break;
+          }
+          for (const item of items) {
+            if (!finished(item)) continue;
+            for (const file of item.files || []) {
+              const name = String(file?.short_name || file?.name || "").replace(/^.*\//, "");
+              if (file?.id === void 0 || !name || !(file.size > 0)) continue;
+              files.push({ kind, id: item.id, fileId: file.id, name, size: file.size, item: String(item.name || name), at: String(item.created_at || "") });
+            }
+          }
+        }
+        return files.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _at, ...file }) => file);
       },
       /** One item of the account (mylist?id=), or null when it is not there (any more). */
       async item(kind, id, { signal } = {}) {

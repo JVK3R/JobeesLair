@@ -7,7 +7,9 @@
 // compete with one: a background check borrows the network only while the download queue is idle
 // (`lend`, the queue's lendNetwork) and gives it back the moment a download is queued; a check the gamer
 // asks for pauses the download in progress meanwhile (`quiet`, the queue's quietNetwork) and is bounded
-// in time. Requests are HEAD (the transport owns Range), one at a time, spaced per host.
+// in time. Requests are HEAD, one at a time, spaced per host; 1.0.2: a direct file link is asked for its first 1 KB
+// instead (Range: bytes=0-1023), and those bytes must be what its name says (a package's, an archive's, an exFAT
+// image's header): a web page or another file in its place is flagged as broken ("page", "fake").
 //
 // A link is
 //   active       it answered: 2xx, or redirects that end in one
@@ -94,12 +96,57 @@ import { sourceKind, webURL } from './download-sources.js';
   }
   // 0.5.0 Pre Release 4: the size a file link's answer gives (Content-Length), so a source the catalog lists
   // without one shows it before the download. Only a direct file link's, never a web page's, and only past
-  // 1 MB (a smaller answer is an error page or a stub, not a game).
+  // 1 MB (a smaller answer is an error page or a stub, not a game). 1.0.2: a range answer's size is its
+  // Content-Range total.
   var MIN_SIZE = 1024 * 1024;
+  function totalOf(response) {
+    const range = /\/(\d+)\s*$/.exec(response.headers?.["content-range"] || "");
+    return Number(response.status === 206 && range ? range[1] : response.headers?.["content-length"]);
+  }
   function sizeOf(link, response) {
     if (link.kind !== "direct" || /(?:text\/html|application\/xhtml)/i.test(response.headers?.["content-type"] || "")) return null;
-    const bytes = Number(response.headers?.["content-length"]);
+    const bytes = totalOf(response);
     return Number.isSafeInteger(bytes) && bytes >= MIN_SIZE ? bytes : null;
+  }
+  // 1.0.2: what a file's first bytes must be, by its name: PS5 and PS4 packages, an exFAT image ("EXFAT   " at 3),
+  // RAR (every volume), 7z and ZIP. A .ffpkg/.ffpfs image's header lies past the first 1 KB: only its size counts.
+  var HEAD_BYTES = 1024;
+  var SIGNATURES = [
+    [/\.pkg$/i, (b) => b.startsWith("\x7fFIH") || b.startsWith("\x7fCNT")],
+    [/\.exfat$/i, (b) => b.slice(3, 11) === "EXFAT   "],
+    [/\.(?:rar|r\d\d)$/i, (b) => b.startsWith("Rar!\x1a\x07")],
+    [/\.7z(?:\.\d{3})?$/i, (b) => b.startsWith("7z\xbc\xaf\x27\x1c")],
+    [/\.zip$/i, (b) => b.startsWith("PK\x03\x04") || b.startsWith("PK\x05\x06")]
+  ];
+  var IMAGE_NAME = /\.(?:ffpkg|ffpfsc?|exfat|pkg|rar|r\d\d|7z|zip)$/i;
+  var GAME_FILE_MIN = 64 * 1024;
+  var looksLikePage = (bytes) => /^\s*(?:<!doctype html|<html|<head|<body|<\?xml|<!--|<script|<meta|<title)/i.test(bytes);
+  // Whether a set's link is one of its later volumes, by its part number or its name.
+  function laterVolume(link, name) {
+    if (Number(link.part) > 1) return true;
+    if (/\.(?:r\d\d|z\d\d)$/i.test(name) || /\.7z\.\d{3}$/i.test(name) && !/\.001$/.test(name)) return true;
+    const numbered = /\.part(\d+)\.rar$/i.exec(name);
+    return Boolean(numbered && Number(numbered[1]) > 1);
+  }
+  // A direct link's first bytes against its name: null when they fit (or nothing can be told), else "page" or "fake".
+  function contentVerdict(link, response, bytes) {
+    if (link.kind !== "direct" || typeof bytes !== "string" || !(response.status === 200 || response.status === 206)) return null;
+    if (looksLikePage(bytes)) return "page";
+    let name = "";
+    try {
+      name = decodeURIComponent(webURL(link.url).path.split(/[?#]/)[0].split("/").pop() || "");
+    } catch {
+      return null;
+    }
+    // A later volume of a set (1.0.2 Pre Release 4): a spanned zip's last segment (.zip after .z01...) starts with no
+    // header, and a set's last .rNN / .partN.rar volume can be smaller than 64 KiB; split 7z volumes (.7z.002 on)
+    // carry no header of their own. Only the page check above holds for them.
+    if (laterVolume(link, name)) return null;
+    const total = totalOf(response);
+    if (IMAGE_NAME.test(name) && Number.isSafeInteger(total) && total > 0 && total < GAME_FILE_MIN) return "fake";
+    const rule = SIGNATURES.find(([pattern]) => pattern.test(name));
+    if (!rule || bytes.length < 11) return null;
+    return rule[1](bytes) ? null : "fake";
   }
   // A release's standing from its links: dead when any is, unreachable when any is, active when all are.
   function judge(links, recordOf) {
@@ -251,8 +298,24 @@ import { sourceKind, webURL } from './download-sources.js';
         abort();
       }, REQUEST_MS);
       try {
-        const response = await http.request(link.url, { method: "HEAD", maxBytes: 4096, signal });
+        let response = null, head = null;
+        if (link.kind === "direct") {
+          try {
+            response = await http.request(link.url, { headers: { Range: `bytes=0-${HEAD_BYTES - 1}` }, binary: true, maxBytes: 4 * HEAD_BYTES, signal });
+            // A server that won't take a ranged GET (405, 501) may still answer HEAD, as every check did before.
+            if (response.status === 405 || response.status === 501) response = null;
+            else head = typeof response.bytes === "function" ? await response.bytes() : null;
+          } catch (error) {
+            // A server that ignores the range sends the whole file, past maxBytes: it is there; HEAD tells the rest.
+            if (run.stop || signal.aborted || !/maxBytes|exceeds/i.test(error?.message || "")) throw error;
+            response = null;
+          }
+        }
+        response ?? (response = await http.request(link.url, { method: "HEAD", maxBytes: 4096, signal }));
         const answer = classify(link, response);
+        // A web page or another file where the name says a game file: broken, whatever its headers claim.
+        const content = ["active", "unknown"].includes(answer.verdict) ? contentVerdict(link, response, head) : null;
+        if (content) return { verdict: "dead", code: content };
         const bytes = answer.verdict === "active" ? sizeOf(link, response) : null;
         return bytes ? { ...answer, bytes } : answer;
       } catch (error) {
@@ -488,4 +551,4 @@ import { sourceKind, webURL } from './download-sources.js';
     return () => outcomes.delete(listener);
   }
 
-export { BACKGROUND_LINKS, MANUAL_LINKS, TTL, catalogLinks, classify, createLinkHealth, judge, linksOf, onLinkReport, onOutcome, reportLink, reportOutcome, withVerdict };
+export { BACKGROUND_LINKS, MANUAL_LINKS, TTL, catalogLinks, classify, contentVerdict, createLinkHealth, judge, linksOf, onLinkReport, onOutcome, reportLink, reportOutcome, withVerdict };

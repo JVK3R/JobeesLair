@@ -12,6 +12,7 @@ import { FocusRing } from '../ui/FocusRing.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { Menu, MenuItem } from '../ui/Menu.jsx';
 import { colors, radius } from '../ui/colors.js';
+import { GLASS, GLASS_STRONG, SEMIBOLD, line } from '../ui/joui.jsx';
 import { Text, View, motion, useIsFocused } from '@ps5-react/core';
 
   function Trigger({ sort, open }) {
@@ -19,7 +20,7 @@ import { Text, View, motion, useIsFocused } from '@ps5-react/core';
     const focused = useIsFocused();
     return /* @__PURE__ */ (0, jsxs)(Fragment, { children: [
       /* @__PURE__ */ (0, jsx)(FocusRing, { round: "md" }),
-      /* @__PURE__ */ (0, jsxs)(Text, { focused, style: [{ fontFamily: "Exo2", fontSize: 21, color: colors.muted, lineHeight: 30 }, focused ? { color: colors.fg } : null], children: [
+      /* @__PURE__ */ (0, jsxs)(Text, { focused, style: [line(SEMIBOLD, 22, colors.muted), focused ? { color: colors.fg } : null], children: [
         fitBytes(t2("sort.label"), SPAN_MAX),
         /* @__PURE__ */ (0, jsx)(Text, { style: { color: colors.fg }, children: fitBytes(`  ${sortLabel(sort)}`, SPAN_MAX) })
       ] }),
@@ -43,10 +44,10 @@ import { Text, View, motion, useIsFocused } from '@ps5-react/core';
     const [open, setOpen] = (0, useState)(false);
     return /* @__PURE__ */ (0, jsxs)(View, { style: { position: "relative", zIndex: 10 }, children: [
       /* @__PURE__ */ (0, jsx)(View, { focusKey, selected: open, onPress: () => setOpen((value) => !value), style: (_state) => [
-        { height: 60, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.md, backgroundColor: colors.surface },
+        { height: 60, flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.md, backgroundColor: GLASS },
         rtl ? { paddingRight: 24, paddingLeft: 18 } : { paddingLeft: 24, paddingRight: 18 },
-        open ? { backgroundColor: colors.surface3 } : null,
-        _state.focused ? { backgroundColor: colors.surface3 } : null
+        open ? { backgroundColor: GLASS_STRONG } : null,
+        _state.focused ? { backgroundColor: GLASS_STRONG } : null
       ], children: /* @__PURE__ */ (0, jsx)(Trigger, { sort, open }) }),
       /* @__PURE__ */ (0, jsx)(Menu, { open, onClose: () => setOpen(false), align: "left", rows: SORTS.length, children: SORTS.map(
         (option) => /* @__PURE__ */ (0, jsx)(

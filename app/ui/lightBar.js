@@ -8,6 +8,7 @@
 // One owner writes the bar: a 100 ms tick computes the color (statusFrame, pure) and only a changed color
 // reaches the pad, so a steady state costs no pad writes. Every pad call is caught: no pad, no error.
 
+import { lightRoom } from './room.js';
 import { Controller, Image } from '@ps5-react/core';
 import { loadList, saveList } from '../state/saved.js';
 import { colors } from './colors.js';
@@ -42,6 +43,7 @@ import { colors } from './colors.js';
   };
   // The focused game's cover color, used only while the status light is off.
   function lightGame(key, game) {
+    lightRoom(game.art.cover);
     owner = key;
     clearTimeout(resetting);
     clearTimeout(lighting);

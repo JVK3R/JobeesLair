@@ -166,6 +166,39 @@ JSValue fs_read_file(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
   return result;
 }
 
+// Jobee'sLair 1.0.2: `length` bytes (at most 64 KiB) at `offset` of a file, one character per byte as Http's binary
+// bodies are, so a disk image's header is read without loading the file (a UFS superblock at 64 KiB). Fewer at its end.
+JSValue fs_read_bytes(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
+  Path path(ctx, argv[0]);
+  double offset_value = 0, length_value = 0;
+  if (JS_ToFloat64(ctx, &offset_value, argv[1]) || JS_ToFloat64(ctx, &length_value, argv[2])) return JS_EXCEPTION;
+  if (!(offset_value >= 0 && offset_value <= 9007199254740991.0) || !(length_value >= 0 && length_value <= 65536.0))
+    return JS_ThrowRangeError(ctx, "fs.readBytes: offset must be 0 or more and length at most 65536");
+  const int fd = path ? open(path.real(), O_RDONLY) : -1;
+  if (fd < 0) return path.error("fs.readBytes");
+  const std::size_t wanted = static_cast<std::size_t>(length_value);
+  std::string raw(wanted, '\0');
+  unsigned char* buffer = reinterpret_cast<unsigned char*>(raw.data());
+  std::size_t length = 0;
+  ssize_t count = 0;
+  while (length < wanted && (count = pread(fd, buffer + length, wanted - length, static_cast<off_t>(offset_value) + static_cast<off_t>(length))) > 0)
+    length += static_cast<std::size_t>(count);
+  if (count < 0) {
+    const JSValue error = path.error("fs.readBytes");
+    close(fd);
+    return error;
+  }
+  close(fd);
+  std::string encoded;
+  encoded.reserve(length * 2);
+  for (std::size_t i = 0; i < length; i++) {
+    const unsigned char byte = buffer[i];
+    if (byte < 0x80) encoded += static_cast<char>(byte);
+    else { encoded += static_cast<char>(0xC0 | byte >> 6); encoded += static_cast<char>(0x80 | (byte & 0x3F)); }
+  }
+  return JS_NewStringLen(ctx, encoded.data(), encoded.size());
+}
+
 JSValue fs_write_file(JSContext* ctx, JSValueConst, int, JSValueConst* argv) {
   Path path(ctx, argv[0]);
   if (!path) return path.error("fs.writeFile");
@@ -679,7 +712,7 @@ JSValue namespace_object(JSContext* ctx, const char* space, const Function (&fun
 }
 
 constexpr Function kFs[] = {
-  {"readDir", fs_read_dir, 1}, {"stat", fs_stat, 1}, {"readFile", fs_read_file, 1},
+  {"readDir", fs_read_dir, 1}, {"stat", fs_stat, 1}, {"readFile", fs_read_file, 1}, {"readBytes", fs_read_bytes, 3},
   {"writeFile", fs_write_file, 4}, {"mkdir", fs_mkdir, 2}, {"remove", fs_remove, 1},
   {"removeTree", fs_remove_tree, 1}, {"removeAsync", fs_remove_async, 2}, {"copyAsync", fs_copy_async, 3},
   {"rename", fs_rename, 2}, {"chmod", fs_chmod, 2}, {"mounts", fs_mounts, 0}, {"diskUsage", fs_disk_usage, 1},
@@ -701,12 +734,43 @@ constexpr Function kText[] = {{"setLanguage", text_set_language, 1}};
 constexpr Function kRoot[] = {{"notify", notify, 2}, {"openURL", open_url, 1}, {"exit", request_exit, 1}};
 constexpr Function kUpdate[] = {{"arm", update_arm, 1}};
 constexpr Function kPayloads[] = {{"send", payloads_send, 4}};
+// The bridge's own performance.now() and Date.now() read the engine clock, which advances once a frame and by at
+// most 50 ms: within a frame they stood still, so "work for 6 ms, then give the screen a frame" never gave it one, and
+// every long frame left Date.now() behind the console's clock. These read the system's clocks. The engine's timers and
+// animations stay on the engine clock.
+double clock_ms(clockid_t clock) {
+  timespec now = {};
+  clock_gettime(clock, &now);
+  return static_cast<double>(now.tv_sec) * 1000.0 + static_cast<double>(now.tv_nsec) / 1000000.0;
+}
+
+JSValue performance_now(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+  static const double start = clock_ms(CLOCK_MONOTONIC);
+  return JS_NewFloat64(ctx, clock_ms(CLOCK_MONOTONIC) - start);
+}
+
+JSValue date_now(JSContext* ctx, JSValueConst, int, JSValueConst*) {
+  // The wall clock as the app started, moved on by the monotonic one: the console setting its time (from the network, or
+  // by hand) must not throw an hour into a speed, a countdown or a timeout, and the engine clock never stepped either.
+  static const double offset = clock_ms(CLOCK_REALTIME) - clock_ms(CLOCK_MONOTONIC);
+  return JS_NewInt64(ctx, static_cast<std::int64_t>(offset + clock_ms(CLOCK_MONOTONIC)));
+}
+
+void replace_now(JSContext* ctx, const char* owner, JSCFunction* now) {
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue object = JS_GetPropertyStr(ctx, global, owner);
+  if (JS_IsObject(object)) JS_SetPropertyStr(ctx, object, "now", JS_NewCFunction(ctx, now, "now", 0));
+  JS_FreeValue(ctx, object);
+  JS_FreeValue(ctx, global);
+}
 } // namespace
 
 void ps5_react_install_host_api(JSContext* ctx) {
   timespec now = {};
   clock_gettime(CLOCK_REALTIME, &now);
   er_runtime_set_wall_clock(static_cast<std::int64_t>(now.tv_sec) * 1000 + now.tv_nsec / 1000000);
+  replace_now(ctx, "performance", performance_now);
+  replace_now(ctx, "Date", date_now);
 
   JSValue api = namespace_object(ctx, "", kRoot);
   JS_SetPropertyStr(ctx, api, "platform", JS_NewString(ctx, host::platform_name()));
@@ -733,6 +797,7 @@ void ps5_react_install_host_api(JSContext* ctx) {
   JS_SetPropertyStr(ctx, api, "sound", ps5_react_sound_api(ctx));
   JS_SetPropertyStr(ctx, api, "audioOutput", ps5_react_audio_output_api(ctx));
   JS_SetPropertyStr(ctx, api, "keyboard", ps5_react_keyboard_api(ctx));
+  JS_SetPropertyStr(ctx, api, "scene", ps5_react_scene_api(ctx));
   JSValue global = JS_GetGlobalObject(ctx);
   JS_SetPropertyStr(ctx, global, "__ps5ReactNative", api);
   JS_FreeValue(ctx, global);

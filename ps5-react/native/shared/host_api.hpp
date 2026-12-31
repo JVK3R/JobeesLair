@@ -336,3 +336,5 @@ JSValue ps5_react_video_api(JSContext* ctx);
 JSValue ps5_react_audio_output_api(JSContext* ctx);
 // ABI v24: the on-screen keyboard (keyboard.hpp, keyboard_api.cpp).
 JSValue ps5_react_keyboard_api(JSContext* ctx);
+// ABI v25: the app's own GPU scene (gl_scene.hpp, scene_api.cpp).
+JSValue ps5_react_scene_api(JSContext* ctx);

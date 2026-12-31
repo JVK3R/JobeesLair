@@ -1,7 +1,6 @@
 // ../pub-game-store/native/game/ShotViewer.jsx
 // reconstructed from the esbuild bundle in eboot.bin
 
-import '../assets/Exo2.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useState } from 'react';
 import { THUMB, VIEW } from './art.js';
@@ -11,6 +10,7 @@ import { ButtonHints } from '../ui/ButtonHints.jsx';
 import { FocusFrame } from '../ui/FocusRing.jsx';
 import { FocusScope, Image, Text, View, useFocus } from '@ps5-react/core';
 import { colors, radius } from '../ui/colors.js';
+import { SEMIBOLD, line } from '../ui/joui.jsx';
 
   var HINTS5 = [{ button: "l1r1", label: "hints.previousNext" }, { button: "circle", label: "hints.close" }];
   var stripKey = (i) => `shot-view:${i}`;
@@ -39,7 +39,7 @@ import { colors, radius } from '../ui/colors.js';
       /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", left: 0, right: 0, bottom: 0, height: 288, backgroundGradient: { type: "linear", to: "top", stops: [{ color: colors.canvas, offset: 0 }, { color: `${colors.canvas}00`, offset: 1 }] } } }),
       /* @__PURE__ */ (0, jsxs)(View, { style: { position: "absolute", left: 0, right: 0, bottom: 0 }, children: [
         /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 }, children: [
-          /* @__PURE__ */ (0, jsx)(Text, { style: { marginRight: 18, width: 96, textAlign: "end", fontFamily: "Exo2", fontSize: 21, color: colors.fg, lineHeight: 30 }, children: t2("game.shotPosition", { index: index + 1, total: shots.length }) }),
+          /* @__PURE__ */ (0, jsx)(Text, { style: line(SEMIBOLD, 22, colors.fg, { marginRight: 18, width: 96, textAlign: "end" }), children: t2("game.shotPosition", { index: index + 1, total: shots.length }) }),
           shots.map(
             (shot, i) => /* @__PURE__ */ (0, jsxs)(
               View,

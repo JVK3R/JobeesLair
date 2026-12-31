@@ -73,6 +73,8 @@ export const FileSystem = {
   exists: path => host().fs.stat(path) !== null,
   /** UTF-8, at most 8 MiB. @param {string} path @returns {string} */
   readFile: path => host().fs.readFile(path),
+  /** Jobee'sLair 1.0.2: up to 64 KiB at `offset`, one character per byte (as `Http` binary bodies); fewer at the end. */
+  readBytes: (path, offset, length) => host().fs.readBytes(path, offset, length),
   /** `sync` waits until the text is on the disk, for a file saved then renamed into place.
    * @param {string} path @param {string} text @param {{sync?: boolean}} [options] */
   writeFile: (path, text, {sync = false} = {}) => host().fs.writeFile(path, text, false, sync),
@@ -524,6 +526,9 @@ export const Downloads = {
     host().network.setRateLimit(Math.floor(bytesPerSecond));
   },
   get transportVersion() { return host().network.version(); },
+  /** Jobee'sLair 1.0.2 Pre Release 4: `bytes` (1 to 64) cryptographic random bytes as hex, or null when this engine
+   * has no source (an older engine: undefined). */
+  randomHex(bytes) { return host().network.randomHex?.(bytes) ?? null; },
 };
 
 /** Streaming archive extraction off-thread; source volumes are preserved on failure/cancel. */
@@ -561,6 +566,16 @@ export const Packages = Object.freeze({
     const id = host().packages.install(path, name);
     return networkTask(id, 'Packages.install', path, 'packages');
   },
+  /** MODIFIED (Jobee'sLair 1.0.2, Experimental): installs from a web link while it downloads (PS5 only): pkg-stream.elf
+   * serves the console's installer from 127.0.0.1 and reads ahead from `url`. The snapshot's `needsLink` asks for a
+   * fresh link (`relink`); `served`/`fetched` count the proxy's bytes. Engines without it have no `installStream`.
+   * @param {{url: string, name?: string, size?: number, headers?: string[], connections?: number, ringMiB?: number}} options */
+  installStream({url, name = '', size = 0, headers = [], connections = 4, ringMiB = 96}) {
+    const id = host().packages.installStream(url, name, {size, headers, connections, ringMiB});
+    return networkTask(id, 'Packages.install', url, 'packages');
+  },
+  /** The new link for an install whose snapshot says `needsLink`; false when none is asked for now. */
+  relink(id, url) { return host().packages.relink(id, url); },
 });
 
 /**

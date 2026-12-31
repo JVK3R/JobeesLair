@@ -163,7 +163,7 @@ test('download-sources: a source marked debrid is resolved by the debrid provide
   assert.equal(sourceKind({ ...source, debrid: undefined }), 'browser');
   const asked = [];
   const resolver = createSourceResolver({ http: { request: async () => { throw new Error('no plain request'); } }, debrid: { resolve: async (release) => (asked.push(release.id), { url: 'https://cdn.example/f' }) } });
-  assert.deepEqual(await resolver.resolve(source), { url: 'https://cdn.example/f', rejectHtml: true });
+  assert.deepEqual(await resolver.resolve(source), { url: 'https://cdn.example/f', rejectHtml: true, debridService: 'torbox' });
   assert.deepEqual(asked, ['r1']);
   await assert.rejects(createSourceResolver({ http: {} }).resolve(source), /Add a TorBox or AllDebrid API key in Settings/);
 });
@@ -195,6 +195,10 @@ test('debrid state: the key, which sources TorBox takes, their TorBox form, and 
   const seen = [];
   debrid.setTorBoxClient({ resolve: async (link, options) => (seen.push(options.known), options.onItem({ kind: 'webdl', id: 77 }), { url: 'https://cdn.example/77', kind: 'webdl', id: 77, fileId: 1 }) });
   assert.deepEqual(await debrid.debridResolver.resolve(variant), { url: 'https://cdn.example/77' });
+  // 1.0.2: a retry within two hours takes the link TorBox already gave; a refused one is forgotten and asked again.
+  assert.deepEqual(await debrid.debridResolver.resolve(variant), { url: 'https://cdn.example/77' });
+  assert.equal(seen.length, 1, 'TorBox not asked again for a link it gave a moment ago');
+  debrid.debridResolver.forget(variant);
   await debrid.debridResolver.resolve(variant);
   assert.equal(seen[0], undefined);
   assert.equal(seen[1].id, 77);

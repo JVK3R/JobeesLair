@@ -207,6 +207,8 @@ bool GlPresenter::draw(const std::uint32_t* argb, std::span<const ERRect> damage
 
 bool GlPresenter::unchanged(std::span<const ERRect> damage, std::span<const DamageMove> moves, int sw,
                             int sh) const {
+  // A scene moves without the engine knowing, and its last frame has to be drawn over.
+  if (gpu_scene::wanted() || scene_.interface_target()) return false;
   if (!damage.empty() || !moves.empty() || !synced_ || sw != surface_width_ || sh != surface_height_ ||
       layers_.size() != drawn_layers_.size())
     return false;
@@ -375,6 +377,7 @@ void GlPresenter::composite(int x, int y, int w, int h) {
   std::vector<Drawn>& drawn = drawn_now_;
   drawn.clear();
   for (const ERLayer& layer : layers_) {
+    if (target_ && layer.image && !std::strcmp(layer.image, gpu_scene::kBackdrop)) continue;
     if (layer.clip.w <= 0 || layer.clip.h <= 0 || layer.dst.w <= 0 || layer.dst.h <= 0 || layer.alpha == 0) continue;
     if (video_layers::Layer playing; video_layers::find(layer.image, playing)) {
       if (playing.frame) drawn.push_back({&layer, nullptr, true});
@@ -385,9 +388,10 @@ void GlPresenter::composite(int x, int y, int w, int h) {
   // Creating an image can move the others, so the pointers are taken once all exist.
   for (Drawn& d : drawn)
     if (!d.video) d.image = layer_image(*d.layer);
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, target_);
   glViewport(x, y, w, h);
-  bool covered = false;
+  // Into a scene the interface goes with what it leaves uncovered still clear.
+  bool covered = target_ != 0;
   std::size_t begin = 0;
   for (std::size_t i = 0; i < drawn.size(); ++i) {
     if (!drawn[i].video) continue;
@@ -425,7 +429,7 @@ void GlPresenter::composite_group(std::size_t begin, std::size_t end, bool opaqu
   const int passes = std::max<int>(with_frame ? 1 : 0, (int(end - begin) + kPassLayers - 1) / kPassLayers);
   if (!passes) return;
   glDisable(GL_SCISSOR_TEST);
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glBindFramebuffer(GL_FRAMEBUFFER, target_);
   glViewport(x, y, w, h);
   glBindVertexArray(vao_);
   glUseProgram(composite_program_);
@@ -483,7 +487,17 @@ bool GlPresenter::present(int sw, int sh) {
   ++presents_;
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_FRAMEBUFFER_SRGB);
-  if (sw == width_ && sh == height_) {
+  if (scene_.prepare(width_, height_, sw, sh)) {
+    target_ = scene_.interface_target();
+    glBindFramebuffer(GL_FRAMEBUFFER, target_);
+    glViewport(0, 0, width_, height_);
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    composite(0, 0, width_, height_);
+    target_ = 0;
+    scene_.draw(0, 0, sw, sh);
+  } else if (sw == width_ && sh == height_) {
     composite(0, 0, sw, sh);
   } else {
     const float scale = std::min(float(sw) / width_, float(sh) / height_);
@@ -500,6 +514,7 @@ bool GlPresenter::present(int sw, int sh) {
 
 void GlPresenter::release() {
   video_.release();
+  scene_.release();
   for (const LayerImage& image : layer_images_) glDeleteTextures(1, &image.texture);
   layer_images_.clear();
   for (const Staging& s : staging_) {
